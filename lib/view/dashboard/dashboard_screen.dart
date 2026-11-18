@@ -347,8 +347,7 @@ class HomeContent extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) =>
-                          const TechnicianListScreen(isAuthorised: true),
+                      builder: (context) => const TechnicianListScreen(),
                     ),
                   );
                 },
