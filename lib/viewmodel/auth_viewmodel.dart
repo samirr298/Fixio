@@ -9,16 +9,12 @@ class AuthViewModel {
   final FirebaseAuth _auth;
   final UserRepository _userRepository;
 
-  AuthViewModel({
-    FirebaseAuth? auth,
-    UserRepository? userRepository,
-  })  : _auth = auth ?? FirebaseAuth.instance,
-        _userRepository = userRepository ?? UserRepositoryImpl(FirestoreService());
+  AuthViewModel({FirebaseAuth? auth, UserRepository? userRepository})
+    : _auth = auth ?? FirebaseAuth.instance,
+      _userRepository =
+          userRepository ?? UserRepositoryImpl(FirestoreService());
 
-  Future<UserCredential> loginUser(
-    String email,
-    String password,
-  ) async {
+  Future<UserCredential> loginUser(String email, String password) async {
     try {
       return await _auth.signInWithEmailAndPassword(
         email: email,
@@ -29,10 +25,7 @@ class AuthViewModel {
     }
   }
 
-  Future<UserCredential> registerUser(
-    String email,
-    String password,
-  ) async {
+  Future<UserCredential> registerUser(String email, String password) async {
     try {
       return await _auth.createUserWithEmailAndPassword(
         email: email,
@@ -43,13 +36,9 @@ class AuthViewModel {
     }
   }
 
-  Future<void> sendPasswordResetEmail(
-    String email,
-  ) async {
+  Future<void> sendPasswordResetEmail(String email) async {
     try {
-      return await _auth.sendPasswordResetEmail(
-        email: email,
-      );
+      return await _auth.sendPasswordResetEmail(email: email);
     } catch (e) {
       rethrow;
     }
@@ -90,6 +79,7 @@ class AuthViewModel {
     }
     return user.metadata.creationTime;
   }
+
   Future<void> updateProfile({
     required String fullName,
     required String phone,
@@ -104,6 +94,26 @@ class AuthViewModel {
       uid: user.uid,
       fullName: fullName,
       phone: phone,
+    );
+  }
+
+  Future<void> updateCustomerSettings({
+    String? address,
+    bool? pushNotificationsEnabled,
+    bool? smsNotificationsEnabled,
+    String? preferredLanguage,
+  }) async {
+    final user = currentUser;
+    if (user == null) {
+      throw StateError('No authenticated user found.');
+    }
+
+    await _userRepository.updateCustomerSettings(
+      uid: user.uid,
+      address: address,
+      pushNotificationsEnabled: pushNotificationsEnabled,
+      smsNotificationsEnabled: smsNotificationsEnabled,
+      preferredLanguage: preferredLanguage,
     );
   }
 

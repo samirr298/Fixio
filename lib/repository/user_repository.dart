@@ -9,4 +9,11 @@ abstract class UserRepository {
     required String fullName,
     required String phone,
   });
+  Future<void> updateCustomerSettings({
+    required String uid,
+    String? address,
+    bool? pushNotificationsEnabled,
+    bool? smsNotificationsEnabled,
+    String? preferredLanguage,
+  });
 }

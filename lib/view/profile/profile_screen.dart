@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -10,10 +9,7 @@ import '../booking/booking_history_screen.dart';
 class ProfileScreen extends StatefulWidget {
   final UserModel user;
 
-  const ProfileScreen({
-    super.key,
-    required this.user,
-  });
+  const ProfileScreen({super.key, required this.user});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -27,6 +23,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late String userName = widget.user.fullName;
   late String email = widget.user.email;
   late String phone = widget.user.phone;
+  late String address = widget.user.address;
+  late bool? pushNotificationsEnabled = widget.user.pushNotificationsEnabled;
+  late bool? smsNotificationsEnabled = widget.user.smsNotificationsEnabled;
+  late String? preferredLanguage = widget.user.preferredLanguage;
 
   @override
   void didUpdateWidget(covariant ProfileScreen oldWidget) {
@@ -42,6 +42,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (oldWidget.user.email != widget.user.email) {
       email = widget.user.email;
+    }
+    if (oldWidget.user.address != widget.user.address) {
+      address = widget.user.address;
+    }
+    if (oldWidget.user.pushNotificationsEnabled !=
+        widget.user.pushNotificationsEnabled) {
+      pushNotificationsEnabled = widget.user.pushNotificationsEnabled;
+    }
+    if (oldWidget.user.smsNotificationsEnabled !=
+        widget.user.smsNotificationsEnabled) {
+      smsNotificationsEnabled = widget.user.smsNotificationsEnabled;
+    }
+    if (oldWidget.user.preferredLanguage != widget.user.preferredLanguage) {
+      preferredLanguage = widget.user.preferredLanguage;
     }
   }
 
@@ -71,8 +85,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) =>
-                        const BookingHistoryScreen(),
+                        builder: (context) => const BookingHistoryScreen(),
                       ),
                     );
                   },
@@ -86,7 +99,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       context,
                       MaterialPageRoute(
                         builder: (context) =>
-                        const FavouriteTechniciansScreen(),
+                            const FavouriteTechniciansScreen(),
                       ),
                     );
                   },
@@ -94,23 +107,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 settingsTile(
                   icon: Icons.location_on_outlined,
                   title: 'Saved Addresses',
-                  subtitle: 'Downtown Apt, 4B, Kathmandu',
-                  onTap: () {
-                    showInfoDialog(
-                      'Saved Addresses',
-                      'Downtown Apt, 4B, Kathmandu',
-                    );
-                  },
+                  subtitle: address.trim().isEmpty
+                      ? 'No saved address'
+                      : address,
+                  onTap: showEditAddressDialog,
                 ),
                 settingsTile(
                   icon: Icons.contact_phone_outlined,
                   title: 'Emergency Contacts',
-                  subtitle: '1 registered',
+                  subtitle: 'Not configured',
                   showDivider: false,
                   onTap: () {
                     showInfoDialog(
                       'Emergency Contacts',
-                      'Your emergency contact is registered.',
+                      'No emergency contact is saved to your profile.',
                     );
                   },
                 ),
@@ -123,13 +133,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 settingsTile(
                   icon: Icons.notifications_none,
                   title: 'Notification Preferences',
-                  subtitle: 'Push, SMS',
+                  subtitle: _notificationSummary,
                   onTap: showNotificationDialog,
                 ),
                 settingsTile(
                   icon: Icons.translate,
                   title: 'Language',
-                  subtitle: 'English',
+                  subtitle: preferredLanguage?.trim().isNotEmpty == true
+                      ? preferredLanguage!.trim()
+                      : 'Not configured',
                   showDivider: false,
                   onTap: showLanguageDialog,
                 ),
@@ -142,23 +154,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 settingsTile(
                   icon: Icons.support_agent,
                   title: 'Help Center & Support',
-                  subtitle: '24/7 dedicated dispatch team',
+                  subtitle: 'Support details unavailable',
                   onTap: () {
                     showInfoDialog(
                       'Help Center & Support',
-                      'Contact the Fixio support team for assistance.',
+                      'Support contact details are not available in the app.',
                     );
                   },
                 ),
                 settingsTile(
                   icon: Icons.gavel_outlined,
                   title: 'Fixio Service Terms & Privacy',
-                  subtitle: 'Version 2.4.1',
+                  subtitle: 'Terms and privacy details',
                   showDivider: false,
                   onTap: () {
                     showInfoDialog(
                       'Terms & Privacy',
-                      'Fixio Service Terms & Privacy - Version 2.4.1',
+                      'Terms and privacy details are not available in the app.',
                     );
                   },
                 ),
@@ -217,15 +229,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 decoration: BoxDecoration(
                   color: const Color(0xFFEAF1FF),
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: const Color(0xFFD6E4FF),
-                  ),
+                  border: Border.all(color: const Color(0xFFD6E4FF)),
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  userName.isNotEmpty
-                      ? userName.trim()[0].toUpperCase()
-                      : '?',
+                  userName.isNotEmpty ? userName.trim()[0].toUpperCase() : '?',
                   style: const TextStyle(
                     color: blue,
                     fontWeight: FontWeight.bold,
@@ -240,7 +248,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      userName,
+                      userName.trim().isEmpty ? 'Name unavailable' : userName,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
@@ -249,18 +257,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      email,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: muted,
-                      ),
+                      email.trim().isEmpty ? 'Email unavailable' : email,
+                      style: const TextStyle(fontSize: 11, color: muted),
                     ),
                     Text(
-                      phone,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: muted,
-                      ),
+                      phone.trim().isEmpty ? 'Phone unavailable' : phone,
+                      style: const TextStyle(fontSize: 11, color: muted),
                     ),
                   ],
                 ),
@@ -301,18 +303,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   accountCreationDate != null
                       ? 'Member since ${accountCreationDate.year}'
                       : 'Membership date unavailable',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: muted,
-                  ),
+                  style: const TextStyle(fontSize: 10, color: muted),
                 ),
               ),
 
-              const Icon(
-                Icons.shield_outlined,
-                size: 16,
-                color: muted,
-              ),
+              const Icon(Icons.shield_outlined, size: 16, color: muted),
             ],
           ),
         ],
@@ -321,19 +316,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildRoleBadge() {
-    final isTechnician = widget.user.role.trim().toLowerCase() == 'technician';
+    final role = widget.user.role.trim();
+    final isTechnician = role.toLowerCase() == 'technician';
+    final roleLabel = role.isEmpty
+        ? 'Role unavailable'
+        : role[0].toUpperCase() + role.substring(1);
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 5,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: isTechnician ? const Color(0xFFFEF3C7) : const Color(0xFFEAF1FF),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        isTechnician ? 'Technician (Pending Verification)' : 'Verified Homeowner',
+        roleLabel,
         style: TextStyle(
           color: isTechnician ? const Color(0xFFD97706) : blue,
           fontSize: 10,
@@ -358,11 +354,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               color: const Color(0xFFEAF1FF),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
-              Icons.handyman_outlined,
-              color: blue,
-              size: 20,
-            ),
+            child: const Icon(Icons.handyman_outlined, color: blue, size: 20),
           ),
 
           const SizedBox(width: 12),
@@ -373,10 +365,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 Text(
                   'Technician Dashboard',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
                 ),
                 SizedBox(height: 3),
                 Text(
@@ -391,7 +380,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: () {
               showInfoDialog(
                 'Technician Dashboard',
-                'You switched to the technician dashboard (demo).',
+                'Technician dashboard switching is not available yet.',
               );
             },
             style: TextButton.styleFrom(
@@ -400,10 +389,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               minimumSize: const Size(0, 30),
             ),
-            child: const Text(
-              'Switch',
-              style: TextStyle(fontSize: 10),
-            ),
+            child: const Text('Switch', style: TextStyle(fontSize: 10)),
           ),
         ],
       ),
@@ -451,10 +437,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             child: Row(
               children: [
                 Container(
@@ -483,20 +466,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       const SizedBox(height: 3),
                       Text(
                         subtitle,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: muted,
-                        ),
+                        style: const TextStyle(fontSize: 10, color: muted),
                       ),
                     ],
                   ),
                 ),
 
-                const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: muted,
-                ),
+                const Icon(Icons.chevron_right, size: 18, color: muted),
               ],
             ),
           ),
@@ -539,17 +515,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
               fullName: newName,
               phone: newPhone,
             );
+            if (mounted) {
+              setState(() {
+                userName = newName;
+                phone = newPhone;
+              });
+            }
           },
         );
       },
     );
   }
 
+  String get _notificationSummary {
+    if (pushNotificationsEnabled == null && smsNotificationsEnabled == null) {
+      return 'Not configured';
+    }
+    return [
+      if (pushNotificationsEnabled != null)
+        'Push ${pushNotificationsEnabled! ? 'on' : 'off'}',
+      if (smsNotificationsEnabled != null)
+        'SMS ${smsNotificationsEnabled! ? 'on' : 'off'}',
+    ].join(', ');
+  }
+
+  Future<void> showEditAddressDialog() async {
+    final updatedAddress = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => _EditAddressDialog(
+        initialAddress: address,
+        onSave: (value) => context.read<AuthViewModel>().updateCustomerSettings(
+          address: value,
+        ),
+      ),
+    );
+    if (updatedAddress != null && mounted) {
+      setState(() => address = updatedAddress);
+    }
+  }
+
   // NOTIFICATION DIALOG
 
   void showNotificationDialog() {
-    bool pushEnabled = true;
-    bool smsEnabled = true;
+    bool? pushEnabled = pushNotificationsEnabled;
+    bool? smsEnabled = smsNotificationsEnabled;
+    bool isSaving = false;
+    String? errorMessage;
 
     showDialog(
       context: context,
@@ -563,7 +574,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 children: [
                   SwitchListTile(
                     title: const Text('Push Notifications'),
-                    value: pushEnabled,
+                    subtitle: pushEnabled == null
+                        ? const Text('Not configured')
+                        : null,
+                    value: pushEnabled ?? false,
                     onChanged: (value) {
                       setDialogState(() {
                         pushEnabled = value;
@@ -572,19 +586,75 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   SwitchListTile(
                     title: const Text('SMS Notifications'),
-                    value: smsEnabled,
+                    subtitle: smsEnabled == null
+                        ? const Text('Not configured')
+                        : null,
+                    value: smsEnabled ?? false,
                     onChanged: (value) {
                       setDialogState(() {
                         smsEnabled = value;
                       });
                     },
                   ),
+                  if (errorMessage != null)
+                    Text(
+                      errorMessage!,
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                  if (pushEnabled == null && smsEnabled == null)
+                    const Text('Change a setting before saving.'),
                 ],
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
+                  onPressed: isSaving
+                      ? null
+                      : () => Navigator.pop(dialogContext),
                   child: const Text('Done'),
+                ),
+                ElevatedButton(
+                  onPressed:
+                      isSaving || (pushEnabled == null && smsEnabled == null)
+                      ? null
+                      : () async {
+                          setDialogState(() {
+                            isSaving = true;
+                            errorMessage = null;
+                          });
+                          try {
+                            await context
+                                .read<AuthViewModel>()
+                                .updateCustomerSettings(
+                                  pushNotificationsEnabled: pushEnabled,
+                                  smsNotificationsEnabled: smsEnabled,
+                                );
+                            if (!mounted) return;
+                            setState(() {
+                              if (pushEnabled != null) {
+                                pushNotificationsEnabled = pushEnabled;
+                              }
+                              if (smsEnabled != null) {
+                                smsNotificationsEnabled = smsEnabled;
+                              }
+                            });
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext);
+                            }
+                          } catch (error) {
+                            setDialogState(() {
+                              errorMessage =
+                                  'Could not save preferences: $error';
+                              isSaving = false;
+                            });
+                          }
+                        },
+                  child: isSaving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Save'),
                 ),
               ],
             );
@@ -607,23 +677,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               ListTile(
                 title: const Text('English'),
-                onTap: () => Navigator.pop(dialogContext),
+                onTap: () => _saveLanguage(dialogContext, 'English'),
               ),
               ListTile(
                 title: const Text('Nepali'),
-                onTap: () {
-                  Navigator.pop(dialogContext);
-                  showInfoDialog(
-                    'Language',
-                    'Nepali selected (demo only).',
-                  );
-                },
+                onTap: () => _saveLanguage(dialogContext, 'Nepali'),
               ),
             ],
           ),
         );
       },
     );
+  }
+
+  Future<void> _saveLanguage(
+    BuildContext dialogContext,
+    String language,
+  ) async {
+    try {
+      await context.read<AuthViewModel>().updateCustomerSettings(
+        preferredLanguage: language,
+      );
+      if (!mounted) return;
+      setState(() => preferredLanguage = language);
+      if (dialogContext.mounted) Navigator.pop(dialogContext);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save language preference: $error')),
+      );
+    }
   }
 
   // LOGOUT DIALOG
@@ -651,17 +734,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 } catch (e) {
                   if (!mounted) return;
 
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Logout failed: $e'),
-                    ),
-                  );
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text('Logout failed: $e')));
                 }
               },
-              child: const Text(
-                'Log Out',
-                style: TextStyle(color: Colors.red),
-              ),
+              child: const Text('Log Out', style: TextStyle(color: Colors.red)),
             ),
           ],
         );
@@ -696,10 +774,7 @@ class _EditProfileDialog extends StatefulWidget {
   final String initialName;
   final String initialPhone;
 
-  final Future<void> Function(
-      String name,
-      String phone,
-      ) onSave;
+  final Future<void> Function(String name, String phone) onSave;
 
   const _EditProfileDialog({
     required this.initialName,
@@ -708,8 +783,7 @@ class _EditProfileDialog extends StatefulWidget {
   });
 
   @override
-  State<_EditProfileDialog> createState() =>
-      _EditProfileDialogState();
+  State<_EditProfileDialog> createState() => _EditProfileDialogState();
 }
 
 class _EditProfileDialogState extends State<_EditProfileDialog> {
@@ -722,13 +796,9 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   void initState() {
     super.initState();
 
-    nameController = TextEditingController(
-      text: widget.initialName,
-    );
+    nameController = TextEditingController(text: widget.initialName);
 
-    phoneController = TextEditingController(
-      text: widget.initialPhone,
-    );
+    phoneController = TextEditingController(text: widget.initialPhone);
   }
 
   @override
@@ -745,9 +815,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
 
     if (newName.isEmpty || newPhone.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Name and phone cannot be empty.'),
-        ),
+        const SnackBar(content: Text('Name and phone cannot be empty.')),
       );
       return;
     }
@@ -789,50 +857,123 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Edit Profile'),
-
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: nameController,
             enabled: !isSaving,
-            decoration: const InputDecoration(
-              labelText: 'Full Name',
-            ),
+            decoration: const InputDecoration(labelText: 'Full Name'),
           ),
-
           TextField(
             controller: phoneController,
             enabled: !isSaving,
             keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(
-              labelText: 'Phone',
-            ),
+            decoration: const InputDecoration(labelText: 'Phone'),
           ),
         ],
       ),
-
       actions: [
         TextButton(
-          onPressed: isSaving
-              ? null
-              : () => Navigator.of(context).pop(),
+          onPressed: isSaving ? null : () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-
         ElevatedButton(
           onPressed: isSaving ? null : saveProfile,
           child: isSaving
               ? const SizedBox(
-            height: 18,
-            width: 18,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-            ),
-          )
+                  height: 18,
+                  width: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
               : const Text('Save'),
         ),
       ],
     );
   }
+}
+
+class _EditAddressDialog extends StatefulWidget {
+  const _EditAddressDialog({
+    required this.initialAddress,
+    required this.onSave,
+  });
+
+  final String initialAddress;
+  final Future<void> Function(String address) onSave;
+
+  @override
+  State<_EditAddressDialog> createState() => _EditAddressDialogState();
+}
+
+class _EditAddressDialogState extends State<_EditAddressDialog> {
+  late final TextEditingController _addressController;
+  bool _isSaving = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _addressController = TextEditingController(text: widget.initialAddress);
+  }
+
+  @override
+  void dispose() {
+    _addressController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final value = _addressController.text.trim();
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
+    try {
+      await widget.onSave(value);
+      if (mounted) Navigator.pop(context, value);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _errorMessage = 'Could not save address: $error';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Saved Address'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          controller: _addressController,
+          enabled: !_isSaving,
+          maxLines: 2,
+          decoration: const InputDecoration(labelText: 'Service address'),
+        ),
+        if (_errorMessage != null) ...[
+          const SizedBox(height: 8),
+          Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
+        ],
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: _isSaving ? null : () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      ElevatedButton(
+        onPressed: _isSaving ? null : _save,
+        child: _isSaving
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Text('Save'),
+      ),
+    ],
+  );
 }
