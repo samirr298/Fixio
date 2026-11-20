@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../services/location_service.dart';
 import '../../view/technicians/technician_results_screen.dart';
-import '../../utils/service_id_helper.dart';
 import '../../viewmodel/categories_viewmodel.dart';
 
 class CategoriesScreen extends StatefulWidget {
@@ -17,8 +17,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Future<void> searchTechnicians(String serviceName) async {
     try {
       // Get customer's current location
-      final position =
-      await LocationService().getCurrentLocation();
+      final position = await LocationService().getCurrentLocation();
 
       if (!mounted) return;
 
@@ -37,12 +36,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to get your location: $e'),
-        ),
+        SnackBar(content: Text('Unable to get your location: $e')),
       );
     }
   }
+
   @override
   void initState() {
     super.initState();
@@ -84,8 +82,12 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     final categoryViewModel = Provider.of<CategoryViewModel>(context);
 
     final filteredCategories = categoryViewModel.categories.where((category) {
+      if (category.title.trim().isEmpty) return false;
       final title = category.title.toLowerCase();
-      final services = category.subServices.join(' ').toLowerCase();
+      final services = category.subServices
+          .where((service) => service.trim().isNotEmpty)
+          .join(' ')
+          .toLowerCase();
 
       return title.contains(searchQuery.toLowerCase()) ||
           services.contains(searchQuery.toLowerCase());
@@ -96,9 +98,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     if (categoryViewModel.isLoading) {
       contentWidget = const Padding(
         padding: EdgeInsets.symmetric(vertical: 40),
-        child: Center(
-          child: CircularProgressIndicator(),
-        ),
+        child: Center(child: CircularProgressIndicator()),
       );
     } else if (categoryViewModel.errorMessage != null) {
       contentWidget = Padding(
@@ -134,7 +134,9 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     } else {
       contentWidget = Column(
         children: filteredCategories.map((category) {
-          final services = category.subServices;
+          final services = category.subServices
+              .where((service) => service.trim().isNotEmpty)
+              .toList();
 
           return Card(
             color: Colors.white,
@@ -142,9 +144,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
             margin: const EdgeInsets.only(bottom: 6),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(
-                color: Color(0xFFD6DFF0),
-              ),
+              side: const BorderSide(color: Color(0xFFD6DFF0)),
             ),
             child: ExpansionTile(
               tilePadding: const EdgeInsets.symmetric(horizontal: 10),
@@ -270,10 +270,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               },
               decoration: InputDecoration(
                 hintText: 'Search categories & services',
-                hintStyle: const TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey,
-                ),
+                hintStyle: const TextStyle(fontSize: 12, color: Colors.grey),
                 prefixIcon: const Icon(
                   Icons.search,
                   size: 18,
@@ -284,21 +281,15 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                 contentPadding: const EdgeInsets.symmetric(vertical: 10),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(
-                    color: Color(0xFFD6DFF0),
-                  ),
+                  borderSide: const BorderSide(color: Color(0xFFD6DFF0)),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(
-                    color: Color(0xFFD6DFF0),
-                  ),
+                  borderSide: const BorderSide(color: Color(0xFFD6DFF0)),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(
-                    color: Colors.blue,
-                  ),
+                  borderSide: const BorderSide(color: Colors.blue),
                 ),
               ),
             ),
@@ -311,9 +302,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               decoration: BoxDecoration(
                 color: const Color(0xFFEAF1FF),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: const Color(0xFFD6DFF0),
-                ),
+                border: Border.all(color: const Color(0xFFD6DFF0)),
               ),
               child: Row(
                 children: [
@@ -335,18 +324,15 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          "Not sure what's broken?",
+                          'Need help identifying an issue?',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         Text(
-                          'Instant diagnosis with Fixio AI camera scan',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: Colors.grey,
-                          ),
+                          'Camera-based diagnosis is not available yet.',
+                          style: TextStyle(fontSize: 10, color: Colors.grey),
                         ),
                       ],
                     ),
@@ -368,17 +354,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               children: [
                 const Text(
                   'Core Diagnostics & Repairs',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
                 ),
                 Text(
                   '${filteredCategories.length} Disciplines',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: Colors.grey,
-                  ),
+                  style: const TextStyle(fontSize: 10, color: Colors.grey),
                 ),
               ],
             ),
@@ -395,9 +375,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               decoration: BoxDecoration(
                 color: const Color(0xFFF7F8FC),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: const Color(0xFFD6DFF0),
-                ),
+                border: Border.all(color: const Color(0xFFD6DFF0)),
               ),
               child: const Row(
                 children: [
@@ -409,11 +387,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'All technicians are background-checked, insured, and verified under Fixio Standards.',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: Colors.black54,
-                      ),
+                      'Technician verification status is shown on each profile.',
+                      style: TextStyle(fontSize: 10, color: Colors.black54),
                     ),
                   ),
                 ],

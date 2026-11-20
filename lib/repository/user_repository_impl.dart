@@ -34,4 +34,21 @@ class UserRepositoryImpl implements UserRepository {
       phone: phone,
     );
   }
+
+  @override
+  Future<void> updateCustomerSettings({
+    required String uid,
+    String? address,
+    bool? pushNotificationsEnabled,
+    bool? smsNotificationsEnabled,
+    String? preferredLanguage,
+  }) {
+    return _firestoreService.updateCustomerSettings(
+      uid: uid,
+      address: address,
+      pushNotificationsEnabled: pushNotificationsEnabled,
+      smsNotificationsEnabled: smsNotificationsEnabled,
+      preferredLanguage: preferredLanguage,
+    );
+  }
 }

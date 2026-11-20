@@ -5,12 +5,15 @@ import 'package:fixio/repository/emergency_repository.dart';
 import 'package:fixio/repository/emergency_repository_impl.dart';
 import 'package:fixio/repository/favourite_repository.dart';
 import 'package:fixio/repository/favourite_repository_impl.dart';
+import 'package:fixio/repository/service_repository.dart';
+import 'package:fixio/repository/service_repository_impl.dart';
 import 'package:fixio/repository/user_repository.dart';
 import 'package:fixio/repository/user_repository_impl.dart';
 import 'package:fixio/services/booking_firestore_service.dart';
 import 'package:fixio/services/emergency_firestore_service.dart';
 import 'package:fixio/services/favourite_firestore_service.dart';
 import 'package:fixio/services/firestore_service.dart';
+import 'package:fixio/services/service_firestore_service.dart';
 import 'package:fixio/view/authentication/auth_wrapper.dart';
 import 'package:fixio/viewmodel/auth_viewmodel.dart';
 import 'package:fixio/viewmodel/booking_viewmodel.dart';
@@ -22,6 +25,7 @@ import 'package:provider/provider.dart';
 import 'package:fixio/services/technician_firestore_service.dart';
 import 'package:fixio/repository/technician_repository_impl.dart';
 import 'package:fixio/viewmodel/technician_viewmodel.dart';
+
 import 'firebase_options.dart';
 
 void main() async {
@@ -53,6 +57,9 @@ void main() async {
           create: (_) => FavouriteRepositoryImpl(
             FavouriteFirestoreService(),
           ),
+        ),
+        Provider<ServiceRepository>(
+          create: (_) => ServiceRepositoryImpl(ServiceFirestoreService()),
         ),
         Provider<AuthViewModel>(
           create: (context) => AuthViewModel(

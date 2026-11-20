@@ -4,6 +4,10 @@ class UserModel {
   final String email;
   final String phone;
   final String role;
+  final String address;
+  final bool? pushNotificationsEnabled;
+  final bool? smsNotificationsEnabled;
+  final String? preferredLanguage;
 
   UserModel({
     required this.uid,
@@ -11,23 +15,50 @@ class UserModel {
     required this.email,
     required this.phone,
     required this.role,
+    this.address = '',
+    this.pushNotificationsEnabled,
+    this.smsNotificationsEnabled,
+    this.preferredLanguage,
   });
+
   Map<String, dynamic> toMap() {
-    return {
+    final map = <String, dynamic>{
       'uid': uid,
       'fullName': fullName,
       'email': email,
       'phone': phone,
       'role': role,
     };
+    if (address.trim().isNotEmpty) map['address'] = address.trim();
+    if (pushNotificationsEnabled != null) {
+      map['pushNotificationsEnabled'] = pushNotificationsEnabled;
+    }
+    if (smsNotificationsEnabled != null) {
+      map['smsNotificationsEnabled'] = smsNotificationsEnabled;
+    }
+    if (preferredLanguage != null && preferredLanguage!.trim().isNotEmpty) {
+      map['preferredLanguage'] = preferredLanguage!.trim();
+    }
+    return map;
   }
+
   factory UserModel.fromMap(Map<String, dynamic> map) {
     return UserModel(
-      uid: map['uid'],
-      fullName: map['fullName'],
-      email: map['email'],
-      phone: map['phone'],
-      role: map['role'],
+      uid: map['uid'] is String ? map['uid'] as String : '',
+      fullName: map['fullName'] is String ? map['fullName'] as String : '',
+      email: map['email'] is String ? map['email'] as String : '',
+      phone: map['phone'] is String ? map['phone'] as String : '',
+      role: map['role'] is String ? map['role'] as String : '',
+      address: map['address'] is String ? map['address'] as String : '',
+      pushNotificationsEnabled: map['pushNotificationsEnabled'] is bool
+          ? map['pushNotificationsEnabled'] as bool
+          : null,
+      smsNotificationsEnabled: map['smsNotificationsEnabled'] is bool
+          ? map['smsNotificationsEnabled'] as bool
+          : null,
+      preferredLanguage: map['preferredLanguage'] is String
+          ? map['preferredLanguage'] as String
+          : null,
     );
   }
 }
