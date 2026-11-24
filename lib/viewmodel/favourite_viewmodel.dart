@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../model/favourite_technician_entry.dart';
 import '../model/technician_model.dart';
 import '../repository/favourite_repository.dart';
 
@@ -10,16 +12,55 @@ class FavouriteViewModel extends ChangeNotifier {
   bool isLoading = false;
   String? errorMessage;
 
-  Future<void> toggleFavourite(String customerId, Technician technician, bool isFavourite) async {
+  Stream<List<String>> watchFavouriteIds(String customerId) {
+    return favouriteRepository.watchFavouriteIds(customerId);
+  }
+
+  Stream<List<FavouriteTechnicianEntry>> watchFavouriteTechnicians(
+    String customerId,
+  ) {
+    return favouriteRepository.watchFavouriteTechnicians(customerId);
+  }
+
+  Future<bool> toggleFavourite(
+    String customerId,
+    Technician technician,
+    bool isFavourite,
+  ) async {
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
     try {
       if (isFavourite) {
         await favouriteRepository.removeFavourite(customerId, technician.id);
       } else {
         await favouriteRepository.addFavourite(customerId, technician);
       }
-      notifyListeners();
+      return true;
     } catch (e) {
+      errorMessage = 'Unable to update favourite: $e';
       debugPrint('TOGGLE FAVOURITE ERROR: $e');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> removeFavourite(String customerId, String technicianId) async {
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      await favouriteRepository.removeFavourite(customerId, technicianId);
+      return true;
+    } catch (e) {
+      errorMessage = 'Unable to remove favourite: $e';
+      debugPrint('REMOVE FAVOURITE ERROR: $e');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
     }
   }
 }

@@ -1,3 +1,4 @@
+import '../model/favourite_technician_entry.dart';
 import '../model/technician_model.dart';
 import '../services/favourite_firestore_service.dart';
 import 'favourite_repository.dart';
@@ -20,5 +21,12 @@ class FavouriteRepositoryImpl implements FavouriteRepository {
   @override
   Stream<List<String>> watchFavouriteIds(String customerId) {
     return _firestoreService.watchFavouriteIds(customerId);
+  }
+
+  @override
+  Stream<List<FavouriteTechnicianEntry>> watchFavouriteTechnicians(
+    String customerId,
+  ) {
+    return _firestoreService.watchFavouriteTechnicians(customerId);
   }
 }
