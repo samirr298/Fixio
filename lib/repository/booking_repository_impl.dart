@@ -8,17 +8,52 @@ class BookingRepositoryImpl implements BookingRepository {
   BookingRepositoryImpl(this._firestoreService);
 
   @override
-  Stream<List<BookingModel>> watchPendingBookings() {
-    return _firestoreService.watchPendingBookings();
+  Stream<List<BookingModel>> watchAssignedBookings(String technicianId) {
+    return _firestoreService.watchAssignedBookings(technicianId);
   }
 
   @override
-  Future<void> createBooking(BookingModel booking) {
+  Stream<List<BookingModel>> watchCustomerBookings(String customerId) {
+    return _firestoreService.watchCustomerBookings(customerId);
+  }
+
+  @override
+  Future<BookingModel?> getBookingById(String bookingId) {
+    return _firestoreService.getBookingById(bookingId);
+  }
+
+  @override
+  Future<bool> createBooking(BookingModel booking) {
     return _firestoreService.createBooking(booking);
+  }
+
+  @override
+  Future<bool> rescheduleBooking(
+    String bookingId,
+    DateTime newDate,
+    String newTime, [
+    String? reason,
+  ]) {
+    return _firestoreService.rescheduleBooking(
+      bookingId,
+      newDate,
+      newTime,
+      reason,
+    );
+  }
+
+  @override
+  Future<void> cancelBooking(String bookingId, String reason) {
+    return _firestoreService.cancelBooking(bookingId, reason);
   }
 
   @override
   Future<void> updateBooking(String bookingId, Map<String, dynamic> data) {
     return _firestoreService.updateBooking(bookingId, data);
+  }
+
+  @override
+  Future<void> updateAssignedBookingStatus(String bookingId, String status) {
+    return _firestoreService.updateAssignedBookingStatus(bookingId, status);
   }
 }

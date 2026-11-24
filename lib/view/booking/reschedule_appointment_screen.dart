@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../model/reschedule_cancel_booking_model.dart';
+import '../../model/booking_model.dart';
+import '../../viewmodel/booking_viewmodel.dart';
 
 class RescheduleAppointmentScreen extends StatefulWidget {
-  final RescheduleCancelBookingModel booking;
-  final Function(RescheduleCancelBookingModel updatedBooking) onBookingUpdated;
+  final BookingModel booking;
+  final VoidCallback onBookingUpdated;
 
   const RescheduleAppointmentScreen({
     super.key,
@@ -19,8 +21,8 @@ class RescheduleAppointmentScreen extends StatefulWidget {
 
 class _RescheduleAppointmentScreenState
     extends State<RescheduleAppointmentScreen> {
-  late DateTime selectedDate;
-  late String selectedTimeSlot;
+  DateTime? selectedDate;
+  String? selectedTimeSlot;
   String? selectedReason;
   final TextEditingController customNotesController = TextEditingController();
 
@@ -28,7 +30,6 @@ class _RescheduleAppointmentScreenState
   String? dateError;
   String? timeSlotError;
   String? reasonError;
-  bool simulateError = false; // Toggle for Acceptance Criteria 5 testing
   bool isSubmitting = false;
 
   final List<String> rescheduleReasons = [
@@ -42,7 +43,7 @@ class _RescheduleAppointmentScreenState
   final List<String> availableTimeSlots = [
     '09:00 AM',
     '11:30 AM',
-    '02:30 PM (Earliest)',
+    '02:30 PM',
     '04:00 PM',
     '05:30 PM',
   ];
@@ -53,9 +54,11 @@ class _RescheduleAppointmentScreenState
   void initState() {
     super.initState();
     final now = DateTime.now();
-    calendarDates = List.generate(7, (index) => now.add(Duration(days: index)));
-    selectedDate = widget.booking.date;
-    selectedTimeSlot = widget.booking.timeSlot;
+    final firstAvailableDate = DateTime(now.year, now.month, now.day + 1);
+    calendarDates = List.generate(
+      7,
+      (index) => firstAvailableDate.add(Duration(days: index)),
+    );
   }
 
   @override
@@ -75,49 +78,69 @@ class _RescheduleAppointmentScreenState
 
   String _getMonthName(DateTime date) {
     const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
     ];
     return months[date.month - 1];
   }
 
-  void _validateAndSubmit() {
+  Future<void> _validateAndSubmit() async {
+    final date = selectedDate;
+    final time = selectedTimeSlot;
+    final reason = selectedReason == 'Other (Please specify below)'
+        ? customNotesController.text.trim()
+        : selectedReason?.trim() ?? '';
+
     setState(() {
       dateError = null;
       timeSlotError = null;
       reasonError = null;
+      if (widget.booking.id.trim().isEmpty) {
+        dateError = 'This booking has no valid booking ID.';
+      }
+      if (widget.booking.status == 'cancelled' ||
+          widget.booking.status == 'completed') {
+        dateError = 'This booking can no longer be rescheduled.';
+      }
+      if (date == null) {
+        dateError = 'Please select a new appointment date.';
+      } else {
+        final chosenDay = DateTime(date.year, date.month, date.day);
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        if (chosenDay.isBefore(today)) {
+          dateError = 'The new appointment date cannot be in the past.';
+        }
+      }
+      if (time == null || time.trim().isEmpty) {
+        timeSlotError = 'Please select a new appointment time.';
+      } else if (date != null &&
+          widget.booking.appointmentDate != null &&
+          _isSameDay(date, widget.booking.appointmentDate!) &&
+          time == widget.booking.appointmentTime) {
+        timeSlotError = 'Please select a different date or time.';
+      }
+      if (reason.isEmpty) {
+        reasonError = selectedReason == 'Other (Please specify below)'
+            ? 'Please explain the rescheduling reason.'
+            : 'Please select a reason for rescheduling.';
+      }
     });
 
-    bool isValid = true;
-
-    // Validation (Acceptance Criteria 3)
-    if (selectedReason == null || selectedReason!.isEmpty) {
-      setState(() {
-        reasonError = 'Please select a reason for rescheduling your appointment.';
-      });
-      isValid = false;
-    }
-
-    if (selectedReason == 'Other (Please specify below)' &&
-        customNotesController.text.trim().isEmpty) {
-      setState(() {
-        reasonError = 'Please write a brief note explaining the reschedule reason.';
-      });
-      isValid = false;
-    }
-
-    if (_isSameDay(selectedDate, widget.booking.date) &&
-        selectedTimeSlot == widget.booking.timeSlot) {
-      setState(() {
-        timeSlotError = 'Please select a new date or time slot to reschedule.';
-      });
-      isValid = false;
-    }
-
-    if (!isValid) {
+    if (dateError != null || timeSlotError != null || reasonError != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please correct highlighted fields before submitting.'),
+          content: Text('Please correct the highlighted fields.'),
           backgroundColor: Color(0xFFDC2626),
           behavior: SnackBarBehavior.floating,
         ),
@@ -125,44 +148,51 @@ class _RescheduleAppointmentScreenState
       return;
     }
 
-    setState(() {
-      isSubmitting = true;
-    });
-
-    Future.delayed(const Duration(milliseconds: 800), () {
+    setState(() => isSubmitting = true);
+    try {
+      final bookingViewModel = Provider.of<BookingViewModel>(
+        context,
+        listen: false,
+      );
+      final success = await bookingViewModel.rescheduleBooking(
+        widget.booking.id,
+        date!,
+        time!,
+        reason,
+      );
       if (!mounted) return;
-      setState(() {
-        isSubmitting = false;
-      });
-
-      // Simulation Error Handling (Acceptance Criteria 5)
-      if (simulateError) {
-        _showErrorDialog(
-          'Reschedule Action Failed',
-          'Technician Navam Shrestha is already dispatched and within 1 hour of arrival window at Downtown Apt 4B. Automated reschedule is locked. Please contact Fixio Support directly at +977 9801234567.',
+      if (!success) {
+        final message =
+            bookingViewModel.errorMessage ??
+            'Rescheduling failed. Your booking was not changed.';
+        setState(() => timeSlotError = message);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(message),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
         );
         return;
       }
 
-      // Record Saved & Confirmation (Acceptance Criteria 4)
-      final String finalReason = selectedReason == 'Other (Please specify below)'
-          ? customNotesController.text.trim()
-          : selectedReason!;
-
-      final updatedBooking = widget.booking.copyWith(
-        date: selectedDate,
-        timeSlot: selectedTimeSlot,
-        status: BookingManageStatus.rescheduled,
-        rescheduleReason: finalReason,
-        lastUpdated: DateTime.now(),
+      widget.onBookingUpdated();
+      _showSuccessConfirmation(date, time);
+    } catch (error) {
+      if (!mounted) return;
+      final message = 'Rescheduling failed: $error';
+      setState(() => timeSlotError = message);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
       );
-
-      widget.onBookingUpdated(updatedBooking);
-      _showSuccessConfirmation(updatedBooking);
-    });
+    } finally {
+      if (mounted) setState(() => isSubmitting = false);
+    }
   }
 
-  void _showSuccessConfirmation(RescheduleCancelBookingModel updated) {
+  void _showSuccessConfirmation(DateTime date, String time) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -209,7 +239,7 @@ class _RescheduleAppointmentScreenState
               ),
               const SizedBox(height: 8),
               Text(
-                'Appointment updated successfully for ${updated.customerName}.',
+                'Your selected appointment date and time were saved.',
                 style: const TextStyle(fontSize: 14, color: Color(0xFF64748B)),
               ),
               const SizedBox(height: 20),
@@ -226,20 +256,14 @@ class _RescheduleAppointmentScreenState
                     _buildSummaryRow(
                       Icons.cleaning_services_outlined,
                       'Service',
-                      updated.serviceTitle,
+                      widget.booking.serviceTitle,
                     ),
                     const Divider(height: 20, color: Color(0xFFE2E8F0)),
                     _buildSummaryRow(
                       Icons.calendar_month_outlined,
                       'New Date & Time',
-                      '${_getDayName(updated.date)}, ${_getMonthName(updated.date)} ${updated.date.day} at ${updated.timeSlot}',
+                      '${_getDayName(date)}, ${_getMonthName(date)} ${date.day} at $time',
                       highlight: true,
-                    ),
-                    const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                    _buildSummaryRow(
-                      Icons.person_outline,
-                      'Assigned Specialist',
-                      '${updated.specialistName} (${updated.specialistTitle})',
                     ),
                   ],
                 ),
@@ -277,67 +301,20 @@ class _RescheduleAppointmentScreenState
     );
   }
 
-  void _showErrorDialog(String title, String message) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Row(
-            children: [
-              const Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 28),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            message,
-            style: const TextStyle(fontSize: 14, color: Color(0xFF475569), height: 1.4),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text(
-                'Close',
-                style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.bold),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0066FF),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              onPressed: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Calling Fixio Support at +977 9801234567...'),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              },
-              child: const Text('Contact Support', style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildSummaryRow(IconData icon, String label, String value, {bool highlight = false}) {
+  Widget _buildSummaryRow(
+    IconData icon,
+    String label,
+    String value, {
+    bool highlight = false,
+  }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 20, color: highlight ? const Color(0xFF0066FF) : const Color(0xFF64748B)),
+        Icon(
+          icon,
+          size: 20,
+          color: highlight ? const Color(0xFF0066FF) : const Color(0xFF64748B),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -353,7 +330,9 @@ class _RescheduleAppointmentScreenState
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: highlight ? FontWeight.bold : FontWeight.w600,
-                  color: highlight ? const Color(0xFF0066FF) : const Color(0xFF0F172A),
+                  color: highlight
+                      ? const Color(0xFF0066FF)
+                      : const Color(0xFF0F172A),
                 ),
               ),
             ],
@@ -391,7 +370,10 @@ class _RescheduleAppointmentScreenState
             padding: const EdgeInsets.only(right: 16.0),
             child: Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(20),
@@ -416,86 +398,19 @@ class _RescheduleAppointmentScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
-            // SOS Alert Banner - Matching Screen 10 Top Banner
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFEE2E2),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.bolt,
-                      color: Color(0xFFEF4444),
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Need instant arrival?',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                        Text(
-                          'Pro on-site within 45 mins',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Requesting SOS emergency technician...'),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
-                    child: const Row(
-                      children: [
-                        Text(
-                          'Request SOS',
-                          style: TextStyle(
-                            color: Color(0xFF0066FF),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                        ),
-                        Icon(
-                          Icons.chevron_right,
-                          color: Color(0xFF0066FF),
-                          size: 18,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+            Text(
+              widget.booking.serviceName.trim().isEmpty
+                  ? 'Service name unavailable'
+                  : widget.booking.serviceName,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF0F172A),
               ),
             ),
-
             const SizedBox(height: 24),
 
-            // SECTION 1: Select Date - Matching Screen 10
+            // SECTION 1: Select Date
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -508,7 +423,9 @@ class _RescheduleAppointmentScreenState
                   ),
                 ),
                 Text(
-                  '${_getMonthName(selectedDate)} ${selectedDate.year}',
+                  selectedDate == null
+                      ? 'Choose a date'
+                      : '${_getMonthName(selectedDate!)} ${selectedDate!.year}',
                   style: const TextStyle(
                     fontSize: 13,
                     color: Color(0xFF64748B),
@@ -528,8 +445,8 @@ class _RescheduleAppointmentScreenState
                 separatorBuilder: (context, index) => const SizedBox(width: 12),
                 itemBuilder: (context, index) {
                   final date = calendarDates[index];
-                  final isSelected = _isSameDay(date, selectedDate);
-                  final isToday = index == 0;
+                  final isSelected =
+                      selectedDate != null && _isSameDay(date, selectedDate!);
 
                   return GestureDetector(
                     onTap: () {
@@ -559,7 +476,7 @@ class _RescheduleAppointmentScreenState
                                   color: Color(0x400066FF),
                                   blurRadius: 8,
                                   offset: Offset(0, 4),
-                                )
+                                ),
                               ]
                             : null,
                       ),
@@ -567,11 +484,13 @@ class _RescheduleAppointmentScreenState
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            isToday ? 'TODAY' : _getDayName(date).toUpperCase(),
+                            _getDayName(date).toUpperCase(),
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
-                              color: isSelected ? Colors.white70 : const Color(0xFF64748B),
+                              color: isSelected
+                                  ? Colors.white70
+                                  : const Color(0xFF64748B),
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -580,7 +499,9 @@ class _RescheduleAppointmentScreenState
                             style: TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
-                              color: isSelected ? Colors.white : const Color(0xFF0F172A),
+                              color: isSelected
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -588,7 +509,9 @@ class _RescheduleAppointmentScreenState
                             _getDayName(date),
                             style: TextStyle(
                               fontSize: 11,
-                              color: isSelected ? Colors.white70 : const Color(0xFF64748B),
+                              color: isSelected
+                                  ? Colors.white70
+                                  : const Color(0xFF64748B),
                             ),
                           ),
                         ],
@@ -598,6 +521,17 @@ class _RescheduleAppointmentScreenState
                 },
               ),
             ),
+            if (dateError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                dateError!,
+                style: const TextStyle(
+                  color: Color(0xFFDC2626),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
 
             const SizedBox(height: 28),
 
@@ -638,7 +572,6 @@ class _RescheduleAppointmentScreenState
               itemBuilder: (context, index) {
                 final slot = availableTimeSlots[index];
                 final isSelected = selectedTimeSlot == slot;
-                final isRecommended = slot.contains('Earliest');
 
                 return GestureDetector(
                   onTap: () {
@@ -648,9 +581,14 @@ class _RescheduleAppointmentScreenState
                     });
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
-                      color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
+                      color: isSelected
+                          ? const Color(0xFFEFF6FF)
+                          : Colors.white,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: isSelected
@@ -675,10 +613,12 @@ class _RescheduleAppointmentScreenState
                               ],
                               Flexible(
                                 child: Text(
-                                  slot.replaceAll(' (Earliest)', ''),
+                                  slot,
                                   style: TextStyle(
                                     fontSize: 14,
-                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                    fontWeight: isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.w500,
                                     color: isSelected
                                         ? const Color(0xFF0066FF)
                                         : const Color(0xFF1E293B),
@@ -689,26 +629,6 @@ class _RescheduleAppointmentScreenState
                             ],
                           ),
                         ),
-                        if (isRecommended)
-                          Positioned(
-                            right: 0,
-                            top: 0,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0066FF),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Text(
-                                'RECOMMENDED',
-                                style: TextStyle(
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
                       ],
                     ),
                   ),
@@ -727,12 +647,19 @@ class _RescheduleAppointmentScreenState
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline, color: Color(0xFFDC2626), size: 18),
+                    const Icon(
+                      Icons.info_outline,
+                      color: Color(0xFFDC2626),
+                      size: 18,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         timeSlotError!,
-                        style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12),
+                        style: const TextStyle(
+                          color: Color(0xFFDC2626),
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ],
@@ -753,7 +680,7 @@ class _RescheduleAppointmentScreenState
             ),
             const SizedBox(height: 4),
             const Text(
-              'Help us inform technician Navam Shrestha about your update',
+              'Choose a reason for changing this appointment.',
               style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
             ),
             const SizedBox(height: 12),
@@ -764,7 +691,9 @@ class _RescheduleAppointmentScreenState
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: reasonError != null ? const Color(0xFFDC2626) : const Color(0xFFCBD5E1),
+                  color: reasonError != null
+                      ? const Color(0xFFDC2626)
+                      : const Color(0xFFCBD5E1),
                   width: reasonError != null ? 1.5 : 1,
                 ),
               ),
@@ -781,7 +710,10 @@ class _RescheduleAppointmentScreenState
                       value: reason,
                       child: Text(
                         reason,
-                        style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF0F172A),
+                        ),
                       ),
                     );
                   }).toList(),
@@ -802,7 +734,10 @@ class _RescheduleAppointmentScreenState
                 maxLines: 2,
                 decoration: InputDecoration(
                   hintText: 'Enter specific details for rescheduling...',
-                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                  hintStyle: const TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 13,
+                  ),
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
                   border: OutlineInputBorder(
@@ -811,7 +746,10 @@ class _RescheduleAppointmentScreenState
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFF0066FF), width: 1.5),
+                    borderSide: const BorderSide(
+                      color: Color(0xFF0066FF),
+                      width: 1.5,
+                    ),
                   ),
                 ),
               ),
@@ -821,144 +759,46 @@ class _RescheduleAppointmentScreenState
               const SizedBox(height: 6),
               Text(
                 reasonError!,
-                style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12, fontWeight: FontWeight.w500),
+                style: const TextStyle(
+                  color: Color(0xFFDC2626),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ],
 
             const SizedBox(height: 28),
 
-            // SECTION 4: Price Estimate Breakdown Card - Matching Screen 10
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x05000000),
-                    blurRadius: 10,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.receipt_long_outlined, color: Color(0xFF0066FF), size: 20),
-                          SizedBox(width: 8),
-                          Text(
-                            'Price Estimate Breakdown',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                        ],
+            if (widget.booking.estimatedTotalNpr != null)
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Current estimate',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF0F172A),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFFEFF6FF), Color(0xFFDBEAFE)],
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFBFDBFE)),
-                        ),
-                        child: const Text(
-                          'AI Calibrated',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0066FF),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _buildPriceItem('Initial Diagnostic Fee', 'NPR 350'),
-                  const SizedBox(height: 8),
-                  _buildPriceItem('Estimated Service Labor', 'NPR 900'),
-                  const SizedBox(height: 8),
-                  _buildPriceItem('Rescheduling Fee', 'FREE', isGreen: true),
-                  const Divider(height: 24, color: Color(0xFFE2E8F0)),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Subtotal Estimate',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                      Text(
-                        'NPR ${widget.booking.estimatedTotalNpr.toInt()}',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0066FF),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // SIMULATION SWITCH FOR ACCEPTANCE CRITERIA 5
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFFDE68A)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.bug_report_outlined, color: Color(0xFFD97706), size: 20),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Simulate System Error (Criteria 5)',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFFB45309),
-                          ),
-                        ),
-                        Text(
-                          'Test error handling when action cannot be completed',
-                          style: TextStyle(fontSize: 10, color: Color(0xFFD97706)),
-                        ),
-                      ],
                     ),
-                  ),
-                  Switch(
-                    value: simulateError,
-                    activeTrackColor: const Color(0xFFFDE68A),
-                    onChanged: (val) {
-                      setState(() {
-                        simulateError = val;
-                      });
-                    },
-                  ),
-                ],
+                    Text(
+                      _estimateLabel,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF0066FF),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
 
             const SizedBox(height: 40),
           ],
@@ -994,7 +834,7 @@ class _RescheduleAppointmentScreenState
                     ),
                   ),
                   Text(
-                    'NPR ${widget.booking.estimatedTotalNpr.toInt()}',
+                    _estimateLabel,
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -1037,7 +877,11 @@ class _RescheduleAppointmentScreenState
                                 ),
                               ),
                               SizedBox(width: 8),
-                              Icon(Icons.arrow_forward, color: Colors.white, size: 18),
+                              Icon(
+                                Icons.arrow_forward,
+                                color: Colors.white,
+                                size: 18,
+                              ),
                             ],
                           ),
                   ),
@@ -1050,23 +894,10 @@ class _RescheduleAppointmentScreenState
     );
   }
 
-  Widget _buildPriceItem(String title, String price, {bool isGreen = false}) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-        ),
-        Text(
-          price,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: isGreen ? const Color(0xFF16A34A) : const Color(0xFF0F172A),
-          ),
-        ),
-      ],
-    );
+  String get _estimateLabel {
+    final estimate = widget.booking.estimatedTotalNpr;
+    return estimate == null
+        ? 'Estimate unavailable'
+        : 'NPR ${estimate.toInt()}';
   }
 }

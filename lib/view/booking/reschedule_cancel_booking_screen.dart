@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../model/reschedule_cancel_booking_model.dart';
+import '../../model/booking_model.dart';
+import '../../viewmodel/booking_viewmodel.dart';
 import 'cancel_booking_sheet.dart';
 import 'reschedule_appointment_screen.dart';
 
 class RescheduleCancelBookingScreen extends StatefulWidget {
-  final RescheduleCancelBookingModel? initialBooking;
+  const RescheduleCancelBookingScreen({super.key, required this.bookingId});
 
-  const RescheduleCancelBookingScreen({
-    super.key,
-    this.initialBooking,
-  });
+  final String bookingId;
 
   @override
   State<RescheduleCancelBookingScreen> createState() =>
@@ -19,664 +18,234 @@ class RescheduleCancelBookingScreen extends StatefulWidget {
 
 class _RescheduleCancelBookingScreenState
     extends State<RescheduleCancelBookingScreen> {
-  late RescheduleCancelBookingModel booking;
+  Future<BookingModel?>? _bookingFuture;
 
   @override
-  void initState() {
-    super.initState();
-    booking = widget.initialBooking ?? getAgrimActiveBooking();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bookingFuture ??= _loadBooking();
   }
 
-  void _updateBooking(RescheduleCancelBookingModel updated) {
+  Future<BookingModel?> _loadBooking() {
+    if (widget.bookingId.trim().isEmpty) {
+      return Future.error(ArgumentError('A booking ID is required.'));
+    }
+    return context.read<BookingViewModel>().getBookingById(widget.bookingId);
+  }
+
+  void _reloadBooking() {
     setState(() {
-      booking = updated;
+      _bookingFuture = _loadBooking();
     });
   }
 
-  String _getMonthName(DateTime date) {
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    return months[date.month - 1];
-  }
-
   @override
-  Widget build(BuildContext context) {
-    final bool isCancelled = booking.status == BookingManageStatus.cancelled;
-    final bool isRescheduled = booking.status == BookingManageStatus.rescheduled;
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Manage Booking')),
+    body: FutureBuilder<BookingModel?>(
+      future: _bookingFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          final hasBookingId = widget.bookingId.trim().isNotEmpty;
+          return _MessageState(
+            icon: Icons.error_outline,
+            message: hasBookingId
+                ? 'We could not load this booking.'
+                : 'A valid booking ID is required.',
+            details: hasBookingId
+                ? 'Check your connection and try again.'
+                : null,
+            actionLabel: hasBookingId ? 'Retry' : null,
+            onAction: hasBookingId ? _reloadBooking : null,
+          );
+        }
+        final booking = snapshot.data;
+        if (booking == null) {
+          return const _MessageState(
+            icon: Icons.event_busy_outlined,
+            message: 'This booking could not be found.',
+          );
+        }
+        return _buildBooking(context, booking);
+      },
+    ),
+  );
 
-    return Scaffold(
-      backgroundColor: Colors.white,
+  Widget _buildBooking(BuildContext context, BookingModel booking) {
+    final canManage = _canManage(booking.status);
+    final theme = Theme.of(context);
 
-      // App Bar - Matching Screen 11 Header
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: const Text(
-          'Manage Appointment',
-          style: TextStyle(
-            color: Color(0xFF0F172A),
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16.0),
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFBFDBFE)),
-                ),
-                child: const Text(
-                  '3/3',
-                  style: TextStyle(
-                    color: Color(0xFF0066FF),
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-
-            // Status Banner if Rescheduled or Cancelled
-            if (isRescheduled) ...[
-              Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFF93C5FD)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.update, color: Color(0xFF0066FF), size: 22),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Appointment Rescheduled',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E40AF),
-                            ),
-                          ),
-                          Text(
-                            'Reason: ${booking.rescheduleReason ?? "Updated schedule"}',
-                            style: const TextStyle(fontSize: 11, color: Color(0xFF3B82F6)),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ] else if (isCancelled) ...[
-              Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFFCA5A5)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.cancel_outlined, color: Color(0xFFDC2626), size: 22),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Booking Cancelled',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF991B1B),
-                            ),
-                          ),
-                          Text(
-                            'Reason: ${booking.cancellationReason ?? "User request"}',
-                            style: const TextStyle(fontSize: 11, color: Color(0xFFEF4444)),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-
-            // Customer Info Tag (Agrim Shrestha) - Criteria 1
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 14,
-                      backgroundColor: const Color(0x1F0066FF),
-                      child: const Icon(Icons.person, size: 16, color: Color(0xFF0066FF)),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      booking.customerName,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCFCE7),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'Authorized',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF15803D),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const Text(
-                  'BOOKING SUMMARY',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF94A3B8),
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-
-            // MAIN SERVICE BOOKING SUMMARY CARD - Matching Screen 11
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x08000000),
-                    blurRadius: 14,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Icon(
-                          Icons.plumbing,
-                          color: Color(0xFF0066FF),
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    booking.serviceTitle,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: booking.tagColor.withAlpha(30),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    booking.tagLabel,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: booking.tagColor,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              booking.serviceSubtitle,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: Color(0xFF64748B),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  ),
-
-                  // Assigned Specialist
-                  _buildDetailRow(
-                    icon: Icons.badge_outlined,
-                    label: 'Assigned Specialist',
-                    valueWidget: Row(
-                      children: [
-                        Text(
-                          booking.specialistName,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '• ${booking.specialistTitle}',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                        ),
-                        const Spacer(),
-                        const Icon(Icons.star, color: Color(0xFFF59E0B), size: 16),
-                        const SizedBox(width: 2),
-                        Text(
-                          '${booking.specialistRating}',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Date & Arrival Window
-                  _buildDetailRow(
-                    icon: Icons.calendar_month_outlined,
-                    label: 'Date & Arrival Window',
-                    valueWidget: Text(
-                      '${_getMonthName(booking.date)} ${booking.date.day} at ${booking.timeSlot}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0066FF),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Service Address
-                  _buildDetailRow(
-                    icon: Icons.location_on_outlined,
-                    label: 'Service Address',
-                    valueWidget: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          booking.serviceAddress,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                        Text(
-                          'Access note: ${booking.accessNote}',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  ),
-
-                  // Estimated Total
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Estimated Total',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            'NPR ${booking.estimatedTotalNpr.toInt()}',
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          const Text(
-                            'Inspection included',
-                            style: TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // PAYMENT METHOD CARD - Matching Screen 11
-            const Text(
-              'PAYMENT METHOD',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF64748B),
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFF0066FF), width: 1.5),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0066FF),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.payments_outlined,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              'Cash on Completion',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                            SizedBox(width: 6),
-                            Text(
-                              'Default',
-                              style: TextStyle(fontSize: 10, color: Color(0xFF0066FF), fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          'Pay technician in cash after service',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(
-                    Icons.check_circle_rounded,
-                    color: Color(0xFF0066FF),
-                    size: 22,
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Cancellation Policy Card - Matching Screen 11
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFBFDBFE)),
-              ),
-              child: const Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.info_outline,
-                    color: Color(0xFF0066FF),
-                    size: 20,
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Cancellation Policy: Free cancellation up to 1 hour before scheduled arrival. No hidden fees or lock-ins.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF1E3A8A),
-                        height: 1.3,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 28),
-
-            // ACTION CONTROLS FOR RESCHEDULE OR CANCEL BOOKING
-            const Text(
-              'MANAGE APPOINTMENT CONTROLS',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF64748B),
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            if (!isCancelled) ...[
-              // Reschedule Appointment Button (Primary Electric Blue)
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0066FF),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    elevation: 0,
-                  ),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => RescheduleAppointmentScreen(
-                          booking: booking,
-                          onBookingUpdated: _updateBooking,
-                        ),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.edit_calendar_rounded, color: Colors.white, size: 20),
-                  label: const Text(
-                    'Reschedule Appointment',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // Cancel Booking Button (Secondary Danger Action)
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    side: const BorderSide(color: Color(0xFFFCA5A5)),
-                    backgroundColor: const Color(0xFFFEF2F2),
-                  ),
-                  onPressed: () {
-                    CancelBookingSheet.show(
-                      context,
-                      booking: booking,
-                      onBookingCancelled: _updateBooking,
-                    );
-                  },
-                  icon: const Icon(Icons.cancel_outlined, color: Color(0xFFDC2626), size: 20),
-                  label: const Text(
-                    'Cancel Booking',
-                    style: TextStyle(
-                      color: Color(0xFFDC2626),
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-            ] else ...[
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0066FF),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      booking = booking.copyWith(
-                        status: BookingManageStatus.confirmed,
-                        cancellationReason: null,
-                      );
-                    });
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Booking restored to active status.'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.refresh, color: Colors.white),
-                  label: const Text(
-                    'Restore Active Booking',
-                    style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
-
-            const SizedBox(height: 40),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDetailRow({
-    required IconData icon,
-    required String label,
-    required Widget valueWidget,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ListView(
+      padding: const EdgeInsets.all(20),
       children: [
-        Icon(icon, size: 20, color: const Color(0xFF64748B)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 2),
-              valueWidget,
-            ],
+        Text(
+          booking.serviceName.trim().isNotEmpty
+              ? booking.serviceName
+              : 'Service name unavailable',
+          style: theme.textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 8),
+        Text('Booking ID: ${booking.id}'),
+        const SizedBox(height: 20),
+        _BookingDetail(label: 'Status', value: _display(booking.status)),
+        _BookingDetail(
+          label: 'Customer',
+          value: _display(booking.customerName),
+        ),
+        _BookingDetail(
+          label: 'Appointment date',
+          value: booking.appointmentDate == null
+              ? 'Not provided'
+              : _formatDate(booking.appointmentDate!),
+        ),
+        _BookingDetail(
+          label: 'Appointment time',
+          value: _display(booking.appointmentTime),
+        ),
+        _BookingDetail(label: 'Address', value: _display(booking.address)),
+        _BookingDetail(
+          label: 'Description',
+          value: _display(booking.description),
+        ),
+        if (booking.estimatedTotalNpr != null)
+          _BookingDetail(
+            label: 'Estimate',
+            value: booking.estimatedTotalNpr!.toString(),
           ),
+        if (booking.assignedTechnicianId?.trim().isNotEmpty == true)
+          _BookingDetail(
+            label: 'Technician ID',
+            value: booking.assignedTechnicianId!,
+          ),
+        if (booking.rescheduleReason?.trim().isNotEmpty == true)
+          _BookingDetail(
+            label: 'Reschedule reason',
+            value: booking.rescheduleReason!,
+          ),
+        if (!canManage) ...[
+          const SizedBox(height: 16),
+          const Text('This booking can no longer be changed.'),
+        ],
+        const SizedBox(height: 24),
+        OutlinedButton.icon(
+          onPressed: canManage
+              ? () async {
+                  await Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => RescheduleAppointmentScreen(
+                        booking: booking,
+                        onBookingUpdated: _reloadBooking,
+                      ),
+                    ),
+                  );
+                  if (mounted) _reloadBooking();
+                }
+              : null,
+          icon: const Icon(Icons.calendar_month),
+          label: const Text('Reschedule appointment'),
+        ),
+        const SizedBox(height: 12),
+        TextButton.icon(
+          onPressed: canManage
+              ? () async {
+                  await CancelBookingSheet.show(
+                    context,
+                    booking: booking,
+                    onBookingCancelled: _reloadBooking,
+                  );
+                }
+              : null,
+          icon: const Icon(Icons.cancel_outlined),
+          label: const Text('Cancel booking'),
+          style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
         ),
       ],
     );
   }
+
+  bool _canManage(String? status) {
+    const manageableStatuses = {
+      'pending',
+      'assigned',
+      'accepted',
+      'confirmed',
+      'rescheduled',
+    };
+    return manageableStatuses.contains(status?.trim().toLowerCase());
+  }
+
+  String _display(String? value) =>
+      value == null || value.trim().isEmpty ? 'Not provided' : value;
+
+  String _formatDate(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+}
+
+class _BookingDetail extends StatelessWidget {
+  const _BookingDetail({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 7),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 130,
+          child: Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+        Expanded(child: Text(value)),
+      ],
+    ),
+  );
+}
+
+class _MessageState extends StatelessWidget {
+  const _MessageState({
+    required this.icon,
+    required this.message,
+    this.details,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String message;
+  final String? details;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 48),
+          const SizedBox(height: 12),
+          Text(message, textAlign: TextAlign.center),
+          if (details != null) ...[
+            const SizedBox(height: 8),
+            Text(details!, textAlign: TextAlign.center),
+          ],
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 16),
+            TextButton(onPressed: onAction, child: Text(actionLabel!)),
+          ],
+        ],
+      ),
+    ),
+  );
 }

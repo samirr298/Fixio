@@ -34,31 +34,62 @@ class BookingHistoryDetailSheet extends StatelessWidget {
 
   String _getMonthName(DateTime date) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return months[date.month - 1];
   }
 
   @override
   Widget build(BuildContext context) {
-    Color statusBg = const Color(0xFFEFF6FF);
-    Color statusColor = const Color(0xFF0066FF);
-    String statusText = 'UPCOMING';
+    Color statusBg = booking.status == HistoryBookingStatus.unknown
+        ? const Color(0xFFF1F5F9)
+        : const Color(0xFFEFF6FF);
+    Color statusColor = booking.status == HistoryBookingStatus.unknown
+        ? const Color(0xFF64748B)
+        : const Color(0xFF0066FF);
+    String statusText = booking.statusLabel;
 
     if (booking.status == HistoryBookingStatus.completed) {
       statusBg = const Color(0xFFDCFCE7);
       statusColor = const Color(0xFF16A34A);
-      statusText = 'COMPLETED';
     } else if (booking.status == HistoryBookingStatus.cancelled) {
       statusBg = const Color(0xFFFEE2E2);
       statusColor = const Color(0xFFEF4444);
-      statusText = 'CANCELLED';
     } else if (booking.status == HistoryBookingStatus.rescheduled) {
       statusBg = const Color(0xFFFEF3C7);
       statusColor = const Color(0xFFD97706);
-      statusText = 'RESCHEDULED';
     }
+
+    final bookingDate = booking.date;
+    final dateTimeLabel = bookingDate == null
+        ? 'Date not available'
+        : '${_getMonthName(bookingDate)} ${bookingDate.day}, ${bookingDate.year} at '
+              '${booking.timeSlot.trim().isEmpty ? 'Time unavailable' : booking.timeSlot}';
+    final estimateLabel = booking.estimatedTotalNpr == null
+        ? 'Estimate unavailable'
+        : 'NPR ${booking.estimatedTotalNpr!.toInt()}';
+    final specialistDetails = <String>[
+      booking.specialistName,
+      if (booking.specialistTitle.trim().isNotEmpty) booking.specialistTitle,
+      if (booking.specialistRating != null)
+        'Rating ${booking.specialistRating!.toStringAsFixed(1)}',
+      if (booking.isVerifiedPro) 'Verified',
+    ].join(' • ');
+    final addressDetails = <String>[
+      if (booking.serviceAddress.trim().isNotEmpty) booking.serviceAddress,
+      if (booking.accessNote.trim().isNotEmpty) booking.accessNote,
+    ].join(' • ');
 
     return Padding(
       padding: EdgeInsets.only(
@@ -106,12 +137,18 @@ class BookingHistoryDetailSheet extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         'Customer: ${booking.customerName}',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF64748B),
+                        ),
                       ),
                     ],
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: statusBg,
                       borderRadius: BorderRadius.circular(12),
@@ -169,7 +206,10 @@ class BookingHistoryDetailSheet extends StatelessWidget {
                               ),
                               Text(
                                 booking.serviceSubtitle,
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF64748B),
+                                ),
                               ),
                             ],
                           ),
@@ -186,7 +226,7 @@ class BookingHistoryDetailSheet extends StatelessWidget {
                     _buildRow(
                       Icons.badge_outlined,
                       'Specialist',
-                      '${booking.specialistName} • ${booking.specialistTitle} (⭐ ${booking.specialistRating})',
+                      specialistDetails,
                     ),
                     const SizedBox(height: 10),
 
@@ -194,7 +234,7 @@ class BookingHistoryDetailSheet extends StatelessWidget {
                     _buildRow(
                       Icons.calendar_month_outlined,
                       'Service Date & Time',
-                      '${_getMonthName(booking.date)} ${booking.date.day}, ${booking.date.year} at ${booking.timeSlot}',
+                      dateTimeLabel,
                     ),
                     const SizedBox(height: 10),
 
@@ -202,15 +242,17 @@ class BookingHistoryDetailSheet extends StatelessWidget {
                     _buildRow(
                       Icons.location_on_outlined,
                       'Address',
-                      '${booking.serviceAddress} (${booking.accessNote})',
+                      addressDetails.isEmpty
+                          ? 'Address unavailable'
+                          : addressDetails,
                     ),
                     const SizedBox(height: 10),
 
                     // Total & Payment
                     _buildRow(
                       Icons.payments_outlined,
-                      'Total Amount Paid',
-                      'NPR ${booking.estimatedTotalNpr.toInt()} via ${booking.paymentMethod}',
+                      'Estimate',
+                      estimateLabel,
                       isBold: true,
                     ),
                   ],
@@ -228,12 +270,19 @@ class BookingHistoryDetailSheet extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline, color: Color(0xFFDC2626), size: 18),
+                      const Icon(
+                        Icons.info_outline,
+                        color: Color(0xFFDC2626),
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Cancellation Note: ${booking.cancellationReason}',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B)),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF991B1B),
+                          ),
                         ),
                       ),
                     ],
@@ -256,7 +305,15 @@ class BookingHistoryDetailSheet extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.star, color: Color(0xFFF59E0B), size: 18),
+                          Icon(
+                            booking.userRating == null
+                                ? Icons.check_circle_outline
+                                : Icons.star,
+                            color: booking.userRating == null
+                                ? const Color(0xFF16A34A)
+                                : const Color(0xFFF59E0B),
+                            size: 18,
+                          ),
                           const SizedBox(width: 6),
                           Text(
                             booking.userRating != null
@@ -288,56 +345,37 @@ class BookingHistoryDetailSheet extends StatelessWidget {
 
               const SizedBox(height: 24),
 
-              // Action Buttons
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+              if (onRebook != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0066FF),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Downloading invoice receipt for #${booking.bookingId}...'),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.receipt_outlined, size: 18, color: Color(0xFF0F172A)),
-                      label: const Text(
-                        'Invoice Receipt',
-                        style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 13),
+                      elevation: 0,
+                    ),
+                    onPressed: () {
+                      Navigator.pop(context);
+                      onRebook!();
+                    },
+                    icon: const Icon(
+                      Icons.refresh,
+                      size: 18,
+                      color: Colors.white,
+                    ),
+                    label: const Text(
+                      'Re-book Service',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
                       ),
                     ),
                   ),
-                  if (onRebook != null) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0066FF),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          elevation: 0,
-                        ),
-                        onPressed: () {
-                          Navigator.pop(context);
-                          onRebook!();
-                        },
-                        icon: const Icon(Icons.refresh, size: 18, color: Colors.white),
-                        label: const Text(
-                          'Re-book Service',
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                ),
             ],
           ),
         ),
@@ -345,7 +383,12 @@ class BookingHistoryDetailSheet extends StatelessWidget {
     );
   }
 
-  Widget _buildRow(IconData icon, String label, String value, {bool isBold = false}) {
+  Widget _buildRow(
+    IconData icon,
+    String label,
+    String value, {
+    bool isBold = false,
+  }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -365,7 +408,9 @@ class BookingHistoryDetailSheet extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
-                  color: isBold ? const Color(0xFF0066FF) : const Color(0xFF0F172A),
+                  color: isBold
+                      ? const Color(0xFF0066FF)
+                      : const Color(0xFF0F172A),
                 ),
               ),
             ],
