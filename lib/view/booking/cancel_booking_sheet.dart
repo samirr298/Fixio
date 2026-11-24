@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../model/reschedule_cancel_booking_model.dart';
+import '../../model/booking_model.dart';
+import '../../viewmodel/booking_viewmodel.dart';
 
 class CancelBookingSheet extends StatefulWidget {
-  final RescheduleCancelBookingModel booking;
-  final Function(RescheduleCancelBookingModel cancelledBooking) onBookingCancelled;
+  final BookingModel booking;
+  final VoidCallback onBookingCancelled;
 
   const CancelBookingSheet({
     super.key,
@@ -14,8 +16,8 @@ class CancelBookingSheet extends StatefulWidget {
 
   static Future<void> show(
     BuildContext context, {
-    required RescheduleCancelBookingModel booking,
-    required Function(RescheduleCancelBookingModel) onBookingCancelled,
+    required BookingModel booking,
+    required VoidCallback onBookingCancelled,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -36,7 +38,6 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
   String? selectedReason;
   final TextEditingController notesController = TextEditingController();
   String? errorMessage;
-  bool simulateError = false; // Toggle for Acceptance Criteria 5 testing
   bool isSubmitting = false;
 
   final List<String> cancelReasons = [
@@ -54,7 +55,7 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
     super.dispose();
   }
 
-  void _handleCancel() {
+  Future<void> _handleCancel() async {
     setState(() {
       errorMessage = null;
     });
@@ -75,50 +76,74 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
       return;
     }
 
+    if (widget.booking.status == 'cancelled' ||
+        widget.booking.status == 'completed') {
+      setState(() {
+        errorMessage = 'This booking can no longer be cancelled.';
+      });
+      return;
+    }
+
     setState(() {
       isSubmitting = true;
     });
 
-    Future.delayed(const Duration(milliseconds: 800), () {
-      if (!mounted) return;
-      setState(() {
-        isSubmitting = false;
-      });
-
-      // Simulation Error Handling (Acceptance Criteria 5)
-      if (simulateError) {
-        Navigator.pop(context); // Close sheet
-        _showErrorDialog(
-          'Cancellation Failed',
-          'Technician Navam Shrestha has already arrived at Downtown Apt 4B. In-app cancellation is locked. Please contact Fixio Support immediately for emergency agent assistance.',
-        );
-        return;
-      }
-
-      // Record Saved & Confirmation (Acceptance Criteria 4)
+    try {
       final String finalReason = selectedReason == 'Other (Specify below)'
           ? notesController.text.trim()
           : selectedReason!;
 
-      final cancelledBooking = widget.booking.copyWith(
-        status: BookingManageStatus.cancelled,
-        cancellationReason: finalReason,
-        cancellationNotes: notesController.text.trim(),
-        lastUpdated: DateTime.now(),
+      final bookingViewModel = Provider.of<BookingViewModel>(
+        context,
+        listen: false,
+      );
+      final success = await bookingViewModel.cancelBooking(
+        widget.booking.id,
+        finalReason,
       );
 
-      widget.onBookingCancelled(cancelledBooking);
+      if (!mounted) return;
+      if (!success) {
+        final message =
+            bookingViewModel.errorMessage ??
+            'Cancellation failed. Your booking was not changed.';
+        setState(() {
+          isSubmitting = false;
+          errorMessage = message;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message), backgroundColor: Colors.red),
+        );
+        return;
+      }
+
+      setState(() {
+        isSubmitting = false;
+      });
+
+      widget.onBookingCancelled();
       Navigator.pop(context); // Close sheet
-      _showSuccessConfirmation(cancelledBooking);
-    });
+      _showSuccessConfirmation();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        isSubmitting = false;
+        errorMessage = 'Cancellation failed: $e';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(errorMessage!), backgroundColor: Colors.red),
+      );
+    }
   }
 
-  void _showSuccessConfirmation(RescheduleCancelBookingModel cancelled) {
+  void _showSuccessConfirmation() {
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -130,8 +155,8 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
-                  Icons.cancel_rounded,
-                  color: Color(0xFFEF4444),
+                  Icons.cancel_outlined,
+                  color: Color(0xFFDC2626),
                   size: 48,
                 ),
               ),
@@ -146,42 +171,12 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Booking #${cancelled.bookingId} has been cancelled successfully for ${cancelled.customerName}.',
+                'Booking ${widget.booking.id} has been successfully cancelled in Firestore.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF0066FF), size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Refund Status',
-                            style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                          ),
-                          Text(
-                            'Full refund of NPR ${cancelled.estimatedTotalNpr.toInt()} processed',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF16A34A),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF64748B),
+                  height: 1.3,
                 ),
               ),
               const SizedBox(height: 20),
@@ -191,67 +186,24 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0066FF),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   onPressed: () {
                     Navigator.pop(context);
                   },
                   child: const Text(
-                    'Return to Appointment',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    'Back to Bookings',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
-        );
-      },
-    );
-  }
-
-  void _showErrorDialog(String title, String message) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Row(
-            children: [
-              const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 28),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            message,
-            style: const TextStyle(fontSize: 14, color: Color(0xFF475569), height: 1.4),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Back'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0066FF),
-              ),
-              onPressed: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Connecting to customer support agent at +977 9801234567...'),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              },
-              child: const Text('Call Support', style: TextStyle(color: Colors.white)),
-            ),
-          ],
         );
       },
     );
@@ -259,252 +211,176 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return Container(
       padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
+        left: 20,
+        right: 20,
+        top: 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
       ),
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.all(24),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[300],
-                    borderRadius: BorderRadius.circular(2),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Cancel Booking',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF0F172A),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-
-              const Row(
-                children: [
-                  Icon(Icons.event_busy_outlined, color: Color(0xFFDC2626), size: 24),
-                  SizedBox(width: 10),
-                  Text(
-                    'Cancel Booking',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Booking #${widget.booking.bookingId} • ${widget.booking.serviceTitle}',
-                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 16),
-
-              // Policy Info Card matching Screen 11
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFBFDBFE)),
-                ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.info_outline, color: Color(0xFF0066FF), size: 20),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Cancellation Policy: Free cancellation up to 1 hour before scheduled arrival. No hidden fees or lock-ins.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF1E3A8A),
-                          height: 1.3,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              const Text(
-                'Please select a reason for cancelling *',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // Reasons List
-              Column(
-                children: cancelReasons.map((reason) {
-                  final isSelected = selectedReason == reason;
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        selectedReason = reason;
-                        errorMessage = null;
-                      });
-                    },
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: isSelected ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isSelected ? const Color(0xFFEF4444) : const Color(0xFFE2E8F0),
-                          width: isSelected ? 1.5 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
-                            color: isSelected ? const Color(0xFFEF4444) : const Color(0xFF94A3B8),
-                            size: 20,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              reason,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                                color: isSelected ? const Color(0xFF991B1B) : const Color(0xFF1E293B),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-
-              if (selectedReason == 'Other (Specify below)') ...[
-                const SizedBox(height: 10),
-                TextField(
-                  controller: notesController,
-                  maxLines: 2,
-                  decoration: InputDecoration(
-                    hintText: 'Describe your reason...',
-                    hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-                    filled: true,
-                    fillColor: const Color(0xFFF8FAFC),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                    ),
-                  ),
+                IconButton(
+                  icon: const Icon(Icons.close, color: Color(0xFF64748B)),
+                  onPressed: () => Navigator.pop(context),
                 ),
               ],
-
-              // Inline Validation Error (Acceptance Criteria 3)
-              if (errorMessage != null) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFCA5A5)),
+            ),
+            const Divider(color: Color(0xFFE2E8F0)),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.confirmation_number_outlined,
+                    color: Color(0xFF0066FF),
+                    size: 20,
                   ),
-                  child: Row(
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.error_outline, color: Color(0xFFDC2626), size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          errorMessage!,
-                          style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12, fontWeight: FontWeight.w500),
+                      Text(
+                        widget.booking.serviceTitle,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      Text(
+                        'ID: ${widget.booking.id}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF64748B),
                         ),
                       ),
                     ],
                   ),
-                ),
-              ],
-
-              const SizedBox(height: 16),
-
-              // Simulation switch for Criteria 5
-              Row(
-                children: [
-                  const Icon(Icons.bug_report, color: Color(0xFFD97706), size: 18),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      'Simulate Failure (Criteria 5)',
-                      style: TextStyle(fontSize: 12, color: Color(0xFFB45309), fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Switch(
-                    value: simulateError,
-                    activeColor: const Color(0xFFD97706),
-                    onChanged: (val) {
-                      setState(() {
-                        simulateError = val;
-                      });
-                    },
-                  ),
                 ],
               ),
-
-              const SizedBox(height: 20),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        side: const BorderSide(color: Color(0xFFCBD5E1)),
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text(
-                        'Keep Booking',
-                        style: TextStyle(color: Color(0xFF475569), fontWeight: FontWeight.bold),
-                      ),
-                    ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Please select a cancellation reason *',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ...cancelReasons.map((reason) {
+              return RadioListTile<String>(
+                title: Text(
+                  reason,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF1E293B),
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFDC2626),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        elevation: 0,
-                      ),
-                      onPressed: isSubmitting ? null : _handleCancel,
-                      child: isSubmitting
-                          ? const SizedBox(
-                              height: 18,
-                              width: 18,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                            )
-                          : const Text(
-                              'Confirm Cancel',
-                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                            ),
-                    ),
+                ),
+                value: reason,
+                groupValue: selectedReason,
+                activeColor: const Color(0xFF0066FF),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                onChanged: (val) {
+                  setState(() {
+                    selectedReason = val;
+                    errorMessage = null;
+                  });
+                },
+              );
+            }),
+            if (selectedReason == 'Other (Specify below)') ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: notesController,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  hintText: 'Please specify reason...',
+                  hintStyle: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF94A3B8),
                   ),
-                ],
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                  ),
+                ),
               ),
             ],
-          ),
+            if (errorMessage != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                errorMessage!,
+                style: const TextStyle(
+                  color: Color(0xFFDC2626),
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFDC2626),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 0,
+                ),
+                onPressed: isSubmitting ? null : _handleCancel,
+                child: isSubmitting
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Text(
+                        'Confirm Cancellation',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
         ),
       ),
     );

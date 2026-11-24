@@ -1,7 +1,17 @@
 import '../model/booking_model.dart';
 
 abstract class BookingRepository {
-  Stream<List<BookingModel>> watchPendingBookings();
-  Future<void> createBooking(BookingModel booking);
+  Stream<List<BookingModel>> watchAssignedBookings(String technicianId);
+  Stream<List<BookingModel>> watchCustomerBookings(String customerId);
+  Future<BookingModel?> getBookingById(String bookingId);
+  Future<bool> createBooking(BookingModel booking);
+  Future<bool> rescheduleBooking(
+    String bookingId,
+    DateTime newDate,
+    String newTime, [
+    String? reason,
+  ]);
+  Future<void> cancelBooking(String bookingId, String reason);
   Future<void> updateBooking(String bookingId, Map<String, dynamic> data);
+  Future<void> updateAssignedBookingStatus(String bookingId, String status);
 }
