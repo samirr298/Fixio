@@ -1,25 +1,33 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../utils/service_id_helper.dart';
+
 class BookingModel {
   final String id;
   final String customerId;
   final String customerName;
   final String customerPhone;
   final String serviceId;
+  final String serviceName;
   final String serviceTitle;
   final String category;
   final String description;
   final String address;
-  final double latitude;
-  final double longitude;
-  final DateTime appointmentDate;
+  final double? latitude;
+  final double? longitude;
+  final DateTime? appointmentDate;
   final String appointmentTime;
-  final String status; // 'pending', 'assigned', 'accepted', 'completed', 'cancelled'
+  final String
+  status; // 'pending', 'assigned', 'accepted', 'completed', 'cancelled'
+  final bool hasStatusData;
   final String? assignedTechnicianId;
   final bool isEmergency;
-  final String payoutRate;
-  final double estimatedTotalNpr;
+  final bool hasEmergencyData;
+  final String? payoutRate;
+  final double? estimatedTotalNpr;
   final DateTime? createdAt;
+  final String accessNotes;
+  final String? rescheduleReason;
 
   BookingModel({
     required this.id,
@@ -27,42 +35,111 @@ class BookingModel {
     required this.customerName,
     required this.customerPhone,
     required this.serviceId,
+    required this.serviceName,
     required this.serviceTitle,
     required this.category,
     required this.description,
     required this.address,
-    this.latitude = 27.7172,
-    this.longitude = 85.3240,
+    this.latitude,
+    this.longitude,
     required this.appointmentDate,
     required this.appointmentTime,
     this.status = 'pending',
+    this.hasStatusData = true,
     this.assignedTechnicianId,
     this.isEmergency = false,
-    this.payoutRate = 'Rs. 500 / hr',
-    this.estimatedTotalNpr = 500.0,
+    this.hasEmergencyData = true,
+    this.payoutRate,
+    this.estimatedTotalNpr,
     this.createdAt,
+    this.accessNotes = '',
+    this.rescheduleReason,
   });
 
+  bool get hasValidCoordinates =>
+      latitude != null &&
+      longitude != null &&
+      latitude!.isFinite &&
+      longitude!.isFinite &&
+      latitude! >= -90 &&
+      latitude! <= 90 &&
+      longitude! >= -180 &&
+      longitude! <= 180;
+
+  void validateForCreation() {
+    if (customerId.trim().isEmpty ||
+        customerName.trim().isEmpty ||
+        customerPhone.trim().isEmpty) {
+      throw ArgumentError('Customer profile details are required.');
+    }
+    if (!ServiceIdHelper.canonicalTradeIds.contains(serviceId) ||
+        serviceName.trim().isEmpty) {
+      throw ArgumentError('A valid canonical service must be selected.');
+    }
+    if (description.trim().length < 10) {
+      throw ArgumentError(
+        'A description of at least 10 characters is required.',
+      );
+    }
+    if (address.trim().isEmpty) {
+      throw ArgumentError('A service address is required.');
+    }
+    if (!hasValidCoordinates) {
+      throw ArgumentError('A valid customer location is required.');
+    }
+    if (appointmentDate == null || appointmentTime.trim().isEmpty) {
+      throw ArgumentError('An appointment date and time are required.');
+    }
+  }
+
   Map<String, dynamic> toMap() {
+    if (!ServiceIdHelper.canonicalTradeIds.contains(serviceId)) {
+      throw ArgumentError.value(
+        serviceId,
+        'serviceId',
+        'Booking service ID must be a canonical trade ID',
+      );
+    }
+    if (serviceName.trim().isEmpty) {
+      throw ArgumentError.value(
+        serviceName,
+        'serviceName',
+        'Booking service name cannot be empty',
+      );
+    }
+
     final map = <String, dynamic>{
       'customerId': customerId,
-      'customerName': customerName,
-      'customerPhone': customerPhone,
       'serviceId': serviceId,
+      'serviceName': serviceName,
       'serviceTitle': serviceTitle,
-      'category': category,
-      'description': description,
-      'address': address,
-      'latitude': latitude,
-      'longitude': longitude,
-      'appointmentDate': Timestamp.fromDate(appointmentDate),
-      'appointmentTime': appointmentTime,
-      'status': status,
       'assignedTechnicianId': assignedTechnicianId,
-      'isEmergency': isEmergency,
-      'payoutRate': payoutRate,
-      'estimatedTotalNpr': estimatedTotalNpr,
     };
+    if (hasStatusData) map['status'] = status;
+    if (hasEmergencyData) map['isEmergency'] = isEmergency;
+    if (customerName.trim().isNotEmpty) map['customerName'] = customerName;
+    if (customerPhone.trim().isNotEmpty) map['customerPhone'] = customerPhone;
+    if (category.trim().isNotEmpty) map['category'] = category;
+    if (description.trim().isNotEmpty) map['description'] = description;
+    if (address.trim().isNotEmpty) map['address'] = address;
+    if (accessNotes.trim().isNotEmpty) map['accessNotes'] = accessNotes;
+    if (rescheduleReason != null && rescheduleReason!.trim().isNotEmpty) {
+      map['rescheduleReason'] = rescheduleReason;
+    }
+    if (latitude != null) map['latitude'] = latitude;
+    if (longitude != null) map['longitude'] = longitude;
+    if (appointmentDate != null) {
+      map['appointmentDate'] = Timestamp.fromDate(appointmentDate!);
+    }
+    if (appointmentTime.trim().isNotEmpty) {
+      map['appointmentTime'] = appointmentTime;
+    }
+    if (payoutRate != null && payoutRate!.trim().isNotEmpty) {
+      map['payoutRate'] = payoutRate;
+    }
+    if (estimatedTotalNpr != null) {
+      map['estimatedTotalNpr'] = estimatedTotalNpr;
+    }
     if (createdAt != null) {
       map['createdAt'] = Timestamp.fromDate(createdAt!);
     }
@@ -70,32 +147,141 @@ class BookingModel {
   }
 
   factory BookingModel.fromMap(String id, Map<String, dynamic> map) {
-    DateTime parseDate(dynamic val) {
-      if (val is Timestamp) return val.toDate();
-      if (val is String) return DateTime.tryParse(val) ?? DateTime.now();
-      return DateTime.now();
+    DateTime? parseDate(dynamic value) {
+      if (value is Timestamp) return value.toDate();
+      if (value is String) return DateTime.tryParse(value);
+      return null;
     }
+
+    final status = map['status'];
+    final isEmergency = map['isEmergency'];
 
     return BookingModel(
       id: id,
-      customerId: map['customerId'] ?? '',
-      customerName: map['customerName'] ?? 'Customer',
-      customerPhone: map['customerPhone'] ?? '',
-      serviceId: map['serviceId'] ?? '',
-      serviceTitle: map['serviceTitle'] ?? 'Home Maintenance Service',
-      category: map['category'] ?? 'General',
-      description: map['description'] ?? '',
-      address: map['address'] ?? 'Kathmandu Valley',
-      latitude: (map['latitude'] ?? 27.7172).toDouble(),
-      longitude: (map['longitude'] ?? 85.3240).toDouble(),
+      customerId: map['customerId'] is String
+          ? map['customerId'] as String
+          : '',
+      customerName: map['customerName'] is String
+          ? map['customerName'] as String
+          : '',
+      customerPhone: map['customerPhone'] is String
+          ? map['customerPhone'] as String
+          : '',
+      serviceId: map['serviceId'] is String ? map['serviceId'] as String : '',
+      serviceName: map['serviceName'] is String
+          ? map['serviceName'] as String
+          : (map['serviceTitle'] is String
+                ? map['serviceTitle'] as String
+                : ''),
+      serviceTitle: map['serviceTitle'] is String
+          ? map['serviceTitle'] as String
+          : (map['serviceName'] is String ? map['serviceName'] as String : ''),
+      category: map['category'] is String ? map['category'] as String : '',
+      description: map['description'] is String
+          ? map['description'] as String
+          : '',
+      address: map['address'] is String ? map['address'] as String : '',
+      latitude: map['latitude'] is num
+          ? (map['latitude'] as num).toDouble()
+          : null,
+      longitude: map['longitude'] is num
+          ? (map['longitude'] as num).toDouble()
+          : null,
       appointmentDate: parseDate(map['appointmentDate']),
-      appointmentTime: map['appointmentTime'] ?? '10:00 AM',
-      status: map['status'] ?? 'pending',
+      appointmentTime: map['appointmentTime'] is String
+          ? map['appointmentTime'] as String
+          : '',
+      status: status is String ? status : '',
+      hasStatusData: status is String && status.trim().isNotEmpty,
       assignedTechnicianId: map['assignedTechnicianId'],
-      isEmergency: map['isEmergency'] ?? false,
-      payoutRate: map['payoutRate'] ?? 'Rs. 500 / hr',
-      estimatedTotalNpr: (map['estimatedTotalNpr'] ?? 500.0).toDouble(),
-      createdAt: map['createdAt'] != null ? parseDate(map['createdAt']) : null,
+      isEmergency: isEmergency is bool ? isEmergency : false,
+      hasEmergencyData: isEmergency is bool,
+      payoutRate: map['payoutRate'] is String
+          ? map['payoutRate'] as String
+          : null,
+      estimatedTotalNpr: map['estimatedTotalNpr'] is num
+          ? (map['estimatedTotalNpr'] as num).toDouble()
+          : null,
+      createdAt: parseDate(map['createdAt']),
+      accessNotes: map['accessNotes'] is String
+          ? map['accessNotes'] as String
+          : '',
+      rescheduleReason: map['rescheduleReason'] is String
+          ? map['rescheduleReason'] as String
+          : null,
+    );
+  }
+}
+
+class BookingDraft {
+  final String serviceName;
+  final String description;
+  final String address;
+  final String accessNotes;
+  final double latitude;
+  final double longitude;
+
+  const BookingDraft({
+    required this.serviceName,
+    required this.description,
+    required this.address,
+    required this.accessNotes,
+    required this.latitude,
+    required this.longitude,
+  });
+
+  String get serviceId => ServiceIdHelper.fromName(serviceName);
+
+  void validate() {
+    if (!ServiceIdHelper.canonicalTradeIds.contains(serviceId)) {
+      throw ArgumentError('A valid canonical service must be selected.');
+    }
+    if (description.trim().length < 10) {
+      throw ArgumentError(
+        'A description of at least 10 characters is required.',
+      );
+    }
+    if (address.trim().isEmpty) {
+      throw ArgumentError('A service address is required.');
+    }
+    if (!latitude.isFinite ||
+        !longitude.isFinite ||
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180) {
+      throw ArgumentError('A valid customer location is required.');
+    }
+  }
+
+  BookingModel toBooking({
+    required String id,
+    required String customerId,
+    required String customerName,
+    required String customerPhone,
+    required DateTime appointmentDate,
+    required String appointmentTime,
+    DateTime? createdAt,
+  }) {
+    validate();
+    final displayServiceName = serviceName.trim();
+    return BookingModel(
+      id: id,
+      customerId: customerId,
+      customerName: customerName,
+      customerPhone: customerPhone,
+      serviceId: serviceId,
+      serviceName: displayServiceName,
+      serviceTitle: displayServiceName,
+      category: displayServiceName,
+      description: description.trim(),
+      address: address.trim(),
+      accessNotes: accessNotes.trim(),
+      latitude: latitude,
+      longitude: longitude,
+      appointmentDate: appointmentDate,
+      appointmentTime: appointmentTime.trim(),
+      createdAt: createdAt,
     );
   }
 }

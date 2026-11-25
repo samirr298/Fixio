@@ -1,8 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../model/booking_model.dart';
+import '../../repository/service_repository.dart';
+import '../../services/location_service.dart';
+import '../../utils/service_id_helper.dart';
 import 'schedule_estimate_screen.dart';
+import 'service_selection_dialog.dart';
 
 class CreateBookingScreen extends StatefulWidget {
-  const CreateBookingScreen({super.key});
+  final String? initialServiceName;
+
+  const CreateBookingScreen({super.key, this.initialServiceName});
 
   @override
   State<CreateBookingScreen> createState() => _CreateBookingScreenState();
@@ -10,27 +19,19 @@ class CreateBookingScreen extends StatefulWidget {
 
 class _CreateBookingScreenState extends State<CreateBookingScreen> {
   final TextEditingController _issueController = TextEditingController();
-  final TextEditingController _gateCodeController =
-      TextEditingController(text: "Gate code 4021, 2nd floor");
+  final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _gateCodeController = TextEditingController();
 
   int _charCount = 0;
   bool _showError = false;
-
-  // Mock list of uploaded photos
-  final List<Map<String, String>> _photos = [
-    {
-      "name": "Sink_pipe.jpg",
-      "url": "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?w=150"
-    },
-    {
-      "name": "Valve_leak.jpg",
-      "url": "https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=150"
-    },
-  ];
+  bool _isLocating = false;
+  bool _isLoadingServices = false;
+  String? _selectedServiceName;
 
   @override
   void initState() {
     super.initState();
+    _selectedServiceName = widget.initialServiceName;
     _issueController.addListener(() {
       setState(() {
         _charCount = _issueController.text.length;
@@ -44,12 +45,19 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
   @override
   void dispose() {
     _issueController.dispose();
+    _addressController.dispose();
     _gateCodeController.dispose();
     super.dispose();
   }
 
-  // Acceptance Criteria #3, #4, #5 Logic
-  void _handleContinueToSchedule() {
+  Future<void> _handleContinueToSchedule() async {
+    if (_selectedServiceName == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a service to continue.')),
+      );
+      return;
+    }
+
     final text = _issueController.text.trim();
     if (text.length < 10) {
       setState(() => _showError = true);
@@ -69,32 +77,87 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
           ),
           backgroundColor: Colors.red.shade600,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ),
       );
       return;
     }
 
-    // Success Action (Acceptance Criteria #4): Confirm and Navigate to Step 2
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Row(
-          children: [
-            Icon(Icons.check_circle_outline, color: Colors.white),
-            SizedBox(width: 8),
-            Text("Service booking details saved! Moving to Step 2..."),
-          ],
-        ),
-        backgroundColor: Colors.green.shade700,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    final address = _addressController.text.trim();
+    if (address.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter the service address.')),
+      );
+      return;
+    }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const ScheduleEstimateScreen()),
-    );
+    setState(() => _isLocating = true);
+    try {
+      final position = await LocationService().getCurrentLocation();
+      if (!mounted) return;
+      final draft = BookingDraft(
+        serviceName: _selectedServiceName!,
+        description: text,
+        address: address,
+        accessNotes: _gateCodeController.text,
+        latitude: position.latitude,
+        longitude: position.longitude,
+      );
+      draft.validate();
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ScheduleEstimateScreen(draft: draft),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to verify your location: $error'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLocating = false);
+    }
+  }
+
+  Future<void> _selectService() async {
+    setState(() => _isLoadingServices = true);
+    try {
+      final services = await context.read<ServiceRepository>().getServices();
+      if (!mounted) return;
+      final availableServices = services
+          .where(
+            (service) =>
+                service.isActive &&
+                ServiceIdHelper.canonicalTradeIds.contains(service.canonicalId),
+          )
+          .toList();
+      if (availableServices.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No active services are available.')),
+        );
+        return;
+      }
+
+      final serviceName = await showCanonicalServiceSelectionDialog(
+        context,
+        services: availableServices,
+      );
+      if (!mounted || serviceName == null) return;
+      setState(() => _selectedServiceName = serviceName);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to load services: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoadingServices = false);
+    }
   }
 
   @override
@@ -107,11 +170,9 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildSpecialistCard(),
+            _buildServiceCard(),
             const SizedBox(height: 20),
             _buildIssueDescriptionSection(),
-            const SizedBox(height: 20),
-            _buildUploadMediaSection(),
             const SizedBox(height: 20),
             _buildServiceAddressSection(),
             const SizedBox(height: 20),
@@ -130,7 +191,11 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
       elevation: 0,
       leading: IconButton(
         icon: const Icon(Icons.arrow_back, color: Colors.black87),
-        onPressed: () => Navigator.pop(context),
+        onPressed: () {
+          if (Navigator.canPop(context)) {
+            Navigator.pop(context);
+          }
+        },
       ),
       title: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,7 +264,7 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
     );
   }
 
-  Widget _buildSpecialistCard() {
+  Widget _buildServiceCard() {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -221,108 +286,12 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                "ASSIGNED SPECIALIST",
+                "SERVICE REQUEST",
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   color: Colors.black54,
                   letterSpacing: 0.5,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.blue.shade50,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  "Direct Match",
-                  style: TextStyle(
-                    color: Colors.blue.shade700,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Stack(
-                children: [
-                  const CircleAvatar(
-                    radius: 26,
-                    backgroundImage:
-                        NetworkImage("https://i.pravatar.cc/150?img=11"),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.verified,
-                          color: Colors.blue, size: 16),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "Navam Shrestha",
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Text(
-                          "Master Plumber",
-                          style:
-                              TextStyle(color: Colors.black54, fontSize: 13),
-                        ),
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 4.0),
-                          child:
-                              Text("•", style: TextStyle(color: Colors.black54)),
-                        ),
-                        Icon(Icons.star, color: Colors.blue, size: 14),
-                        SizedBox(width: 2),
-                        Text(
-                          "4.9",
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 13),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: "\$40",
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
-                          color: Colors.blue),
-                    ),
-                    TextSpan(
-                      text: "/hr",
-                      style: TextStyle(color: Colors.black54, fontSize: 12),
-                    ),
-                  ],
                 ),
               ),
             ],
@@ -337,10 +306,13 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
             ),
             child: Row(
               children: [
-                Icon(Icons.edit_outlined,
-                    color: Colors.blue.shade700, size: 18),
+                Icon(
+                  Icons.edit_outlined,
+                  color: Colors.blue.shade700,
+                  size: 18,
+                ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -349,7 +321,7 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
                         style: TextStyle(fontSize: 10, color: Colors.black54),
                       ),
                       Text(
-                        "Pipe Leak Repair",
+                        _selectedServiceName ?? "No service selected",
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -360,7 +332,7 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () {},
+                  onPressed: _isLoadingServices ? null : _selectService,
                   style: TextButton.styleFrom(
                     padding: EdgeInsets.zero,
                     minimumSize: Size.zero,
@@ -368,16 +340,26 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
                   ),
                   child: Row(
                     children: [
-                      Text(
-                        "Change",
-                        style: TextStyle(
-                          color: Colors.blue.shade700,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
+                      if (_isLoadingServices)
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else
+                        Text(
+                          _selectedServiceName == null ? "Choose" : "Change",
+                          style: TextStyle(
+                            color: Colors.blue.shade700,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
                         ),
+                      Icon(
+                        Icons.chevron_right,
+                        color: Colors.blue.shade700,
+                        size: 16,
                       ),
-                      Icon(Icons.chevron_right,
-                          color: Colors.blue.shade700, size: 16),
                     ],
                   ),
                 ),
@@ -440,29 +422,34 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
                 controller: _issueController,
                 maxLength: 500,
                 maxLines: 4,
-                buildCounter: (context,
-                    {required currentLength,
-                    required isFocused,
-                    maxLength}) =>
-                    null, // Custom counter inside box below
+                buildCounter: (
+                  context, {
+                  required currentLength,
+                  required isFocused,
+                  maxLength,
+                }) => null, // Custom counter inside box below
                 decoration: const InputDecoration(
-                  hintText:
-                      "E.g. Kitchen sink pipe leaking under the cabinet, water dripping consistently...",
+                  hintText: "E.g. Kitchen sink pipe leaking under the cabinet, water dripping consistently...",
                   hintStyle: TextStyle(color: Colors.black38, fontSize: 13),
                   contentPadding: EdgeInsets.all(12),
                   border: InputBorder.none,
                 ),
               ),
               Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12.0,
+                  vertical: 8.0,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.auto_awesome,
-                            color: Colors.blue.shade700, size: 14),
+                        Icon(
+                          Icons.auto_awesome,
+                          color: Colors.blue.shade700,
+                          size: 14,
+                        ),
                         const SizedBox(width: 4),
                         Text(
                           "AI will evaluate issue scope",
@@ -476,8 +463,10 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
                     ),
                     Text(
                       "$_charCount/500",
-                      style:
-                          const TextStyle(fontSize: 11, color: Colors.black45),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.black45,
+                      ),
                     ),
                   ],
                 ),
@@ -497,205 +486,22 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
     );
   }
 
-  Widget _buildUploadMediaSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                const Text(
-                  "Upload Photos / Media ",
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    "(Optional)",
-                    style: TextStyle(
-                      color: Colors.blue.shade700,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              "${_photos.length} / 3 added",
-              style: const TextStyle(fontSize: 12, color: Colors.black45),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          "Add up to 3 photos of the issue for accurate diagnosis and transparent pricing.",
-          style: TextStyle(fontSize: 12, color: Colors.black54),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            ..._photos.map((photo) {
-              return Container(
-                width: 95,
-                height: 95,
-                margin: const EdgeInsets.only(right: 12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  image: DecorationImage(
-                    image: NetworkImage(photo['url']!),
-                    fit: BoxFit.cover,
-                  ),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.transparent,
-                              Colors.black.withAlpha(120),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      top: 4,
-                      right: 4,
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _photos.remove(photo);
-                          });
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            color: Colors.black54,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.close,
-                              color: Colors.white, size: 12),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 6,
-                      left: 6,
-                      right: 6,
-                      child: Text(
-                        photo['name']!,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-            if (_photos.length < 3)
-              GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _photos.add({
-                      "name": "Pipe_leak_${_photos.length + 1}.jpg",
-                      "url":
-                          "https://images.unsplash.com/photo-1585704032915-c3400ca199e7?w=150"
-                    });
-                  });
-                },
-                child: Container(
-                  width: 95,
-                  height: 95,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF4F7FF),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.blue.shade200,
-                      style: BorderStyle.solid,
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.add_a_photo_outlined,
-                          color: Colors.blue.shade700, size: 24),
-                      const SizedBox(height: 4),
-                      Text(
-                        "Add Photo",
-                        style: TextStyle(
-                          color: Colors.blue.shade700,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const Text(
-                        "JPG, PNG",
-                        style: TextStyle(color: Colors.black38, fontSize: 9),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
   Widget _buildServiceAddressSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              "Service Address",
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
-              ),
-            ),
-            TextButton(
-              onPressed: () {},
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(
-                "Change",
-                style: TextStyle(
-                  color: Colors.blue.shade700,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-          ],
+        const Text(
+          "Service Address *",
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          "Enter the address where the service is needed. Your current GPS location is used for technician distance matching.",
+          style: TextStyle(fontSize: 12, color: Colors.black54),
         ),
         const SizedBox(height: 8),
         Container(
@@ -708,93 +514,31 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.blue.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(Icons.location_on_outlined,
-                        color: Colors.blue.shade700, size: 20),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              "Home",
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.black87,
-                              ),
-                            ),
-                            SizedBox(width: 6),
-                            Text(
-                              "Primary",
-                              style: TextStyle(
-                                  fontSize: 11, color: Colors.black45),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          "Downtown Apt 4B, Kathmandu",
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.black87,
-                          ),
-                        ),
-                        Text(
-                          "Bagmati Province, Nepal",
-                          style: TextStyle(
-                              fontSize: 12, color: Colors.black54),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              TextField(
+                controller: _addressController,
+                maxLines: 2,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  hintText: 'Street, building, unit, and locality',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.location_on_outlined),
+                ),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12.0),
-                child: Divider(color: Colors.grey, height: 1),
-              ),
-              Row(
-                children: [
-                  const Icon(Icons.vpn_key_outlined,
-                      size: 14, color: Colors.black54),
-                  const SizedBox(width: 6),
-                  Text(
-                    "Access / Gate Instructions",
-                    style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey.shade700,
-                        fontWeight: FontWeight.w500),
-                  ),
-                ],
+              const SizedBox(height: 16),
+              const Text(
+                "Access / Gate Instructions (optional)",
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF4F7FF),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: TextField(
-                  controller: _gateCodeController,
-                  style: const TextStyle(fontSize: 12, color: Colors.black87),
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(vertical: 8),
-                  ),
+              TextField(
+                controller: _gateCodeController,
+                maxLines: 2,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  hintText:
+                      'Add any instructions for reaching the service location',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.vpn_key_outlined),
                 ),
               ),
             ],
@@ -838,56 +582,64 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  "ESTIMATED RATE",
+                  "ESTIMATE",
                   style: TextStyle(
                     fontSize: 10,
                     color: Colors.grey,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: "\$40 ",
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      TextSpan(
-                        text: "base + parts",
-                        style: TextStyle(fontSize: 11, color: Colors.black54),
-                      ),
-                    ],
+                Text(
+                  "Quote pending",
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
                   ),
                 ),
               ],
             ),
             ElevatedButton(
-              onPressed: _handleContinueToSchedule,
+              onPressed: _isLocating ? null : _handleContinueToSchedule,
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.blue.shade700,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
               child: Row(
-                children: const [
+                children: [
                   Text(
-                    "Continue to Schedule",
-                    style: TextStyle(
+                    _isLocating
+                        ? "Getting location..."
+                        : "Continue to Schedule",
+                    style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
                     ),
                   ),
-                  SizedBox(width: 6),
-                  Icon(Icons.arrow_forward, color: Colors.white, size: 16),
+                  const SizedBox(width: 6),
+                  if (_isLocating)
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  else
+                    const Icon(
+                      Icons.arrow_forward,
+                      color: Colors.white,
+                      size: 16,
+                    ),
                 ],
               ),
             ),
