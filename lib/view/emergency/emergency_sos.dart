@@ -1,7 +1,18 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../model/emergency_request_model.dart';
+import '../../services/firestore_service.dart';
+import '../../services/location_service.dart';
+import '../../viewmodel/emergency_viewmodel.dart';
+import 'emergency_location.dart';
 
 class EmergencySosScreen extends StatefulWidget {
-  const EmergencySosScreen({super.key});
+  final LocationService? locationService;
+
+  const EmergencySosScreen({super.key, this.locationService});
 
   @override
   State<EmergencySosScreen> createState() => _EmergencySosScreenState();
@@ -9,9 +20,12 @@ class EmergencySosScreen extends StatefulWidget {
 
 class _EmergencySosScreenState extends State<EmergencySosScreen> {
   int _selectedSituationIndex = 0; // 0 for Burst Pipe / Flooding by default
-  final TextEditingController _audioNoteController = TextEditingController(
-    text: 'e.g. Shut-off valve behind bathroom w',
-  );
+  final TextEditingController _audioNoteController = TextEditingController();
+  bool _isSubmitting = false;
+  bool _isSharingLocation = false;
+  double? _sharedLatitude;
+  double? _sharedLongitude;
+  String? _locationError;
 
   final List<Map<String, dynamic>> _situations = [
     {
@@ -37,6 +51,192 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
   ];
 
   @override
+  void dispose() {
+    _audioNoteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _shareEmergencyLocation() async {
+    if (_isSharingLocation || _isSubmitting) return;
+
+    setState(() {
+      _isSharingLocation = true;
+      _sharedLatitude = null;
+      _sharedLongitude = null;
+      _locationError = null;
+    });
+
+    try {
+      final position = await (widget.locationService ?? LocationService())
+          .getCurrentLocation();
+      if (!mounted) return;
+
+      if (!LocationService.hasValidCoordinates(
+        position.latitude,
+        position.longitude,
+      )) {
+        throw StateError('Your device did not provide a valid location.');
+      }
+
+      setState(() {
+        _sharedLatitude = position.latitude;
+        _sharedLongitude = position.longitude;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _locationError = e.toString().replaceFirst(
+          RegExp(r'^(Exception|Bad state):\s*'),
+          '',
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _isSharingLocation = false);
+    }
+  }
+
+  // Create the customer SOS request (US-14).
+  Future<void> _handleSubmitSOS() async {
+    if (_isSubmitting) return;
+
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please log in as a customer to submit emergency SOS.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final description = _audioNoteController.text.trim();
+    if (description.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Describe the emergency before submitting.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    if (_selectedSituationIndex < 0 ||
+        _selectedSituationIndex >= _situations.length) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Select an emergency category.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    final latitude = _sharedLatitude;
+    final longitude = _sharedLongitude;
+    if (latitude == null ||
+        longitude == null ||
+        !LocationService.hasValidCoordinates(latitude, longitude)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Share a valid emergency location before submitting.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final selectedCategory =
+        _situations[_selectedSituationIndex]['title'] as String;
+    setState(() => _isSubmitting = true);
+
+    try {
+      // Fetch required customer profile fields.
+      final userProfile = await FirestoreService().getUserData(
+        uid: currentUser.uid,
+      );
+
+      if (!mounted) return;
+      if (userProfile == null ||
+          userProfile.fullName.trim().isEmpty ||
+          userProfile.phone.trim().isEmpty) {
+        throw StateError(
+          'Add your name and phone number to your customer profile before submitting an SOS.',
+        );
+      }
+
+      // Create the customer-owned emergency request (US-14).
+      final requestId = FirebaseFirestore.instance
+          .collection('emergency_requests')
+          .doc()
+          .id;
+
+      final emergencyRequest = EmergencyRequestModel(
+        id: requestId,
+        customerId: currentUser.uid,
+        customerName: userProfile.fullName.trim(),
+        customerPhone: userProfile.phone.trim(),
+        category: selectedCategory,
+        description: description,
+        latitude: latitude,
+        longitude: longitude,
+        address:
+            'GPS Lat: ${latitude.toStringAsFixed(4)}, Lng: ${longitude.toStringAsFixed(4)}',
+        status: 'pending',
+      );
+
+      final emergencyViewModel = Provider.of<EmergencyViewModel>(
+        context,
+        listen: false,
+      );
+      final savedId = await emergencyViewModel.createEmergencyRequest(
+        emergencyRequest,
+      );
+
+      if (!mounted) return;
+
+      if (savedId != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Emergency SOS request submitted.'),
+            backgroundColor: Color(0xFF16A34A),
+          ),
+        );
+
+        // Continue to the existing emergency request screen.
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => EmergencyLocationScreen(requestId: savedId),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              emergencyViewModel.errorMessage ??
+                  'Failed to submit SOS request.',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to submit SOS: ${e.toString().replaceAll("Exception: ", "")}',
+          ),
+          backgroundColor: Colors.red.shade700,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.grey[50],
@@ -60,10 +260,7 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
             ),
             Text(
               'Screen 16 • Priority Triage',
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: Colors.grey, fontSize: 12),
             ),
           ],
         ),
@@ -125,10 +322,7 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
             const SizedBox(height: 4),
             const Text(
               'Tap closest emergency to route the right licensed technician.',
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: Colors.grey, fontSize: 13),
             ),
             const SizedBox(height: 14),
 
@@ -245,7 +439,11 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                     children: [
                       Row(
                         children: const [
-                          Icon(Icons.near_me_outlined, color: Colors.blue, size: 16),
+                          Icon(
+                            Icons.near_me_outlined,
+                            color: Colors.blue,
+                            size: 16,
+                          ),
                           SizedBox(width: 6),
                           Text(
                             'CURRENT GPS PINPOINT',
@@ -257,20 +455,26 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                           ),
                         ],
                       ),
-                      TextButton(
-                        onPressed: () {},
+                      TextButton.icon(
+                        onPressed: _isSharingLocation || _isSubmitting
+                            ? null
+                            : _shareEmergencyLocation,
                         style: TextButton.styleFrom(
                           padding: EdgeInsets.zero,
                           minimumSize: const Size(50, 30),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: const Text(
-                          'Change',
-                          style: TextStyle(
-                            color: Colors.blue,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
+                        icon: _isSharingLocation
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.my_location, size: 15),
+                        label: Text(
+                          _sharedLatitude == null ? 'Share location' : 'Update',
                         ),
                       ),
                     ],
@@ -284,64 +488,51 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                           color: Colors.blue.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.apartment, color: Colors.blue, size: 24),
+                        child: Icon(
+                          _sharedLatitude == null
+                              ? Icons.location_searching
+                              : Icons.location_on,
+                          color: Colors.blue,
+                          size: 24,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: const [
+                          children: [
                             Text(
-                              'Downtown Apt 4B, Kathmandu',
-                              style: TextStyle(
+                              _sharedLatitude == null ||
+                                      _sharedLongitude == null
+                                  ? 'Location not shared'
+                                  : '${_sharedLatitude!.toStringAsFixed(5)}, ${_sharedLongitude!.toStringAsFixed(5)}',
+                              style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
                                 color: Colors.black87,
                               ),
                             ),
-                            SizedBox(height: 2),
+                            const SizedBox(height: 2),
                             Text(
-                              'Verified accurate within 4 meters',
-                              style: TextStyle(
+                              _sharedLatitude == null
+                                  ? 'Share your current location to include it in your SOS request.'
+                                  : 'Location is ready to include with your SOS request.',
+                              style: const TextStyle(
                                 color: Colors.grey,
                                 fontSize: 12,
                               ),
                             ),
+                            if (_locationError != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                _locationError!,
+                                style: const TextStyle(
+                                  color: Colors.red,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
                           ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Divider(height: 1, color: Colors.grey),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: const [
-                          Icon(Icons.vpn_key_outlined, size: 16, color: Colors.grey),
-                          SizedBox(width: 6),
-                          Text(
-                            'Gate Code: #4491 (Intercom)',
-                            style: TextStyle(
-                              color: Colors.black87,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                      GestureDetector(
-                        onTap: () {},
-                        child: const Text(
-                          'Edit',
-                          style: TextStyle(
-                            color: Colors.blue,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
                         ),
                       ),
                     ],
@@ -351,7 +542,7 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
             ),
             const SizedBox(height: 16),
 
-            // Optional Audio Note Card
+            // Required emergency details
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -366,7 +557,7 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: const [
                       Text(
-                        'Optional Audio Note or Instruction',
+                        'Emergency details *',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
@@ -375,10 +566,7 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                       ),
                       Text(
                         '5-sec memo',
-                        style: TextStyle(
-                          color: Colors.grey,
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: Colors.grey, fontSize: 12),
                       ),
                     ],
                   ),
@@ -395,16 +583,24 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                             ),
                             filled: true,
                             fillColor: Colors.grey.shade50,
+                            hintText: 'Describe what happened and any hazards',
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: Colors.grey.shade300),
+                              borderSide: BorderSide(
+                                color: Colors.grey.shade300,
+                              ),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: Colors.grey.shade300),
+                              borderSide: BorderSide(
+                                color: Colors.grey.shade300,
+                              ),
                             ),
                           ),
-                          style: const TextStyle(fontSize: 13, color: Colors.black87),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Colors.black87,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -414,7 +610,11 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                           color: Colors.blue.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.mic, color: Colors.blue, size: 22),
+                        child: const Icon(
+                          Icons.mic,
+                          color: Colors.blue,
+                          size: 22,
+                        ),
                       ),
                     ],
                   ),
@@ -441,7 +641,7 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: const [
                         Text(
-                          'Trained pro on-site within 30-45 minutes.',
+                          'Your SOS will be saved as a pending request.',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13.5,
@@ -450,7 +650,7 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          'Standard emergency triage rates apply with transparent upfront authorization. Direct dispatch to certified master technician in your sector.',
+                          'Submitting this request does not assign a technician or confirm an arrival time.',
                           style: TextStyle(
                             color: Colors.grey,
                             fontSize: 12,
@@ -483,30 +683,6 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: const [
-                  Icon(Icons.access_time, size: 14, color: Colors.grey),
-                  SizedBox(width: 6),
-                  Text(
-                    'Est. Arrival Window:',
-                    style: TextStyle(
-                      color: Colors.grey,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                  SizedBox(width: 4),
-                  Text(
-                    '~35 mins countdown preview',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: Colors.black87,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
@@ -518,11 +694,22 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  onPressed: () {},
-                  icon: const Icon(Icons.bolt, size: 20),
-                  label: const Text(
-                    'Dispatch Nearest Pro Now',
-                    style: TextStyle(
+                  onPressed: _isSubmitting || _isSharingLocation
+                      ? null
+                      : _handleSubmitSOS,
+                  icon: _isSubmitting
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Icon(Icons.bolt, size: 20),
+                  label: Text(
+                    _isSubmitting ? 'Submitting SOS...' : 'Submit SOS Request',
+                    style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
                     ),

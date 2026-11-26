@@ -1,44 +1,57 @@
 import 'package:geolocator/geolocator.dart';
 
 class LocationService {
+  final Future<bool> Function() _isLocationServiceEnabled;
+  final Future<LocationPermission> Function() _checkPermission;
+  final Future<LocationPermission> Function() _requestPermission;
+  final Future<Position> Function(LocationSettings settings)
+  _getCurrentPosition;
 
-  // Get the customer's current location
+  LocationService({
+    Future<bool> Function()? isLocationServiceEnabled,
+    Future<LocationPermission> Function()? checkPermission,
+    Future<LocationPermission> Function()? requestPermission,
+    Future<Position> Function(LocationSettings settings)? getCurrentPosition,
+  }) : _isLocationServiceEnabled =
+           isLocationServiceEnabled ?? Geolocator.isLocationServiceEnabled,
+       _checkPermission = checkPermission ?? Geolocator.checkPermission,
+       _requestPermission = requestPermission ?? Geolocator.requestPermission,
+       _getCurrentPosition =
+           getCurrentPosition ??
+           ((settings) =>
+               Geolocator.getCurrentPosition(locationSettings: settings));
+
+  static bool hasValidCoordinates(double latitude, double longitude) =>
+      latitude.isFinite &&
+      longitude.isFinite &&
+      latitude >= -90 &&
+      latitude <= 90 &&
+      longitude >= -180 &&
+      longitude <= 180;
+
   Future<Position> getCurrentLocation() async {
-
-    // Step 1: Check whether location services are enabled
-    bool serviceEnabled =
-    await Geolocator.isLocationServiceEnabled();
-
+    final serviceEnabled = await _isLocationServiceEnabled();
     if (!serviceEnabled) {
       throw Exception('Location services are disabled.');
     }
 
-    // Step 2: Check location permission
-    LocationPermission permission =
-    await Geolocator.checkPermission();
-
-    // Step 3: Request permission if not granted
+    var permission = await _checkPermission();
     if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-
+      permission = await _requestPermission();
       if (permission == LocationPermission.denied) {
         throw Exception('Location permission denied.');
       }
     }
 
-    // Step 4: Handle permanently denied permission
     if (permission == LocationPermission.deniedForever) {
       throw Exception(
         'Location permission permanently denied. '
-            'Please enable it in app settings.',
+        'Please enable it in app settings.',
       );
     }
 
-    // Step 5: Get the current device location
-    return await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-      ),
+    return _getCurrentPosition(
+      const LocationSettings(accuracy: LocationAccuracy.high),
     );
   }
 }

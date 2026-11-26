@@ -13,12 +13,14 @@ class EmergencyRepositoryImpl implements EmergencyRepository {
   }
 
   @override
-  Stream<List<EmergencyRequestModel>> watchCustomerEmergencyRequests(String customerId) {
+  Stream<List<EmergencyRequestModel>> watchCustomerEmergencyRequests(
+    String customerId,
+  ) {
     return _firestoreService.watchCustomerEmergencyRequests(customerId);
   }
 
   @override
-  Future<void> updateEmergencyRequest(String requestId, Map<String, dynamic> data) {
-    return _firestoreService.updateEmergencyRequest(requestId, data);
+  Future<void> updateEmergencyStatus(String requestId, String status) {
+    return _firestoreService.updateEmergencyStatus(requestId, status);
   }
 }
