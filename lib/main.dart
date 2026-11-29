@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'view/favourites/favourite_technicians_screen.dart';
 import 'package:fixio/view/booking/booking_history_screen.dart';
 
 void main() {
