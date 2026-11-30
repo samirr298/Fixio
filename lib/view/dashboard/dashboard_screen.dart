@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../profile/profile_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, userData});
 
   @override
   Widget build(BuildContext context) {

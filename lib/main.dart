@@ -1,13 +1,23 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:fixio/view/authentication/auth_wrapper.dart';
 import 'package:fixio/view/booking/booking_screen.dart';
 import 'package:flutter/material.dart';
-import 'view/booking/schedule_estimate_screen.dart';
-import 'view/favourites/favourite_technicians_screen.dart';
-import 'package:fixio/view/booking/booking_history_screen.dart';
+import 'package:firebase_core/firebase_core.dart'
+    show FirebaseOptions, Firebase;
+import 'firebase_options.dart';
+import 'package:fixio/view/authentication/register_screen.dart';
+import 'package:fixio/view/welcome_screen.dart';
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
 
-void main() {
+  await Firebase.initializeApp(
+
+    options: DefaultFirebaseOptions.currentPlatform,
+
+  );
+  
   runApp(const MyApp());
 }
-
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -21,7 +31,9 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
       ),
-      home: const CreateBookingScreen(),
+
+      home: const SplashScreen(),
+
     );
   }
 }
