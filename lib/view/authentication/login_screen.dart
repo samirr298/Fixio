@@ -1,8 +1,11 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import '../../viewmodel/auth_viewmodel.dart';
 import '../dashboard/dashboard_screen.dart';
 import 'register_screen.dart';
-
+import 'package:fixio/viewmodel/auth_viewmodel.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fixio/services/firestore_service.dart';
+import 'package:firebase_core/firebase_core.dart';
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -13,8 +16,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _authViewModel = AuthViewModel();
-
+  final FirestoreService _firestoreService = FirestoreService();
   bool _isLoading = false;
   bool _obscurePassword = true;
   String? _errorMessage;
@@ -41,25 +43,26 @@ class _LoginScreenState extends State<LoginScreen> {
       _isLoading = true;
       _errorMessage = null;
     });
-
     try {
-      await _authViewModel.login(email, password);
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const DashboardScreen()),
-      );
+      final credential = await AuthViewModel().loginUser(email, password);
+      final uid = credential.user!.uid;
+      final userData = await _firestoreService.getUserData(uid: uid);
+      if (userData != null) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => DashboardScreen(userData: userData),
+          ),
+        );
+      }
     } catch (e) {
-      if (!mounted) return;
       setState(() {
-        _errorMessage = e.toString().replaceAll('Exception: ', '');
+        _errorMessage = 'Invalid email or password';
       });
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      setState(() {
+        _isLoading = false;
+      });
     }
   }
 
@@ -77,13 +80,35 @@ class _LoginScreenState extends State<LoginScreen> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Password reset link sent to your email.'),
-                ),
-              );
+
+            onPressed: () async {
+
+              final email = _emailController.text.trim();
+              debugPrint('email value: "$email"');
+              if (email.isEmpty) {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Please enter your email.')),
+
+                );
+                return;
+              }
+
+              try {
+                await AuthViewModel().sendPasswordResetEmail(email);
+                if (!context.mounted) return;
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Password reset link sent to your email.'),
+                  ),
+                );
+              } on FirebaseAuthException catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(e.message ?? 'Could not send reset email.')),
+                );
+              }
             },
             child: const Text('Send Link'),
           ),
