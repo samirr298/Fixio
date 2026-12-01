@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../categories/choose_emergency_category_screen.dart';
 import '../categories/service_categories.dart';
-import '../emergency_location.dart';
 import '../emergency_sos.dart';
 import '../profile/profile_screen.dart';
+import '../technicians/technician_list_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -84,31 +84,68 @@ class DashboardScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) =>
-                              const ChooseEmergencyCategoryScreen(isAuthorised: true),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) =>
+                                    const ChooseEmergencyCategoryScreen(isAuthorised: true),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 18),
+                          label: const Text(
+                            'Emergency',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
                         ),
-                      );
-                    },
-                    icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626)),
-                    label: const Text(
-                      'Choose Emergency Category',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
                       ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) =>
+                                    const TechnicianListScreen(isAuthorised: true),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.search_rounded, color: Color(0xFF0066FF), size: 18),
+                          label: const Text(
+                            'Find Nearby',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
@@ -137,6 +174,22 @@ class DashboardScreen extends StatelessWidget {
               mainAxisSpacing: 12,
               childAspectRatio: 1.35,
               children: [
+                _buildMenuTile(
+                  context,
+                  title: 'Nearby Technicians',
+                  subtitle: 'Search & filter pros',
+                  icon: Icons.person_search_outlined,
+                  color: const Color(0xFF0066FF),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            const TechnicianListScreen(isAuthorised: true),
+                      ),
+                    );
+                  },
+                ),
                 _buildMenuTile(
                   context,
                   title: 'Emergency Category',
@@ -179,21 +232,6 @@ class DashboardScreen extends StatelessWidget {
                       context,
                       MaterialPageRoute(
                         builder: (context) => const CategoriesScreen(),
-                      ),
-                    );
-                  },
-                ),
-                _buildMenuTile(
-                  context,
-                  title: 'Live Dispatch',
-                  subtitle: 'Track technician',
-                  icon: Icons.navigation_outlined,
-                  color: const Color(0xFF16A34A),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const EmergencyLocationScreen(),
                       ),
                     );
                   },
