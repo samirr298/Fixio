@@ -1,5 +1,4 @@
-import 'package:fixio/view/booking/booking_screen.dart';
-import 'package:fixio/view/categories/choose_emergency_category_screen.dart';
+import 'package:fixio/view/technicians/technician_list_screen.dart';
 import 'package:flutter/material.dart';
 
 void main() {
@@ -19,7 +18,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
       ),
-      home: const ChooseEmergencyCategoryScreen(),
+      home: const TechnicianListScreen(isAuthorised: true),
     );
   }
 }
