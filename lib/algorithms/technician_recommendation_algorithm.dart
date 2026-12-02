@@ -1,15 +1,23 @@
-
 import 'dart:math';
 
 import '../model/technician_model.dart';
+import '../utils/service_id_helper.dart';
 
 class TechnicianRecommendationAlgorithm {
-
-  // Scoring weights
+  // Scoring weights (US-17)
   static const double ratingWeight = 0.40;
   static const double distanceWeight = 0.35;
   static const double experienceWeight = 0.15;
   static const double completedJobsWeight = 0.10;
+
+  static bool isValidCoordinate(double lat, double lng) {
+    return lat.isFinite &&
+        lng.isFinite &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lng >= -180 &&
+        lng <= 180;
+  }
 
   // Calculate final recommendation score
   static double calculateRecommendationScore({
@@ -24,43 +32,73 @@ class TechnicianRecommendationAlgorithm {
       technicianLongitude: technician.longitude,
     );
 
-    final ratingScore =
-    calculateRatingScore(technician.rating);
-
-    final distanceScore =
-    calculateDistanceScore(distance);
-
-    final experienceScore =
-    calculateExperienceScore(technician.experienceYears);
-
-    final jobsScore =
-    calculateCompletedJobsScore(technician.completedJobs);
+    final ratingScore = calculateRatingScore(technician.rating);
+    final distanceScore = calculateDistanceScore(distance);
+    final experienceScore = calculateExperienceScore(
+      technician.experienceYears,
+    );
+    final jobsScore = calculateCompletedJobsScore(technician.completedJobs);
 
     final finalScore =
         (ratingScore * ratingWeight) +
-            (distanceScore * distanceWeight) +
-            (experienceScore * experienceWeight) +
-            (jobsScore * completedJobsWeight);
+        (distanceScore * distanceWeight) +
+        (experienceScore * experienceWeight) +
+        (jobsScore * completedJobsWeight);
 
     return finalScore;
   }
 
-  // Filter and rank technicians
+  // Filter and rank technicians with rigorous coordinate and radius validation
   static List<Technician> rankTechnicians({
     required List<Technician> technicians,
     required String serviceId,
     required double customerLatitude,
     required double customerLongitude,
   }) {
+    if (!isValidCoordinate(customerLatitude, customerLongitude)) {
+      return []; // Reject invalid customer coordinates
+    }
+    final canonicalServiceId = ServiceIdHelper.fromName(serviceId);
+    if (!ServiceIdHelper.isValidServiceId(canonicalServiceId)) {
+      return [];
+    }
 
-    // Filter matching, verified and available technicians
+    // Eligibility filter
     final eligibleTechnicians = technicians.where((technician) {
-      return technician.serviceIds.contains(serviceId) &&
-          technician.isVerified &&
-          technician.isAvailable;
+      final canonicalTechnicianServiceIds = technician.serviceIds
+          .map(ServiceIdHelper.fromName)
+          .where(ServiceIdHelper.isValidServiceId)
+          .toSet();
+      if (!canonicalTechnicianServiceIds.contains(canonicalServiceId)) {
+        return false;
+      }
+      if (!technician.isVerified) {
+        return false;
+      }
+      if (!technician.isAvailable) {
+        return false;
+      }
+      if (!technician.hasValidCoordinates) {
+        return false;
+      }
+      if (!technician.hasValidServiceRadius) {
+        return false;
+      }
+      if (!isValidCoordinate(technician.latitude, technician.longitude)) {
+        return false;
+      }
+
+      final distance = calculateDistance(
+        customerLatitude: customerLatitude,
+        customerLongitude: customerLongitude,
+        technicianLatitude: technician.latitude,
+        technicianLongitude: technician.longitude,
+      );
+
+      return distance <= technician.serviceRadiusKm;
     }).toList();
 
-    // Calculate scores once and sort
+    // Calculate scores and sort descending
     final scoredTechnicians = eligibleTechnicians.map((technician) {
       final score = calculateRecommendationScore(
         technician: technician,
@@ -71,9 +109,7 @@ class TechnicianRecommendationAlgorithm {
       return MapEntry(technician, score);
     }).toList();
 
-    scoredTechnicians.sort((a, b) {
-      return b.value.compareTo(a.value);
-    });
+    scoredTechnicians.sort((a, b) => b.value.compareTo(a.value));
 
     return scoredTechnicians.map((entry) => entry.key).toList();
   }
@@ -90,8 +126,7 @@ class TechnicianRecommendationAlgorithm {
 
     const double maximumDistance = 20;
 
-    final score =
-        (1 - (distance / maximumDistance)) * 100;
+    final score = (1 - (distance / maximumDistance)) * 100;
 
     return score.clamp(0.0, 100.0).toDouble();
   }
@@ -100,8 +135,7 @@ class TechnicianRecommendationAlgorithm {
   static double calculateExperienceScore(int experienceYears) {
     const int maximumExperience = 10;
 
-    final score =
-        (experienceYears / maximumExperience) * 100;
+    final score = (experienceYears / maximumExperience) * 100;
 
     return score.clamp(0.0, 100.0).toDouble();
   }
@@ -110,8 +144,7 @@ class TechnicianRecommendationAlgorithm {
   static double calculateCompletedJobsScore(int completedJobs) {
     const int maximumJobs = 100;
 
-    final score =
-        (completedJobs / maximumJobs) * 100;
+    final score = (completedJobs / maximumJobs) * 100;
 
     return score.clamp(0.0, 100.0).toDouble();
   }
@@ -125,17 +158,14 @@ class TechnicianRecommendationAlgorithm {
   }) {
     const double earthRadius = 6371;
 
-    final latDifference =
-    _toRadians(technicianLatitude - customerLatitude);
-
-    final lonDifference =
-    _toRadians(technicianLongitude - customerLongitude);
+    final latDifference = _toRadians(technicianLatitude - customerLatitude);
+    final lonDifference = _toRadians(technicianLongitude - customerLongitude);
 
     final a =
         pow(sin(latDifference / 2), 2) +
-            cos(_toRadians(customerLatitude)) *
-                cos(_toRadians(technicianLatitude)) *
-                pow(sin(lonDifference / 2), 2);
+        cos(_toRadians(customerLatitude)) *
+            cos(_toRadians(technicianLatitude)) *
+            pow(sin(lonDifference / 2), 2);
 
     final c = 2 * atan2(sqrt(a), sqrt(1 - a));
 

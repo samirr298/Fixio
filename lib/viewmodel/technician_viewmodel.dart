@@ -249,8 +249,10 @@ class TechnicianViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      technicians =
-          await technicianRepository.getTechniciansByService(serviceId);
+      final canonicalServiceId = ServiceIdHelper.fromName(serviceId);
+      technicians = await technicianRepository.getTechniciansByService(
+        canonicalServiceId,
+      );
     } catch (e) {
       errorMessage = 'Unable to load matching technicians.';
       debugPrint('LOAD MATCHING TECHNICIANS ERROR: $e');
@@ -271,12 +273,13 @@ class TechnicianViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final matchingTechnicians =
-          await technicianRepository.getTechniciansByService(serviceId);
+      final canonicalServiceId = ServiceIdHelper.fromName(serviceId);
+      final matchingTechnicians = await technicianRepository
+          .getTechniciansByService(canonicalServiceId);
 
       technicians = TechnicianRecommendationAlgorithm.rankTechnicians(
         technicians: matchingTechnicians,
-        serviceId: serviceId,
+        serviceId: canonicalServiceId,
         customerLatitude: customerLatitude,
         customerLongitude: customerLongitude,
       );

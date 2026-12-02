@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import '../model/technician_model.dart';
+import '../utils/service_id_helper.dart';
 
 class TechnicianFirestoreService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -93,9 +94,10 @@ class TechnicianFirestoreService {
 
   // Fetch technicians by service ID
   Future<List<Technician>> getTechniciansByService(String serviceId) async {
+    final canonicalServiceId = _canonicalServiceId(serviceId);
     final snapshot = await _firestore
         .collection('technicians')
-        .where('serviceIds', arrayContains: serviceId)
+        .where('serviceIds', arrayContains: canonicalServiceId)
         .get();
 
     return snapshot.docs.map((doc) {
@@ -105,9 +107,10 @@ class TechnicianFirestoreService {
 
   // Fetch verified and available technicians
   Future<List<Technician>> getEligibleTechnicians(String serviceId) async {
+    final canonicalServiceId = _canonicalServiceId(serviceId);
     final snapshot = await _firestore
         .collection('technicians')
-        .where('serviceIds', arrayContains: serviceId)
+        .where('serviceIds', arrayContains: canonicalServiceId)
         .where('isAvailable', isEqualTo: true)
         .where('verificationStatus', isEqualTo: 'approved')
         .get();
@@ -117,16 +120,21 @@ class TechnicianFirestoreService {
     }).toList();
   }
 
+  String _canonicalServiceId(String serviceId) {
+    final canonicalServiceId = ServiceIdHelper.fromName(serviceId);
+    if (!ServiceIdHelper.isValidServiceId(canonicalServiceId)) {
+      throw ArgumentError.value(serviceId, 'serviceId', 'Invalid service ID');
+    }
+    return canonicalServiceId;
+  }
+
   // Update specific fields in technician profile
   Future<void> updateTechnicianProfile(
     String uid,
     Map<String, dynamic> data,
   ) async {
     data['updatedAt'] = FieldValue.serverTimestamp();
-    await _firestore
-        .collection('technicians')
-        .doc(uid)
-        .update(data);
+    await _firestore.collection('technicians').doc(uid).update(data);
   }
 
   // US-30: Update Service Coverage (Location, Lat/Lng, Radius)

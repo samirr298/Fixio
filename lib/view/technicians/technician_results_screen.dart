@@ -1,11 +1,13 @@
-
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../model/technician_model.dart';
+import '../../viewmodel/favourite_viewmodel.dart';
 import '../../viewmodel/technician_viewmodel.dart';
 import '../../algorithms/technician_recommendation_algorithm.dart';
 import '../../utils/service_id_helper.dart';
+import '../technician_profile/technician_profile_screen.dart';
 
 class TechnicianResultsScreen extends StatefulWidget {
   final String serviceName;
@@ -24,8 +26,21 @@ class TechnicianResultsScreen extends StatefulWidget {
       _TechnicianResultsScreenState();
 }
 
-class _TechnicianResultsScreenState
-    extends State<TechnicianResultsScreen> {
+class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
+  String? _customerId;
+  Stream<List<String>>? _favouriteIdsStream;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != _customerId) {
+      _customerId = uid;
+      _favouriteIdsStream = uid == null
+          ? null
+          : context.read<FavouriteViewModel>().watchFavouriteIds(uid);
+    }
+  }
 
   @override
   void initState() {
@@ -61,15 +76,31 @@ class _TechnicianResultsScreenState
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.black),
       ),
-      body: _buildBody(viewModel),
+      body: _customerId == null
+          ? _buildBody(viewModel, const [])
+          : StreamBuilder<List<String>>(
+              stream: _favouriteIdsStream,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Text(
+                      'Technicians loaded, but favourites could not be read: '
+                      '${snapshot.error}',
+                    ),
+                  );
+                }
+                return _buildBody(viewModel, snapshot.data ?? const []);
+              },
+            ),
     );
   }
 
-  Widget _buildBody(TechnicianViewModel viewModel) {
+  Widget _buildBody(TechnicianViewModel viewModel, List<String> favouriteIds) {
     if (viewModel.isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     if (viewModel.errorMessage != null) {
@@ -81,8 +112,7 @@ class _TechnicianResultsScreenState
             const SizedBox(height: 12),
             ElevatedButton(
               onPressed: () {
-                context.read<TechnicianViewModel>()
-                    .loadRecommendedTechnicians(
+                context.read<TechnicianViewModel>().loadRecommendedTechnicians(
                   serviceId: ServiceIdHelper.fromName(widget.serviceName),
                   customerLatitude: widget.customerLatitude,
                   customerLongitude: widget.customerLongitude,
@@ -102,10 +132,7 @@ class _TechnicianResultsScreenState
           child: Text(
             'No verified and available technicians found for this service.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              color: Colors.grey,
-            ),
+            style: TextStyle(fontSize: 13, color: Colors.grey),
           ),
         ),
       );
@@ -117,14 +144,19 @@ class _TechnicianResultsScreenState
       itemBuilder: (context, index) {
         final technician = viewModel.technicians[index];
 
-        return _buildTechnicianCard(technician, index);
+        return _buildTechnicianCard(
+          technician,
+          isFavourite: favouriteIds.contains(technician.id),
+        );
       },
     );
   }
 
-  Widget _buildTechnicianCard(Technician technician, int index) {
-    final distance =
-    TechnicianRecommendationAlgorithm.calculateDistance(
+  Widget _buildTechnicianCard(
+    Technician technician, {
+    required bool isFavourite,
+  }) {
+    final distance = TechnicianRecommendationAlgorithm.calculateDistance(
       customerLatitude: widget.customerLatitude,
       customerLongitude: widget.customerLongitude,
       technicianLatitude: technician.latitude,
@@ -173,15 +205,19 @@ class _TechnicianResultsScreenState
                       const SizedBox(height: 3),
                       Row(
                         children: [
-                          const Icon(
-                            Icons.verified,
-                            color: Colors.blue,
+                          Icon(
+                            technician.isVerified
+                                ? Icons.verified
+                                : Icons.info_outline,
+                            color: technician.isVerified
+                                ? Colors.blue
+                                : Colors.grey,
                             size: 13,
                           ),
                           const SizedBox(width: 4),
-                          const Text(
-                            'Verified technician',
-                            style: TextStyle(
+                          Text(
+                            technician.verificationSummary,
+                            style: const TextStyle(
                               fontSize: 10,
                               color: Colors.grey,
                             ),
@@ -191,25 +227,18 @@ class _TechnicianResultsScreenState
                     ],
                   ),
                 ),
-                if (index == 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEAF1FF),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Text(
-                      'Top match',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: Colors.blue,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                IconButton(
+                  tooltip: isFavourite
+                      ? 'Remove from favourites'
+                      : 'Save to favourites',
+                  onPressed: _customerId == null
+                      ? null
+                      : () => _toggleFavourite(technician, isFavourite),
+                  icon: Icon(
+                    isFavourite ? Icons.favorite : Icons.favorite_border,
+                    color: isFavourite ? Colors.red : Colors.grey,
                   ),
+                ),
               ],
             ),
 
@@ -218,14 +247,10 @@ class _TechnicianResultsScreenState
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _buildInfo(
-                  Icons.star,
-                  technician.rating.toStringAsFixed(1),
-                  Colors.orange,
-                ),
+                _buildInfo(Icons.star, technician.ratingSummary, Colors.orange),
                 _buildInfo(
                   Icons.work_outline,
-                  '${technician.experienceYears} years',
+                  technician.experienceSummary,
                   Colors.blue,
                 ),
                 _buildInfo(
@@ -239,14 +264,41 @@ class _TechnicianResultsScreenState
             const SizedBox(height: 10),
 
             Text(
-              '${technician.completedJobs} completed jobs',
-              style: const TextStyle(
-                fontSize: 11,
-                color: Colors.grey,
+              technician.completedJobsSummary,
+              style: const TextStyle(fontSize: 11, color: Colors.grey),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        TechnicianProfileScreen(technician: technician),
+                  ),
+                ),
+                child: const Text('View profile'),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Future<void> _toggleFavourite(Technician technician, bool isFavourite) async {
+    final customerId = _customerId;
+    if (customerId == null) return;
+    final viewModel = context.read<FavouriteViewModel>();
+    final success = await viewModel.toggleFavourite(
+      customerId,
+      technician,
+      isFavourite,
+    );
+    if (!mounted || success) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(viewModel.errorMessage ?? 'Unable to update favourite.'),
       ),
     );
   }
@@ -258,10 +310,7 @@ class _TechnicianResultsScreenState
         const SizedBox(width: 4),
         Text(
           value,
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-          ),
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
         ),
       ],
     );
