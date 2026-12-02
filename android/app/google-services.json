@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1074056107894",
+    "project_id": "fixio-99000",
+    "storage_bucket": "fixio-99000.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1074056107894:android:63096badfa4f8dda224c57",
+        "android_client_info": {
+          "package_name": "com.example.fixio"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBi-EtTQfld9ICWvBDT-WErgThxjmKZ_Ow"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
