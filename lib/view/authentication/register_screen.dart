@@ -1,10 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../model/user_model.dart';
 import 'login_screen.dart';
 import 'package:fixio/viewmodel/auth_viewmodel.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fixio/services/firestore_service.dart';
-import 'package:firebase_core/firebase_core.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -35,9 +34,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void _navigateToLogin() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => LoginScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => LoginScreen()),
     );
   }
 
@@ -55,10 +52,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               decoration: const BoxDecoration(
                 color: Colors.white,
                 border: Border(
-                  bottom: BorderSide(
-                    color: Color(0xFFF1F5F9),
-                    width: 1,
-                  ),
+                  bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1),
                 ),
               ),
               child: Stack(
@@ -400,12 +394,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   });
                                 },
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor:
-                                  _selectedRole == 'Technician'
+                                  backgroundColor: _selectedRole == 'Technician'
                                       ? const Color(0xFFFF2D55)
                                       : Colors.white,
-                                  foregroundColor:
-                                  _selectedRole == 'Technician'
+                                  foregroundColor: _selectedRole == 'Technician'
                                       ? Colors.white
                                       : const Color(0xFFFF2D55),
                                   elevation: 0,
@@ -441,19 +433,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   });
                                 },
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor:
-                                  _selectedRole == 'Customer'
+                                  backgroundColor: _selectedRole == 'Customer'
                                       ? const Color(0xFF0066FF)
                                       : Colors.white,
-                                  foregroundColor:
-                                  _selectedRole == 'Customer'
+                                  foregroundColor: _selectedRole == 'Customer'
                                       ? Colors.white
                                       : const Color(0xFF0066FF),
                                   elevation: 0,
                                   side: BorderSide(
                                     color: const Color(0xFF0066FF),
-                                    width:
-                                    _selectedRole == 'Customer' ? 0 : 1.5,
+                                    width: _selectedRole == 'Customer'
+                                        ? 0
+                                        : 1.5,
                                   ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
@@ -487,29 +478,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             String phone = _phoneController.text.trim();
                             String password = _passwordController.text;
                             try {
-                              final credential =
-                              await _authViewModel.registerUser(email, password);
-
-                              final uid = credential.user!.uid;
-
-                              await _firestoreService.saveUserData(
-                                uid,
-                                name,
-                                email,
-                                phone,
-                                role,
+                              await _authViewModel.registerUserWithProfile(
+                                email: email,
+                                password: password,
+                                name: name,
+                                phone: phone,
+                                role: role,
                               );
                               messenger.showSnackBar(
                                 SnackBar(
-                                  content: const Text('Registration successful!'),
+                                  content: const Text(
+                                    'Registration successful!',
+                                  ),
+
                                   action: SnackBarAction(
                                     label: 'Go to Login',
                                     onPressed: _navigateToLogin,
                                   ),
                                 ),
                               );
-                            }
-                            on FirebaseAuthException catch (e) {
+                              if (!mounted) return;
+
+                              Navigator.pop(context);
+                            } on FirebaseAuthException catch (e) {
                               String message;
 
                               if (e.code == 'email-already-in-use') {
@@ -519,24 +510,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               } else if (e.code == 'invalid-email') {
                                 message = 'Please enter a valid email.';
                               } else {
-                                message = 'Registration failed. Please try again.';
+                                message =
+                                    'Registration failed. Please try again.';
                               }
 
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(message)),
-                              );
-                            }
-                            on FirebaseException catch (e) {
+                              ScaffoldMessenger.of(
+                                context,
+                              ).showSnackBar(SnackBar(content: Text(message)));
+                            } on FirebaseException catch (e) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text('Database error: ${e.message}'),
                                 ),
                               );
-                            }
-                            catch (e) {
+                            } catch (e) {
                               print(e);
                             }
-
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF0066FF),
@@ -570,10 +559,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               padding: const EdgeInsets.symmetric(vertical: 20),
               decoration: const BoxDecoration(
                 border: Border(
-                  top: BorderSide(
-                    color: Color(0xFFF1F5F9),
-                    width: 1,
-                  ),
+                  top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
                 ),
               ),
               child: Row(
