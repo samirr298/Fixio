@@ -1,8 +1,5 @@
-import 'package:fixio/view/booking/booking_screen.dart';
-import 'package:flutter/material.dart';
-import 'view/booking/schedule_estimate_screen.dart';
-import 'view/favourites/favourite_technicians_screen.dart';
 import 'package:fixio/view/booking/booking_history_screen.dart';
+import 'package:flutter/material.dart';
 
 void main() {
   runApp(const MyApp());
@@ -21,7 +18,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
       ),
-      home: const CreateBookingScreen(),
+      home: const BookingHistoryScreen(),
     );
   }
 }
