@@ -1,76 +1,40 @@
 import 'package:flutter/material.dart';
+
+import '../../model/user_model.dart';
+import '../../viewmodel/auth_viewmodel.dart';
+import '../authentication/login_screen.dart';
 import '../favourites/favourite_technicians_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+
+  final UserModel user;
+
+   const ProfileScreen({
+    super.key,
+    required this.user,
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  final AuthViewModel _authViewModel = AuthViewModel();
   static const Color blue = Color(0xFF2563EB);
   static const Color borderColor = Color(0xFFD8E1F0);
   static const Color muted = Color(0xFF64748B);
 
   int selectedIndex = 4;
 
-  String userName = 'Agrim Sharma';
-  String email = 'agrim.sharma@fixio.app';
-  String phone = '+977 9801234567';
+  late String userName = widget.user.fullName;
+  late String email = widget.user.email;
+  late String phone = widget.user.phone;
 
   @override
   Widget build(BuildContext context) {
+    final accountCreationDate = _authViewModel.accountCreationDate;
     return Scaffold(
       backgroundColor: Colors.white,
-
-      // TOP APP BAR
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-
-        title: Row(
-          children: [
-
-            const SizedBox(width: 8),
-            const Text(
-              'Fixio',
-              style: TextStyle(
-                color: Colors.blue,
-                fontWeight: FontWeight.bold,
-                fontSize: 20,
-              ),
-            ),
-            Expanded(
-              child: Image.asset(
-                'assets/images/logo.jpeg',
-                height: 35,
-                width: 35,
-              ),
-            ),],
-
-        ),
-
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 16),
-            child: Center(
-              child: Text(
-                'Profile',
-                style: TextStyle(
-                  color: Colors.black87,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-          Icon(
-            Icons.account_circle_outlined,
-            color: Colors.grey,
-          ),
-          SizedBox(width: 16),
-        ],
-      ),
 
       // MAIN CONTENT
       body: SafeArea(
@@ -79,7 +43,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              profileCard(),
+              profileCard(accountCreationDate),
 
               const SizedBox(height: 14),
 
@@ -212,10 +176,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const Center(
                 child: Text(
                   'Fixio Mobile Service Client v2.4.1 (Build 118)',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: muted,
-                  ),
+                  style: TextStyle(fontSize: 10, color: muted),
                 ),
               ),
 
@@ -234,7 +195,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // PROFILE CARD
   // --------------------------------------------------
 
-  Widget profileCard() {
+  Widget profileCard(DateTime? accountCreationDate) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: cardDecoration(),
@@ -250,17 +211,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 decoration: BoxDecoration(
                   color: const Color(0xFFEAF1FF),
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: const Color(0xFFD6E4FF),
-                  ),
+                  border: Border.all(color: const Color(0xFFD6E4FF)),
                 ),
                 alignment: Alignment.center,
                 child: const Text(
                   'AS',
-                  style: TextStyle(
-                    color: blue,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(color: blue, fontWeight: FontWeight.bold),
                 ),
               ),
 
@@ -284,11 +240,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                         const SizedBox(width: 4),
-                        const Icon(
-                          Icons.verified,
-                          size: 15,
-                          color: blue,
-                        ),
+                        const Icon(Icons.verified, size: 15, color: blue),
                       ],
                     ),
 
@@ -296,18 +248,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                     Text(
                       email,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: muted,
-                      ),
+                      style: const TextStyle(fontSize: 11, color: muted),
                     ),
 
                     Text(
                       phone,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: muted,
-                      ),
+                      style: const TextStyle(fontSize: 11, color: muted),
                     ),
                   ],
                 ),
@@ -342,10 +288,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 5,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(
                   color: const Color(0xFFEAF1FF),
                   borderRadius: BorderRadius.circular(20),
@@ -362,21 +305,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               const SizedBox(width: 8),
 
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Member since 2023',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: muted,
-                  ),
+                  accountCreationDate != null
+                      ? 'Member since ${accountCreationDate.year}'
+                      : 'Membership date unavailable',
+                  style: const TextStyle(fontSize: 10, color: muted),
                 ),
               ),
 
-              const Icon(
-                Icons.shield_outlined,
-                size: 16,
-                color: muted,
-              ),
+              const Icon(Icons.shield_outlined, size: 16, color: muted),
             ],
           ),
         ],
@@ -401,11 +339,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               color: const Color(0xFFEAF1FF),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
-              Icons.handyman_outlined,
-              color: blue,
-              size: 20,
-            ),
+            child: const Icon(Icons.handyman_outlined, color: blue, size: 20),
           ),
 
           const SizedBox(width: 12),
@@ -416,20 +350,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 Text(
                   'Technician Dashboard',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
                 ),
 
                 SizedBox(height: 3),
 
                 Text(
                   'Switch to work profile and incoming jobs',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: muted,
-                  ),
+                  style: TextStyle(fontSize: 10, color: muted),
                 ),
               ],
             ),
@@ -448,10 +376,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               minimumSize: const Size(0, 30),
             ),
-            child: const Text(
-              'Switch',
-              style: TextStyle(fontSize: 10),
-            ),
+            child: const Text('Switch', style: TextStyle(fontSize: 10)),
           ),
         ],
       ),
@@ -484,9 +409,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget sectionCard(List<Widget> tiles) {
     return Container(
       decoration: cardDecoration(),
-      child: Column(
-        children: tiles,
-      ),
+      child: Column(children: tiles),
     );
   }
 
@@ -507,10 +430,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             child: Row(
               children: [
                 // ICON
@@ -521,11 +441,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     color: const Color(0xFFF4F7FF),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(
-                    icon,
-                    color: blue,
-                    size: 18,
-                  ),
+                  child: Icon(icon, color: blue, size: 18),
                 ),
 
                 const SizedBox(width: 12),
@@ -547,21 +463,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                       Text(
                         subtitle,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: muted,
-                        ),
+                        style: const TextStyle(fontSize: 10, color: muted),
                       ),
                     ],
                   ),
                 ),
 
                 // ARROW
-                const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: muted,
-                ),
+                const Icon(Icons.chevron_right, size: 18, color: muted),
               ],
             ),
           ),
@@ -603,19 +512,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       Icons.person_outline,
     ];
 
-    final labels = [
-      'Home',
-      'Categories',
-      'Bookings',
-      'AI Assist',
-      'Profile',
-    ];
+    final labels = ['Home', 'Categories', 'Bookings', 'AI Assist', 'Profile'];
 
     return Container(
       decoration: const BoxDecoration(
-        border: Border(
-          top: BorderSide(color: borderColor),
-        ),
+        border: Border(top: BorderSide(color: borderColor)),
       ),
       child: SafeArea(
         top: false,
@@ -636,9 +537,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     if (index != 4) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text(
-                            '${labels[index]} tab selected (demo)',
-                          ),
+                          content: Text('${labels[index]} tab selected (demo)'),
                           duration: const Duration(seconds: 1),
                         ),
                       );
@@ -696,23 +595,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 TextField(
                   controller: nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Full Name',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Full Name'),
                 ),
 
                 TextField(
                   controller: emailController,
-                  decoration: const InputDecoration(
-                    labelText: 'Email',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Email'),
                 ),
 
                 TextField(
                   controller: phoneController,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Phone'),
                 ),
               ],
             ),
@@ -821,10 +714,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 title: const Text('Nepali'),
                 onTap: () {
                   Navigator.pop(dialogContext);
-                  showInfoDialog(
-                    'Language',
-                    'Nepali selected (demo only).',
-                  );
+                  showInfoDialog('Language', 'Nepali selected (demo only).');
                 },
               ),
             ],
@@ -844,9 +734,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Log Out'),
-          content: const Text(
-            'Are you sure you want to log out?',
-          ),
+          content: const Text('Are you sure you want to log out?'),
           actions: [
             TextButton(
               onPressed: () {
@@ -859,16 +747,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onPressed: () {
                 Navigator.pop(dialogContext);
 
+                AuthViewModel().logoutUser();
+
+                icon:
+                const Icon(Icons.logout);
+                label:
+                const Text('Logout');
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (context) => const LoginScreen()),
+                );
+
+
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Logged out (demo only).'),
-                  ),
+                  const SnackBar(content: Text('Logged out successfully.')),
                 );
               },
-              child: const Text(
-                'Log Out',
-                style: TextStyle(color: Colors.red),
-              ),
+              child: const Text('Log Out', style: TextStyle(color: Colors.red)),
             ),
           ],
         );
