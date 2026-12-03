@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../favourites/favourite_technicians_screen.dart';
+import '../booking/booking_history_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -90,6 +91,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
               sectionTitle('ACCOUNT & LOCATIONS'),
 
               sectionCard([
+                settingsTile(
+                  icon: Icons.history_rounded,
+                  title: 'Booking History & Receipts',
+                  subtitle: 'Review past and upcoming maintenance services',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const BookingHistoryScreen(),
+                      ),
+                    );
+                  },
+                ),
+
                 settingsTile(
                   icon: Icons.favorite_border_rounded,
                   title: 'Saved Favourite Technicians',
