@@ -1,4 +1,4 @@
-import 'package:fixio/view/technicians/technician_list_screen.dart';
+import 'package:fixio/view/rating/rate_emergency_service_screen.dart';
 import 'package:flutter/material.dart';
 
 void main() {
@@ -18,7 +18,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
       ),
-      home: const TechnicianListScreen(isAuthorised: true),
+      home: const RateEmergencyServiceScreen(isAuthorised: true),
     );
   }
 }

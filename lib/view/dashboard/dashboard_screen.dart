@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../categories/choose_emergency_category_screen.dart';
 import '../categories/service_categories.dart';
-import '../emergency_sos.dart';
 import '../profile/profile_screen.dart';
+import '../rating/rate_emergency_service_screen.dart';
 import '../technicians/technician_list_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -123,13 +123,13 @@ class DashboardScreen extends StatelessWidget {
                               context,
                               MaterialPageRoute(
                                 builder: (context) =>
-                                    const TechnicianListScreen(isAuthorised: true),
+                                    const RateEmergencyServiceScreen(isAuthorised: true),
                               ),
                             );
                           },
-                          icon: const Icon(Icons.search_rounded, color: Color(0xFF0066FF), size: 18),
+                          icon: const Icon(Icons.star_rounded, color: Color(0xFFEAB308), size: 18),
                           label: const Text(
-                            'Find Nearby',
+                            'Rate Service',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
@@ -176,6 +176,22 @@ class DashboardScreen extends StatelessWidget {
               children: [
                 _buildMenuTile(
                   context,
+                  title: 'Rate Service (US-25)',
+                  subtitle: 'Feedback & star rating',
+                  icon: Icons.star_rate_rounded,
+                  color: const Color(0xFFEAB308),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            const RateEmergencyServiceScreen(isAuthorised: true),
+                      ),
+                    );
+                  },
+                ),
+                _buildMenuTile(
+                  context,
                   title: 'Nearby Technicians',
                   subtitle: 'Search & filter pros',
                   icon: Icons.person_search_outlined,
@@ -202,21 +218,6 @@ class DashboardScreen extends StatelessWidget {
                       MaterialPageRoute(
                         builder: (context) =>
                             const ChooseEmergencyCategoryScreen(isAuthorised: true),
-                      ),
-                    );
-                  },
-                ),
-                _buildMenuTile(
-                  context,
-                  title: 'Priority Triage',
-                  subtitle: 'SOS 24/7 Response',
-                  icon: Icons.sos_outlined,
-                  color: const Color(0xFFFF2D55),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const EmergencySosScreen(),
                       ),
                     );
                   },
