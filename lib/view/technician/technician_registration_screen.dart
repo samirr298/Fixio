@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../model/technician_model.dart';
+import '../../utils/service_id_helper.dart';
 import '../../viewmodel/auth_viewmodel.dart';
 import '../../viewmodel/technician_viewmodel.dart';
 import '../authentication/auth_wrapper.dart';
 
 class TechnicianRegistrationScreen extends StatefulWidget {
-  const TechnicianRegistrationScreen({super.key});
+  const TechnicianRegistrationScreen({super.key, this.auth});
+
+  final FirebaseAuth? auth;
 
   @override
   State<TechnicianRegistrationScreen> createState() =>
@@ -19,16 +22,18 @@ class _TechnicianRegistrationScreenState
     extends State<TechnicianRegistrationScreen> {
   final TextEditingController _fullNameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _experienceController = TextEditingController();
 
   String _selectedTrade = 'Plumbing';
   String _selectedWorkType = 'Independent Contractor';
   String _selectedLocation = 'Kathmandu Valley';
-  int _experienceYears = 8;
-  bool _agreedToTerms = true;
+  bool _agreedToTerms = false;
 
   // Validation States
   String? _fullNameError;
   String? _phoneError;
+  String? _experienceError;
+  String? _tradeError;
   String? _termsError;
 
   final List<String> _trades = [
@@ -60,10 +65,11 @@ class _TechnicianRegistrationScreenState
   }
 
   Future<void> _loadCurrentUserProfile() async {
-    final currentUser = FirebaseAuth.instance.currentUser;
+    final currentUser = (widget.auth ?? FirebaseAuth.instance).currentUser;
     if (currentUser != null) {
-      final userProfile =
-          await context.read<AuthViewModel>().getUserProfile(currentUser.uid);
+      final userProfile = await context.read<AuthViewModel>().getUserProfile(
+        currentUser.uid,
+      );
       if (userProfile != null && mounted) {
         setState(() {
           _fullNameController.text = userProfile.fullName;
@@ -77,6 +83,7 @@ class _TechnicianRegistrationScreenState
   void dispose() {
     _fullNameController.dispose();
     _phoneController.dispose();
+    _experienceController.dispose();
     super.dispose();
   }
 
@@ -84,30 +91,43 @@ class _TechnicianRegistrationScreenState
     setState(() {
       _fullNameError = null;
       _phoneError = null;
+      _experienceError = null;
+      _tradeError = null;
       _termsError = null;
     });
 
-    bool isValid = true;
-
     if (_fullNameController.text.trim().isEmpty) {
-      setState(() => _fullNameError = 'Full legal name is required.');
-      isValid = false;
+      _fullNameError = 'Full legal name is required.';
     }
 
     if (_phoneController.text.trim().isEmpty) {
-      setState(() => _phoneError = 'Mobile phone number is required.');
-      isValid = false;
+      _phoneError = 'Mobile phone number is required.';
+    }
+
+    final experienceYears = int.tryParse(_experienceController.text.trim());
+    if (experienceYears == null || experienceYears < 0) {
+      _experienceError = 'Enter your actual years of experience.';
+    }
+
+    final serviceId = ServiceIdHelper.fromName(_selectedTrade);
+    if (!ServiceIdHelper.isValidServiceId(serviceId)) {
+      _tradeError = 'Select a valid trade specialization.';
     }
 
     if (!_agreedToTerms) {
-      setState(() =>
-          _termsError = 'You must agree to Fixio Technician Terms.');
-      isValid = false;
+      _termsError = 'You must agree to Fixio Technician Terms.';
     }
 
-    if (!isValid) return;
+    if (_fullNameError != null ||
+        _phoneError != null ||
+        _experienceError != null ||
+        _tradeError != null ||
+        _termsError != null) {
+      setState(() {});
+      return;
+    }
 
-    final currentUser = FirebaseAuth.instance.currentUser;
+    final currentUser = (widget.auth ?? FirebaseAuth.instance).currentUser;
     if (currentUser == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -118,11 +138,10 @@ class _TechnicianRegistrationScreenState
       return;
     }
 
-    final technicianViewModel =
-        Provider.of<TechnicianViewModel>(context, listen: false);
-
-    // Normalize trade to service ID matching catalogue
-    final serviceId = _selectedTrade.toLowerCase().replaceAll(' ', '_');
+    final technicianViewModel = Provider.of<TechnicianViewModel>(
+      context,
+      listen: false,
+    );
 
     final newTechnician = Technician(
       id: currentUser.uid, // SAME Firebase UID
@@ -131,15 +150,16 @@ class _TechnicianRegistrationScreenState
       serviceIds: [serviceId],
       workType: _selectedWorkType,
       location: _selectedLocation,
-      experienceYears: _experienceYears,
+      experienceYears: experienceYears!,
       verificationStatus: 'pending',
       isAvailable: false,
       rating: 0.0,
       completedJobs: 0,
     );
 
-    final success =
-        await technicianViewModel.saveTechnicianProfile(newTechnician);
+    final success = await technicianViewModel.saveTechnicianProfile(
+      newTechnician,
+    );
 
     if (!mounted) return;
 
@@ -148,8 +168,10 @@ class _TechnicianRegistrationScreenState
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(technicianViewModel.errorMessage ??
-              'Failed to save technician onboarding details.'),
+          content: Text(
+            technicianViewModel.errorMessage ??
+                'Failed to save technician onboarding details.',
+          ),
           backgroundColor: const Color(0xFFDC2626),
         ),
       );
@@ -162,8 +184,9 @@ class _TechnicianRegistrationScreenState
       barrierDismissible: false,
       builder: (context) {
         return AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -211,8 +234,11 @@ class _TechnicianRegistrationScreenState
                   children: [
                     _buildSummaryRow('Trade', _selectedTrade),
                     const SizedBox(height: 6),
-                    _buildSummaryRow('Status', 'Pending Verification',
-                        isGreen: true),
+                    _buildSummaryRow(
+                      'Status',
+                      'Pending Verification',
+                      isGreen: true,
+                    ),
                   ],
                 ),
               ),
@@ -257,8 +283,10 @@ class _TechnicianRegistrationScreenState
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+        ),
         Text(
           value,
           style: TextStyle(
@@ -309,8 +337,11 @@ class _TechnicianRegistrationScreenState
                   CircleAvatar(
                     radius: 20,
                     backgroundColor: Color(0x1F0066FF),
-                    child: Icon(Icons.engineering,
-                        color: Color(0xFF0066FF), size: 22),
+                    child: Icon(
+                      Icons.engineering,
+                      color: Color(0xFF0066FF),
+                      size: 22,
+                    ),
                   ),
                   SizedBox(width: 12),
                   Expanded(
@@ -328,7 +359,9 @@ class _TechnicianRegistrationScreenState
                         Text(
                           'Provide your specialization details to receive service requests.',
                           style: TextStyle(
-                              fontSize: 11, color: Color(0xFF64748B)),
+                            fontSize: 11,
+                            color: Color(0xFF64748B),
+                          ),
                         ),
                       ],
                     ),
@@ -364,18 +397,32 @@ class _TechnicianRegistrationScreenState
                   _buildLabel('Full Name *'),
                   TextField(
                     controller: _fullNameController,
+                    onChanged: (_) {
+                      if (_fullNameError != null) {
+                        setState(() => _fullNameError = null);
+                      }
+                    },
                     decoration: _buildInputDecoration(
-                        'Full Name', Icons.person_outline,
-                        errorText: _fullNameError),
+                      'Full Name',
+                      Icons.person_outline,
+                      errorText: _fullNameError,
+                    ),
                   ),
                   const SizedBox(height: 14),
                   _buildLabel('Phone Number *'),
                   TextField(
                     controller: _phoneController,
                     keyboardType: TextInputType.phone,
+                    onChanged: (_) {
+                      if (_phoneError != null) {
+                        setState(() => _phoneError = null);
+                      }
+                    },
                     decoration: _buildInputDecoration(
-                        'Mobile Number', Icons.phone_android_outlined,
-                        errorText: _phoneError),
+                      'Mobile Number',
+                      Icons.phone_android_outlined,
+                      errorText: _phoneError,
+                    ),
                   ),
                 ],
               ),
@@ -410,9 +457,25 @@ class _TechnicianRegistrationScreenState
                     value: _selectedTrade,
                     items: _trades,
                     onChanged: (val) {
-                      if (val != null) setState(() => _selectedTrade = val);
+                      if (val != null) {
+                        setState(() {
+                          _selectedTrade = val;
+                          _tradeError = null;
+                        });
+                      }
                     },
                   ),
+                  if (_tradeError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _tradeError!,
+                      style: const TextStyle(
+                        color: Color(0xFFDC2626),
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   _buildLabel('Work Arrangement'),
                   _buildDropdownContainer(
@@ -434,39 +497,20 @@ class _TechnicianRegistrationScreenState
                     },
                   ),
                   const SizedBox(height: 14),
-                  _buildLabel('Years of Experience'),
-                  Row(
-                    children: [
-                      IconButton(
-                        onPressed: () {
-                          if (_experienceYears > 1) {
-                            setState(() => _experienceYears--);
-                          }
-                        },
-                        icon: const Icon(Icons.remove_circle_outline,
-                            color: Color(0xFF0066FF)),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '$_experienceYears Years',
-                          style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF0066FF)),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => setState(() => _experienceYears++),
-                        icon: const Icon(Icons.add_circle_outline,
-                            color: Color(0xFF0066FF)),
-                      ),
-                    ],
+                  _buildLabel('Years of Experience *'),
+                  TextField(
+                    controller: _experienceController,
+                    keyboardType: TextInputType.number,
+                    decoration: _buildInputDecoration(
+                      'Enter your actual years of experience',
+                      Icons.work_outline,
+                      errorText: _experienceError,
+                    ),
+                    onChanged: (_) {
+                      if (_experienceError != null) {
+                        setState(() => _experienceError = null);
+                      }
+                    },
                   ),
                 ],
               ),
@@ -481,9 +525,10 @@ class _TechnicianRegistrationScreenState
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                    color: _termsError != null
-                        ? const Color(0xFFDC2626)
-                        : const Color(0xFFE2E8F0)),
+                  color: _termsError != null
+                      ? const Color(0xFFDC2626)
+                      : const Color(0xFFE2E8F0),
+                ),
               ),
               child: Row(
                 children: [
@@ -501,9 +546,10 @@ class _TechnicianRegistrationScreenState
                     child: Text(
                       'I agree to Fixio Technician Partner Terms and Safety Compliance Policies.',
                       style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF475569),
-                          height: 1.3),
+                        fontSize: 11,
+                        color: Color(0xFF475569),
+                        height: 1.3,
+                      ),
                     ),
                   ),
                 ],
@@ -512,11 +558,14 @@ class _TechnicianRegistrationScreenState
 
             if (_termsError != null) ...[
               const SizedBox(height: 6),
-              Text(_termsError!,
-                  style: const TextStyle(
-                      color: Color(0xFFDC2626),
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold)),
+              Text(
+                _termsError!,
+                style: const TextStyle(
+                  color: Color(0xFFDC2626),
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ],
 
             const SizedBox(height: 28),
@@ -529,7 +578,8 @@ class _TechnicianRegistrationScreenState
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF0066FF),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                   elevation: 0,
                 ),
                 onPressed: technicianViewModel.isSavingProfile
@@ -540,7 +590,9 @@ class _TechnicianRegistrationScreenState
                         height: 20,
                         width: 20,
                         child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2),
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
                       )
                     : const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -548,13 +600,17 @@ class _TechnicianRegistrationScreenState
                           Text(
                             'Save & Complete Onboarding',
                             style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold),
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                           SizedBox(width: 8),
-                          Icon(Icons.arrow_forward,
-                              color: Colors.white, size: 18),
+                          Icon(
+                            Icons.arrow_forward,
+                            color: Colors.white,
+                            size: 18,
+                          ),
                         ],
                       ),
               ),
@@ -570,16 +626,22 @@ class _TechnicianRegistrationScreenState
   Widget _buildLabel(String label) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Text(label,
-          style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A))),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          color: Color(0xFF0F172A),
+        ),
+      ),
     );
   }
 
-  InputDecoration _buildInputDecoration(String hint, IconData icon,
-      {String? errorText}) {
+  InputDecoration _buildInputDecoration(
+    String hint,
+    IconData icon, {
+    String? errorText,
+  }) {
     return InputDecoration(
       hintText: hint,
       hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
@@ -588,12 +650,13 @@ class _TechnicianRegistrationScreenState
       filled: true,
       fillColor: const Color(0xFFF8FAFC),
       border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+      ),
       focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide:
-              const BorderSide(color: Color(0xFF0066FF), width: 1.5)),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFF0066FF), width: 1.5),
+      ),
     );
   }
 
@@ -615,8 +678,9 @@ class _TechnicianRegistrationScreenState
           value: value,
           items: items.map((item) {
             return DropdownMenuItem(
-                value: item,
-                child: Text(item, style: const TextStyle(fontSize: 13)));
+              value: item,
+              child: Text(item, style: const TextStyle(fontSize: 13)),
+            );
           }).toList(),
           onChanged: onChanged,
         ),
