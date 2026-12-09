@@ -1,27 +1,75 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../model/technician_model.dart';
 import '../utils/service_id_helper.dart';
 
 class TechnicianFirestoreService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore;
+  final String? Function() _currentUserId;
+
+  TechnicianFirestoreService({
+    FirebaseFirestore? firestore,
+    String? Function()? currentUserId,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _currentUserId =
+           currentUserId ?? (() => FirebaseAuth.instance.currentUser?.uid);
 
   // Save or update professional technician profile in technicians/{uid}
   Future<void> saveTechnicianProfile(Technician technician) async {
     try {
-      debugPrint('Saving professional technician profile for UID: ${technician.id}');
+      technician.validateForRegistration();
+      final authenticatedUid = _currentUserId();
+      if (authenticatedUid == null || authenticatedUid != technician.id) {
+        throw StateError(
+          'Technician profile must belong to the authenticated user.',
+        );
+      }
 
-      final data = technician.toMap();
-      data['createdAt'] = FieldValue.serverTimestamp();
-      data['updatedAt'] = FieldValue.serverTimestamp();
+      debugPrint(
+        'Saving professional technician profile for UID: ${technician.id}',
+      );
 
-      await _firestore
+      final profileRef = _firestore
           .collection('technicians')
-          .doc(technician.id)
-          .set(data, SetOptions(merge: true));
+          .doc(authenticatedUid);
+      await _firestore.runTransaction<void>((transaction) async {
+        final snapshot = await transaction.get(profileRef);
+        if (!snapshot.exists) {
+          final data = technician.toMap()
+            ..['createdAt'] = FieldValue.serverTimestamp()
+            ..['updatedAt'] = FieldValue.serverTimestamp();
+          transaction.set(profileRef, data);
+          return;
+        }
 
-      debugPrint('Technician profile successfully saved to technicians/${technician.id}');
+        final existingData = snapshot.data()!;
+        final storedServiceIds = existingData['serviceIds'];
+        if (storedServiceIds != null && storedServiceIds is! List) {
+          throw StateError('Stored technician service IDs are invalid.');
+        }
+        final serviceIds = storedServiceIds == null
+            ? <String>[]
+            : List<String>.from(storedServiceIds as List);
+        for (final serviceId in technician.serviceIds) {
+          if (!serviceIds.contains(serviceId)) serviceIds.add(serviceId);
+        }
+
+        transaction.update(profileRef, {
+          'name': technician.name,
+          'phone': technician.phone,
+          'serviceIds': serviceIds,
+          'workType': technician.workType,
+          'location': technician.location,
+          'experienceYears': technician.experienceYears,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+
+      debugPrint(
+        'Technician profile successfully saved to technicians/${technician.id}',
+      );
     } catch (e) {
       debugPrint('SAVE TECHNICIAN FIRESTORE ERROR: $e');
       rethrow;
