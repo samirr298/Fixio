@@ -1,4 +1,4 @@
-import 'package:fixio/view/rating/rate_emergency_service_screen.dart';
+import 'package:fixio/view/emergency/escalate_delayed_request_screen.dart';
 import 'package:flutter/material.dart';
 
 void main() {
@@ -18,7 +18,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
       ),
-      home: const RateEmergencyServiceScreen(isAuthorised: true),
+      home: const EscalateDelayedRequestScreen(isAuthorised: true),
     );
   }
 }
