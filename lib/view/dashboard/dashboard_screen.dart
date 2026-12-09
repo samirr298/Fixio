@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../categories/choose_emergency_category_screen.dart';
 import '../categories/service_categories.dart';
+import '../emergency/escalate_delayed_request_screen.dart';
 import '../profile/profile_screen.dart';
 import '../rating/rate_emergency_service_screen.dart';
 import '../technicians/technician_list_screen.dart';
@@ -123,13 +124,13 @@ class DashboardScreen extends StatelessWidget {
                               context,
                               MaterialPageRoute(
                                 builder: (context) =>
-                                    const RateEmergencyServiceScreen(isAuthorised: true),
+                                    const EscalateDelayedRequestScreen(isAuthorised: true),
                               ),
                             );
                           },
-                          icon: const Icon(Icons.star_rounded, color: Color(0xFFEAB308), size: 18),
+                          icon: const Icon(Icons.report_problem_rounded, color: Color(0xFFDC2626), size: 18),
                           label: const Text(
-                            'Rate Service',
+                            'Escalate (US-26)',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
@@ -174,6 +175,22 @@ class DashboardScreen extends StatelessWidget {
               mainAxisSpacing: 12,
               childAspectRatio: 1.35,
               children: [
+                _buildMenuTile(
+                  context,
+                  title: 'Escalate Delay (US-26)',
+                  subtitle: 'Unresponsive request help',
+                  icon: Icons.report_problem_outlined,
+                  color: const Color(0xFFDC2626),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            const EscalateDelayedRequestScreen(isAuthorised: true),
+                      ),
+                    );
+                  },
+                ),
                 _buildMenuTile(
                   context,
                   title: 'Rate Service (US-25)',
