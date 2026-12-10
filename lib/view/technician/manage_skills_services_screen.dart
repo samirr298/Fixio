@@ -1,4 +1,9 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../utils/service_id_helper.dart';
+import '../../viewmodel/technician_viewmodel.dart';
 
 class ServiceItem {
   final String title;
@@ -23,30 +28,54 @@ class ManageSkillsServicesScreen extends StatefulWidget {
 class _ManageSkillsServicesScreenState
     extends State<ManageSkillsServicesScreen> {
   String _selectedCategory = 'Plumbing & Drainage';
-  final TextEditingController _hourlyRateController =
-      TextEditingController(text: '600');
+  final TextEditingController _hourlyRateController = TextEditingController(
+    text: '600',
+  );
   final TextEditingController _newSkillController = TextEditingController();
 
   bool _isEmergencyReady = true;
 
-  final List<String> _skills = [
-    'Pipe Leak Diagnostic & Rapid Sealing',
-    'Drainage Unclogging & Jetting',
-    'Bathroom Fixture Installation',
-    'Water Heater / Geyser Diagnostic',
-    'PEX & PVC Pipe Welding',
-  ];
+  static const Map<String, List<String>> _skillsByCategory = {
+    'Plumbing & Drainage': [
+      'Pipe Leak Diagnostic & Rapid Sealing',
+      'Drainage Unclogging & Jetting',
+      'Bathroom Fixture Installation',
+      'Water Heater / Geyser Diagnostic',
+      'PEX & PVC Pipe Welding',
+    ],
+    'HVAC Maintenance': ['Heating & AC'],
+    'Electrical Repair': ['Electrical Wiring', 'Circuit Breaker'],
+    'Carpentry & Roofing': ['Carpentry'],
+    'Appliance Installation': ['Appliance Installation'],
+    'Painting': ['Painting'],
+  };
+  List<String> _skills = List<String>.from(
+    _skillsByCategory['Plumbing & Drainage']!,
+  );
 
   final List<ServiceItem> _offeredServices = [
-    ServiceItem(title: 'Emergency Pipe Leak Repair', duration: '1 hr', priceNpr: 1250),
-    ServiceItem(title: 'Full Bathroom Plumbing Inspection', duration: '1.5 hrs', priceNpr: 900),
-    ServiceItem(title: 'Clogged Sink & Trap Cleaning', duration: '45 mins', priceNpr: 750),
+    ServiceItem(
+      title: 'Emergency Pipe Leak Repair',
+      duration: '1 hr',
+      priceNpr: 1250,
+    ),
+    ServiceItem(
+      title: 'Full Bathroom Plumbing Inspection',
+      duration: '1.5 hrs',
+      priceNpr: 900,
+    ),
+    ServiceItem(
+      title: 'Clogged Sink & Trap Cleaning',
+      duration: '45 mins',
+      priceNpr: 750,
+    ),
   ];
 
   String? _hourlyRateError;
   String? _skillInputError;
   bool _simulateSaveError = false;
   bool _isSaving = false;
+  bool _isLoadingTechnicianSkills = true;
 
   final List<String> _categories = [
     'Plumbing & Drainage',
@@ -54,7 +83,49 @@ class _ManageSkillsServicesScreenState
     'Electrical Repair',
     'Carpentry & Roofing',
     'Appliance Installation',
+    'Painting',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTechnicianSkills();
+  }
+
+  Future<void> _loadTechnicianSkills() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) {
+      if (mounted) setState(() => _isLoadingTechnicianSkills = false);
+      return;
+    }
+
+    final technicianViewModel = context.read<TechnicianViewModel>();
+    await technicianViewModel.loadTechnicianProfile(uid);
+    if (!mounted) return;
+
+    final profile = technicianViewModel.currentTechnicianProfile;
+    if (profile == null) {
+      setState(() => _isLoadingTechnicianSkills = false);
+      return;
+    }
+
+    final canonicalServiceIds = profile.serviceIds
+        .map(ServiceIdHelper.fromName)
+        .toSet();
+    final matchingCategories = _categories.where(
+      (category) =>
+          canonicalServiceIds.contains(ServiceIdHelper.fromName(category)),
+    );
+    setState(() {
+      if (matchingCategories.isNotEmpty) {
+        _selectedCategory = matchingCategories.first;
+        _skills = List<String>.from(
+          _skillsByCategory[_selectedCategory] ?? const [],
+        );
+      }
+      _isLoadingTechnicianSkills = false;
+    });
+  }
 
   @override
   void dispose() {
@@ -91,7 +162,7 @@ class _ManageSkillsServicesScreenState
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Skill "$skillText" added to Navam Shrestha\'s profile.'),
+        content: Text('Skill "$skillText" added to selected skills.'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -126,25 +197,40 @@ class _ManageSkillsServicesScreenState
         return StatefulBuilder(
           builder: (context, setModalState) {
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
               title: const Row(
                 children: [
-                  Icon(Icons.add_task_rounded, color: Color(0xFF0066FF), size: 24),
+                  Icon(
+                    Icons.add_task_rounded,
+                    color: Color(0xFF0066FF),
+                    size: 24,
+                  ),
                   SizedBox(width: 8),
-                  Text('Add Offered Service', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                  Text(
+                    'Add Offered Service',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Service Title *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  const Text(
+                    'Service Title *',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
                   const SizedBox(height: 4),
                   TextField(
                     controller: titleController,
                     decoration: const InputDecoration(
                       hintText: 'e.g. Toilet Flush Tank Repair',
-                      hintStyle: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                      hintStyle: TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF94A3B8),
+                      ),
                       filled: true,
                       fillColor: Color(0xFFF8FAFC),
                       border: OutlineInputBorder(),
@@ -152,13 +238,19 @@ class _ManageSkillsServicesScreenState
                   ),
                   const SizedBox(height: 12),
 
-                  const Text('Estimated Duration *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  const Text(
+                    'Estimated Duration *',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
                   const SizedBox(height: 4),
                   TextField(
                     controller: durationController,
                     decoration: const InputDecoration(
                       hintText: 'e.g. 45 mins',
-                      hintStyle: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                      hintStyle: TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF94A3B8),
+                      ),
                       filled: true,
                       fillColor: Color(0xFFF8FAFC),
                       border: OutlineInputBorder(),
@@ -166,14 +258,20 @@ class _ManageSkillsServicesScreenState
                   ),
                   const SizedBox(height: 12),
 
-                  const Text('Service Price (NPR) *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  const Text(
+                    'Service Price (NPR) *',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
                   const SizedBox(height: 4),
                   TextField(
                     controller: priceController,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       hintText: 'e.g. 850',
-                      hintStyle: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                      hintStyle: TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF94A3B8),
+                      ),
                       filled: true,
                       fillColor: Color(0xFFF8FAFC),
                       border: OutlineInputBorder(),
@@ -182,7 +280,14 @@ class _ManageSkillsServicesScreenState
 
                   if (dialogError != null) ...[
                     const SizedBox(height: 8),
-                    Text(dialogError!, style: const TextStyle(color: Color(0xFFDC2626), fontSize: 11, fontWeight: FontWeight.bold)),
+                    Text(
+                      dialogError!,
+                      style: const TextStyle(
+                        color: Color(0xFFDC2626),
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ],
                 ],
               ),
@@ -192,33 +297,53 @@ class _ManageSkillsServicesScreenState
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0066FF)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0066FF),
+                  ),
                   onPressed: () {
                     final title = titleController.text.trim();
                     final duration = durationController.text.trim();
                     final priceText = priceController.text.trim();
 
-                    if (title.isEmpty || duration.isEmpty || priceText.isEmpty) {
-                      setModalState(() => dialogError = 'All fields are required.');
+                    if (title.isEmpty ||
+                        duration.isEmpty ||
+                        priceText.isEmpty) {
+                      setModalState(
+                        () => dialogError = 'All fields are required.',
+                      );
                       return;
                     }
 
                     final price = double.tryParse(priceText);
                     if (price == null || price <= 0) {
-                      setModalState(() => dialogError = 'Enter a valid service price in NPR.');
+                      setModalState(
+                        () =>
+                            dialogError = 'Enter a valid service price in NPR.',
+                      );
                       return;
                     }
 
                     setState(() {
-                      _offeredServices.add(ServiceItem(title: title, duration: duration, priceNpr: price));
+                      _offeredServices.add(
+                        ServiceItem(
+                          title: title,
+                          duration: duration,
+                          priceNpr: price,
+                        ),
+                      );
                     });
 
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Service "$title" added to profile.')),
+                      SnackBar(
+                        content: Text('Service "$title" added to profile.'),
+                      ),
                     );
                   },
-                  child: const Text('Add Service', style: TextStyle(color: Colors.white)),
+                  child: const Text(
+                    'Add Service',
+                    style: TextStyle(color: Colors.white),
+                  ),
                 ),
               ],
             );
@@ -228,7 +353,7 @@ class _ManageSkillsServicesScreenState
     );
   }
 
-  void _saveProfileChanges() {
+  Future<void> _saveProfileChanges() async {
     setState(() {
       _hourlyRateError = null;
     });
@@ -254,22 +379,45 @@ class _ManageSkillsServicesScreenState
       _isSaving = true;
     });
 
-    Future.delayed(const Duration(milliseconds: 800), () {
+    if (_simulateSaveError) {
+      await Future<void>.delayed(const Duration(milliseconds: 800));
       if (!mounted) return;
-      setState(() {
-        _isSaving = false;
-      });
+      setState(() => _isSaving = false);
+      _showErrorDialog(
+        'Failed to Save Profile',
+        'Network connection interrupted while saving technician skills. Please check connectivity and try again.',
+      );
+      return;
+    }
 
-      if (_simulateSaveError) {
-        _showErrorDialog(
-          'Failed to Save Profile',
-          'Network connection interrupted while syncing skills and offered services for Navam Shrestha. Please check connectivity and try again.',
-        );
-        return;
-      }
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      _showErrorDialog(
+        'Unable to Save Skills',
+        'Please sign in as a technician before saving skills.',
+      );
+      return;
+    }
 
-      _showSuccessConfirmation();
-    });
+    final technicianViewModel = context.read<TechnicianViewModel>();
+    final saved = await technicianViewModel.addTechnicianSkills(
+      uid: uid,
+      skillLabels: _skills,
+      serviceCategory: _selectedCategory,
+    );
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (!saved) {
+      _showErrorDialog(
+        'Failed to Save Profile',
+        technicianViewModel.errorMessage ?? 'Unable to save technician skills.',
+      );
+      return;
+    }
+    _showSuccessConfirmation();
   }
 
   void _showSuccessConfirmation() {
@@ -287,25 +435,61 @@ class _ManageSkillsServicesScreenState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey[300],
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
               const SizedBox(height: 20),
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: const BoxDecoration(color: Color(0xFFDCFCE7), shape: BoxShape.circle),
-                child: const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 48),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFDCFCE7),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.check_circle_rounded,
+                  color: Color(0xFF16A34A),
+                  size: 48,
+                ),
               ),
               const SizedBox(height: 16),
-              const Text('Skills & Services Saved!', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+              const Text(
+                'Technician Skills Saved!',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
               const SizedBox(height: 8),
-              Text('Navam Shrestha\'s profile updated with ${_skills.length} skills and ${_offeredServices.length} offered services.', textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+              const Text(
+                'Selected skills were saved as canonical service IDs. Existing technician skills were preserved.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              ),
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
                 height: 48,
                 child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0066FF), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0066FF),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Done & Return to Profile', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  child: const Text(
+                    'Done & Return to Profile',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -320,24 +504,53 @@ class _ManageSkillsServicesScreenState
       context: context,
       builder: (context) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           title: Row(
             children: [
-              const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 28),
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: Color(0xFFDC2626),
+                size: 28,
+              ),
               const SizedBox(width: 8),
-              Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
             ],
           ),
-          content: Text(message, style: const TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4)),
+          content: Text(
+            message,
+            style: const TextStyle(
+              fontSize: 13,
+              color: Color(0xFF475569),
+              height: 1.4,
+            ),
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Back'),
+            ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0066FF)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0066FF),
+              ),
               onPressed: () {
                 Navigator.pop(context);
                 _saveProfileChanges();
               },
-              child: const Text('Retry Saving', style: TextStyle(color: Colors.white)),
+              child: const Text(
+                'Retry Saving',
+                style: TextStyle(color: Colors.white),
+              ),
             ),
           ],
         );
@@ -364,7 +577,11 @@ class _ManageSkillsServicesScreenState
         ),
         title: const Text(
           'Manage Skills & Services',
-          style: TextStyle(color: Color(0xFF0F172A), fontSize: 18, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: Color(0xFF0F172A),
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         centerTitle: true,
         actions: [
@@ -372,7 +589,10 @@ class _ManageSkillsServicesScreenState
             padding: const EdgeInsets.only(right: 16.0),
             child: Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(16),
@@ -380,7 +600,11 @@ class _ManageSkillsServicesScreenState
                 ),
                 child: const Text(
                   'US-29 Profile',
-                  style: TextStyle(color: Color(0xFF0066FF), fontSize: 11, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: Color(0xFF0066FF),
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
@@ -393,7 +617,6 @@ class _ManageSkillsServicesScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -406,7 +629,11 @@ class _ManageSkillsServicesScreenState
                   CircleAvatar(
                     radius: 22,
                     backgroundColor: const Color(0x1F0066FF),
-                    child: const Icon(Icons.engineering_rounded, color: Color(0xFF0066FF), size: 24),
+                    child: const Icon(
+                      Icons.engineering_rounded,
+                      color: Color(0xFF0066FF),
+                      size: 24,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
@@ -415,28 +642,46 @@ class _ManageSkillsServicesScreenState
                       children: [
                         Text(
                           'Navam Shrestha',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                         Text(
                           'Independent Master Plumber • ⭐ 4.9 Rating',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
                         ),
                       ],
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFDCFCE7),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.verified, size: 12, color: Color(0xFF16A34A)),
+                        Icon(
+                          Icons.verified,
+                          size: 12,
+                          color: Color(0xFF16A34A),
+                        ),
                         SizedBox(width: 4),
                         Text(
                           'Authorized',
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF15803D),
+                          ),
                         ),
                       ],
                     ),
@@ -449,7 +694,12 @@ class _ManageSkillsServicesScreenState
 
             const Text(
               'SPECIALIZATION & SERVICE RATE',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B), letterSpacing: 0.5),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF64748B),
+                letterSpacing: 0.5,
+              ),
             ),
             const SizedBox(height: 10),
 
@@ -463,7 +713,14 @@ class _ManageSkillsServicesScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Primary Category', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+                  const Text(
+                    'Primary Category',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
                   const SizedBox(height: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -477,51 +734,95 @@ class _ManageSkillsServicesScreenState
                         isExpanded: true,
                         value: _selectedCategory,
                         items: _categories.map((cat) {
-                          return DropdownMenuItem(value: cat, child: Text(cat, style: const TextStyle(fontSize: 13)));
+                          return DropdownMenuItem(
+                            value: cat,
+                            child: Text(
+                              cat,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          );
                         }).toList(),
                         onChanged: (val) {
-                          if (val != null) setState(() => _selectedCategory = val);
+                          if (val != null) {
+                            setState(() {
+                              _selectedCategory = val;
+                              _skills = List<String>.from(
+                                _skillsByCategory[val] ?? const [],
+                              );
+                            });
+                          }
                         },
                       ),
                     ),
                   ),
                   const SizedBox(height: 14),
 
-                  const Text('Standard Hourly Rate (NPR) *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+                  const Text(
+                    'Standard Hourly Rate (NPR) *',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
                   const SizedBox(height: 6),
                   TextField(
                     controller: _hourlyRateController,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
                       prefixText: 'NPR ',
-                      prefixStyle: const TextStyle(color: Color(0xFF0066FF), fontWeight: FontWeight.bold),
+                      prefixStyle: const TextStyle(
+                        color: Color(0xFF0066FF),
+                        fontWeight: FontWeight.bold,
+                      ),
                       suffixText: '/ hr',
                       errorText: _hourlyRateError,
                       filled: true,
                       fillColor: const Color(0xFFF8FAFC),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
 
                   Row(
                     children: [
-                      const Icon(Icons.bolt, color: Color(0xFFEF4444), size: 20),
+                      const Icon(
+                        Icons.bolt,
+                        color: Color(0xFFEF4444),
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('24/7 SOS Emergency Ready', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                            Text('Accept instant 45-min arrival requests', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                            Text(
+                              '24/7 SOS Emergency Ready',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            Text(
+                              'Accept instant 45-min arrival requests',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
                           ],
                         ),
                       ),
                       Switch(
                         value: _isEmergencyReady,
                         activeTrackColor: const Color(0xFFBFDBFE),
-                        activeColor: const Color(0xFF0066FF),
-                        onChanged: (val) => setState(() => _isEmergencyReady = val),
+                        activeThumbColor: const Color(0xFF0066FF),
+                        onChanged: (val) =>
+                            setState(() => _isEmergencyReady = val),
                       ),
                     ],
                   ),
@@ -533,7 +834,12 @@ class _ManageSkillsServicesScreenState
 
             const Text(
               'SKILLS & COMPETENCIES',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B), letterSpacing: 0.5),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF64748B),
+                letterSpacing: 0.5,
+              ),
             ),
             const SizedBox(height: 10),
 
@@ -554,10 +860,18 @@ class _ManageSkillsServicesScreenState
                           controller: _newSkillController,
                           decoration: InputDecoration(
                             hintText: 'Add new skill (e.g. Gas Leak Repair)',
-                            hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                            hintStyle: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF94A3B8),
+                            ),
                             filled: true,
                             fillColor: const Color(0xFFF8FAFC),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFCBD5E1),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -565,18 +879,36 @@ class _ManageSkillsServicesScreenState
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF0066FF),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         onPressed: _addSkill,
-                        child: const Text('Add', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        child: const Text(
+                          'Add',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                     ],
                   ),
 
                   if (_skillInputError != null) ...[
                     const SizedBox(height: 6),
-                    Text(_skillInputError!, style: const TextStyle(color: Color(0xFFDC2626), fontSize: 11, fontWeight: FontWeight.bold)),
+                    Text(
+                      _skillInputError!,
+                      style: const TextStyle(
+                        color: Color(0xFFDC2626),
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ],
 
                   const SizedBox(height: 14),
@@ -588,8 +920,19 @@ class _ManageSkillsServicesScreenState
                       return Chip(
                         backgroundColor: const Color(0xFFEFF6FF),
                         side: const BorderSide(color: Color(0xFFBFDBFE)),
-                        label: Text(skill, style: const TextStyle(fontSize: 12, color: Color(0xFF0066FF), fontWeight: FontWeight.bold)),
-                        deleteIcon: const Icon(Icons.cancel, size: 16, color: Color(0xFF0066FF)),
+                        label: Text(
+                          skill,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF0066FF),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        deleteIcon: const Icon(
+                          Icons.cancel,
+                          size: 16,
+                          color: Color(0xFF0066FF),
+                        ),
                         onDeleted: () => _removeSkill(skill),
                       );
                     }).toList(),
@@ -605,7 +948,12 @@ class _ManageSkillsServicesScreenState
               children: [
                 const Text(
                   'OFFERED SERVICES & PACKAGES',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B), letterSpacing: 0.5),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.5,
+                  ),
                 ),
                 GestureDetector(
                   onTap: _openAddServiceDialog,
@@ -613,7 +961,14 @@ class _ManageSkillsServicesScreenState
                     children: [
                       Icon(Icons.add, size: 16, color: Color(0xFF0066FF)),
                       SizedBox(width: 4),
-                      Text('Add Service', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0066FF))),
+                      Text(
+                        'Add Service',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0066FF),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -639,19 +994,43 @@ class _ManageSkillsServicesScreenState
                           color: const Color(0xFFEFF6FF),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.plumbing, color: Color(0xFF0066FF), size: 20),
+                        child: const Icon(
+                          Icons.plumbing,
+                          color: Color(0xFF0066FF),
+                          size: 20,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(service.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                            Text('Est. Duration: ${service.duration}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                            Text(
+                              service.title,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            Text(
+                              'Est. Duration: ${service.duration}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      Text('NPR ${service.priceNpr.toInt()}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0066FF))),
+                      Text(
+                        'NPR ${service.priceNpr.toInt()}',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0066FF),
+                        ),
+                      ),
                     ],
                   ),
                 );
@@ -669,21 +1048,39 @@ class _ManageSkillsServicesScreenState
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.bug_report_outlined, color: Color(0xFFD97706), size: 20),
+                  const Icon(
+                    Icons.bug_report_outlined,
+                    color: Color(0xFFD97706),
+                    size: 20,
+                  ),
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Simulate Save Error (Criteria 5)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFB45309))),
-                        Text('Test error handling when profile save fails', style: TextStyle(fontSize: 10, color: Color(0xFFD97706))),
+                        Text(
+                          'Simulate Save Error (Criteria 5)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFB45309),
+                          ),
+                        ),
+                        Text(
+                          'Test error handling when profile save fails',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: Color(0xFFD97706),
+                          ),
+                        ),
                       ],
                     ),
                   ),
                   Switch(
                     value: _simulateSaveError,
                     activeTrackColor: const Color(0xFFFDE68A),
-                    onChanged: (val) => setState(() => _simulateSaveError = val),
+                    onChanged: (val) =>
+                        setState(() => _simulateSaveError = val),
                   ),
                 ],
               ),
@@ -697,16 +1094,34 @@ class _ManageSkillsServicesScreenState
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF0066FF),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                   elevation: 0,
                 ),
-                onPressed: _isSaving ? null : _saveProfileChanges,
+                onPressed: _isSaving || _isLoadingTechnicianSkills
+                    ? null
+                    : _saveProfileChanges,
                 child: _isSaving
-                    ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
                     : const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text('Save Skills & Services Profile', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                          Text(
+                            'Save Skills & Services Profile',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                           SizedBox(width: 8),
                           Icon(Icons.check, color: Colors.white, size: 18),
                         ],

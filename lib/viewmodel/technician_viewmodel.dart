@@ -37,6 +37,58 @@ class TechnicianViewModel extends ChangeNotifier {
     }
   }
 
+  Future<bool> addTechnicianSkills({
+    required String uid,
+    required Iterable<String> skillLabels,
+    required String serviceCategory,
+  }) async {
+    isSavingProfile = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      final technician = await technicianRepository.getTechnicianById(uid);
+      if (technician == null) {
+        throw StateError('Technician profile was not found.');
+      }
+
+      final addedServiceIds = skillLabels
+          .map(
+            (label) => ServiceIdHelper.fromSkillLabel(
+              label,
+              serviceCategory: serviceCategory,
+            ),
+          )
+          .where(ServiceIdHelper.isValidServiceId)
+          .toSet();
+      if (addedServiceIds.isEmpty) {
+        throw ArgumentError('At least one valid technician skill is required.');
+      }
+
+      final mergedServiceIds = List<String>.from(technician.serviceIds);
+      for (final serviceId in addedServiceIds) {
+        if (!mergedServiceIds.contains(serviceId)) {
+          mergedServiceIds.add(serviceId);
+        }
+      }
+      await technicianRepository.updateTechnicianProfile(uid, {
+        'serviceIds': mergedServiceIds,
+      });
+      currentTechnicianProfile = technician.copyWithServiceIds(
+        mergedServiceIds,
+      );
+      return true;
+    } catch (e) {
+      final errorStr = e.toString().replaceAll('Exception: ', '');
+      errorMessage = 'Failed to update technician skills: $errorStr';
+      debugPrint('UPDATE TECHNICIAN SKILLS ERROR: $e');
+      return false;
+    } finally {
+      isSavingProfile = false;
+      notifyListeners();
+    }
+  }
+
   // Load technician working hours and availability (US-31)
   Future<void> loadWorkingHours(String uid) async {
     isLoading = true;
