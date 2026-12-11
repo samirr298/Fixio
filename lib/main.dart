@@ -1,3 +1,5 @@
+import 'package:fixio/view/emergency/escalate_delayed_request_screen.dart';
+import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:fixio/view/booking/booking_screen.dart';
 import 'package:flutter/material.dart';
@@ -27,7 +29,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
       ),
-      home: const CreateBookingScreen(),
+      home: const EscalateDelayedRequestScreen(isAuthorised: true),
     );
   }
 }
