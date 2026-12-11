@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+import 'view/emergency/emergency_progress_screen.dart';
 import 'package:fixio/view/emergency/escalate_delayed_request_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -29,7 +31,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
       ),
-      home: const EscalateDelayedRequestScreen(isAuthorised: true),
+      home: const EmergencyProgressScreen(),
     );
   }
 }
