@@ -1,7 +1,11 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import '../../viewmodel/auth_viewmodel.dart';
-import '../dashboard/dashboard_screen.dart';
+
 import 'register_screen.dart';
+
+import 'package:fixio/viewmodel/auth_viewmodel.dart';
+
+import 'package:fixio/services/firestore_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -13,8 +17,6 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _authViewModel = AuthViewModel();
-
   bool _isLoading = false;
   bool _obscurePassword = true;
   String? _errorMessage;
@@ -43,16 +45,20 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      await _authViewModel.login(email, password);
+      await AuthViewModel().loginUser(email, password);
+
+      // AuthWrapper handles navigation automatically.
+    } on FirebaseAuthException catch (e) {
       if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const DashboardScreen()),
-      );
+
+      setState(() {
+        _errorMessage = e.message ?? 'Login failed';
+      });
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
-        _errorMessage = e.toString().replaceAll('Exception: ', '');
+        _errorMessage = 'Something went wrong: $e';
       });
     } finally {
       if (mounted) {
@@ -77,13 +83,34 @@ class _LoginScreenState extends State<LoginScreen> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Password reset link sent to your email.'),
-                ),
-              );
+            onPressed: () async {
+              final email = _emailController.text.trim();
+              debugPrint('email value: "$email"');
+              if (email.isEmpty) {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Please enter your email.')),
+                );
+                return;
+              }
+
+              try {
+                await AuthViewModel().sendPasswordResetEmail(email);
+                if (!context.mounted) return;
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Password reset link sent to your email.'),
+                  ),
+                );
+              } on FirebaseAuthException catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(e.message ?? 'Could not send reset email.'),
+                  ),
+                );
+              }
             },
             child: const Text('Send Link'),
           ),
@@ -113,10 +140,7 @@ class _LoginScreenState extends State<LoginScreen> {
               decoration: const BoxDecoration(
                 color: Colors.white,
                 border: Border(
-                  bottom: BorderSide(
-                    color: Color(0xFFF1F5F9),
-                    width: 1.0,
-                  ),
+                  bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1.0),
                 ),
               ),
               child: Stack(
@@ -222,9 +246,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           decoration: BoxDecoration(
                             color: const Color(0xFFFEF2F2),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: const Color(0xFFFCA5A5),
-                            ),
+                            border: Border.all(color: const Color(0xFFFCA5A5)),
                           ),
                           child: Row(
                             children: [
@@ -421,10 +443,7 @@ class _LoginScreenState extends State<LoginScreen> {
               padding: const EdgeInsets.symmetric(vertical: 20),
               decoration: const BoxDecoration(
                 border: Border(
-                  top: BorderSide(
-                    color: Color(0xFFF1F5F9),
-                    width: 1.0,
-                  ),
+                  top: BorderSide(color: Color(0xFFF1F5F9), width: 1.0),
                 ),
               ),
               child: Row(
