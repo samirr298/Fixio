@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../booking/booking_history_screen.dart';
+import '../contact_emergency_technician_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 
 class RateEmergencyServiceScreen extends StatefulWidget {
@@ -397,7 +398,7 @@ class _RateEmergencyServiceScreenState
                         Navigator.pushAndRemoveUntil(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => const DashboardScreen(),
+                            builder: (context) => const ContactEmergencyTechnicianScreen(),
                           ),
                           (route) => false,
                         );
