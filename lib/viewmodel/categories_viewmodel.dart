@@ -50,7 +50,7 @@ class CategoryViewModel extends ChangeNotifier {
 
       return true;
     } catch (e) {
-      print('ADD CATEGORY ERROR: $e');
+      debugPrint('ADD CATEGORY ERROR: $e');
 
       errorMessage = 'Unable to add category. Please try again.';
       return false;
