@@ -1,18 +1,93 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:fixio/repository/user_repository_impl.dart';
+import 'package:fixio/services/firestore_service.dart';
+
 import '../model/user_model.dart';
-import '../repository/auth_repository.dart';
+import '../repository/user_repository.dart';
 
 class AuthViewModel {
-  final AuthRepository _authRepository = AuthRepository();
-  UserModel? _currentUser;
+  final FirebaseAuth _auth;
+  final UserRepository _userRepository;
 
-  UserModel? get currentUser => _currentUser;
+  AuthViewModel({
+    FirebaseAuth? auth,
+    UserRepository? userRepository,
+  })  : _auth = auth ?? FirebaseAuth.instance,
+        _userRepository = userRepository ?? UserRepositoryImpl(FirestoreService());
 
-  Future<void> login(String email, String password) async {
-    _currentUser = await _authRepository.login(email, password);
+  Future<UserCredential> loginUser(
+    String email,
+    String password,
+  ) async {
+    try {
+      return await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+    } catch (e) {
+      rethrow;
+    }
   }
 
-  Future<void> logout() async {
-    await _authRepository.logout();
-    _currentUser = null;
+  Future<UserCredential> registerUser(
+    String email,
+    String password,
+  ) async {
+    try {
+      return await _auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> sendPasswordResetEmail(
+    String email,
+  ) async {
+    try {
+      return await _auth.sendPasswordResetEmail(
+        email: email,
+      );
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Stream<User?> get authStateChanges => _auth.authStateChanges();
+  User? get currentUser => _auth.currentUser;
+
+  Future<void> logoutUser() async {
+    return await _auth.signOut();
+  }
+
+  Future<void> registerUserWithProfile({
+    required String email,
+    required String password,
+    required String name,
+    required String phone,
+    required String role,
+  }) async {
+    final credential = await registerUser(email, password);
+    final uid = credential.user!.uid;
+
+    final user = UserModel(
+      uid: uid,
+      fullName: name,
+      email: email,
+      phone: phone,
+      role: role,
+    );
+
+    await _userRepository.saveUser(user);
+  }
+
+  DateTime? get accountCreationDate {
+    final user = currentUser;
+    if (user == null) {
+      return null;
+    }
+    return user.metadata.creationTime;
   }
 }
