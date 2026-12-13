@@ -1,16 +1,24 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:fixio/repository/user_repository_impl.dart';
+import 'package:fixio/services/firestore_service.dart';
 
 import '../model/user_model.dart';
 import '../repository/user_repository.dart';
 
 class AuthViewModel {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final UserRepository _userRepository = UserRepository();
+  final FirebaseAuth _auth;
+  final UserRepository _userRepository;
+
+  AuthViewModel({
+    FirebaseAuth? auth,
+    UserRepository? userRepository,
+  })  : _auth = auth ?? FirebaseAuth.instance,
+        _userRepository = userRepository ?? UserRepositoryImpl(FirestoreService());
 
   Future<UserCredential> loginUser(
-      String email,
-      String password,
-      ) async {
+    String email,
+    String password,
+  ) async {
     try {
       return await _auth.signInWithEmailAndPassword(
         email: email,
@@ -20,39 +28,40 @@ class AuthViewModel {
       rethrow;
     }
   }
+
   Future<UserCredential> registerUser(
-      String email,
-      String password,
-      ) async {
-    try{
+    String email,
+    String password,
+  ) async {
+    try {
       return await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
-    }
-    catch(e) {
+    } catch (e) {
       rethrow;
     }
-    }
-  Future<void> sendPasswordResetEmail(
-      String email,
-      ) async {
-    try{
-      return await _auth.sendPasswordResetEmail(
-        email: email
-      );
-    }
-    catch(e) {
-      rethrow;
-    }
-
   }
+
+  Future<void> sendPasswordResetEmail(
+    String email,
+  ) async {
+    try {
+      return await _auth.sendPasswordResetEmail(
+        email: email,
+      );
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   Stream<User?> get authStateChanges => _auth.authStateChanges();
   User? get currentUser => _auth.currentUser;
-  Future<void> logoutUser() async {
 
+  Future<void> logoutUser() async {
     return await _auth.signOut();
   }
+
   Future<void> registerUserWithProfile({
     required String email,
     required String password,
@@ -60,9 +69,7 @@ class AuthViewModel {
     required String phone,
     required String role,
   }) async {
-
     final credential = await registerUser(email, password);
-
     final uid = credential.user!.uid;
 
     final user = UserModel(
@@ -75,6 +82,7 @@ class AuthViewModel {
 
     await _userRepository.saveUser(user);
   }
+
   DateTime? get accountCreationDate {
     final user = currentUser;
     if (user == null) {
@@ -83,4 +91,3 @@ class AuthViewModel {
     return user.metadata.creationTime;
   }
 }
-
