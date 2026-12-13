@@ -1,8 +1,42 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:fixio/repository/user_repository.dart';
+import 'package:fixio/repository/user_repository_impl.dart';
+import 'package:fixio/services/firestore_service.dart';
+import 'package:fixio/viewmodel/auth_viewmodel.dart';
+import 'package:fixio/viewmodel/categories_viewmodel.dart';
 import 'package:flutter/material.dart';
-import 'view/technician/technician_registration_screen.dart';
+import 'package:provider/provider.dart';
 
-void main() {
-  runApp(const MyApp());
+import 'firebase_options.dart';
+import 'view/authentication/auth_wrapper.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  runApp(
+    MultiProvider(
+      providers: [
+        Provider<UserRepository>(
+          create: (_) => UserRepositoryImpl(
+            FirestoreService(),
+          ),
+        ),
+        Provider<AuthViewModel>(
+          create: (context) => AuthViewModel(
+            userRepository: context.read<UserRepository>(),
+          ),
+        ),
+        ChangeNotifierProvider<CategoryViewModel>(
+          create: (_) => CategoryViewModel()..loadCategories(),
+        ),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
@@ -18,7 +52,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
       ),
-      home: const TechnicianRegistrationScreen(),
+      home: const AuthWrapper(),
     );
   }
 }

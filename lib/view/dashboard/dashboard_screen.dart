@@ -1,263 +1,335 @@
+import '../../model/user_model.dart';
+import '../booking/booking_screen.dart';
+import '../categories/service_categories.dart';
 import 'package:flutter/material.dart';
 import '../categories/choose_emergency_category_screen.dart';
-import '../categories/service_categories.dart';
 import '../emergency/escalate_delayed_request_screen.dart';
 import '../profile/profile_screen.dart';
 import '../rating/rate_emergency_service_screen.dart';
 import '../technicians/technician_list_screen.dart';
 
-class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+class DashboardScreen extends StatefulWidget {
+  final UserModel user;
+
+  const DashboardScreen({
+    super.key,
+    required this.user,
+  });
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  int _selectedIndex = 0;
+
+  late final List<Widget> _screens = [
+    HomeContent(user: widget.user),
+    const CreateBookingScreen(),
+    const CategoriesScreen(),
+    const MessagesScreen(),
+    ProfileScreen(user: widget.user),
+  ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.build_circle_rounded, color: Color(0xFF0066FF), size: 26),
-            SizedBox(width: 8),
-            Text(
-              'Fixio Dashboard',
+            Image.asset(
+              'assets/images/logo.jpeg',
+              height: 35,
+              width: 35,
+              errorBuilder: (context, error, stackTrace) => const Icon(
+                Icons.build_circle,
+                color: Colors.blue,
+                size: 32,
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Text(
+              'Fixio',
               style: TextStyle(
-                color: Color(0xFF0F172A),
+                color: Colors.blue,
                 fontWeight: FontWeight.bold,
-                fontSize: 18,
+                fontSize: 20,
               ),
             ),
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.person_outline_rounded, color: Color(0xFF0F172A)),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const ProfileScreen()),
-              );
+          GestureDetector(
+            onTap: () {
+              setState(() {
+                _selectedIndex = 4; // Switch to Profile tab in Dashboard
+              });
             },
+            child: const Row(
+              children: [
+                Text(
+                  'Profile',
+                  style: TextStyle(
+                    color: Colors.black87,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(width: 6),
+                Icon(Icons.account_circle_outlined, color: Colors.blue, size: 28),
+                SizedBox(width: 16),
+              ],
+            ),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Welcome Card
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0066FF), Color(0xFF0044BB)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x330066FF),
-                    blurRadius: 16,
-                    offset: Offset(0, 6),
-                  ),
-                ],
+      body: _screens[_selectedIndex],
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _selectedIndex,
+        type: BottomNavigationBarType.fixed,
+        onTap: (index) {
+          setState(() {
+            _selectedIndex = index;
+          });
+        },
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.calendar_month),
+            label: 'Bookings',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.category),
+            label: 'Categories',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.auto_awesome),
+            label: 'AI',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Home Dashboard Content
+class HomeContent extends StatelessWidget {
+  final UserModel user;
+
+  const HomeContent({
+    super.key,
+    required this.user,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Welcome Banner
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF0066FF), Color(0xFF0044BB)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Fixio AI Maintenance Platform',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Connect with verified technicians for routine & 24/7 emergency repair.',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    const ChooseEmergencyCategoryScreen(isAuthorised: true),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 18),
-                          label: const Text(
-                            'Emergency',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    const EscalateDelayedRequestScreen(isAuthorised: true),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.report_problem_rounded, color: Color(0xFFDC2626), size: 18),
-                          label: const Text(
-                            'Escalate (US-26)',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // Quick Access Section Title
-            const Text(
-              'Emergency & Services',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0F172A),
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // Navigation Grid
-            GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.35,
-              children: [
-                _buildMenuTile(
-                  context,
-                  title: 'Escalate Delay (US-26)',
-                  subtitle: 'Unresponsive request help',
-                  icon: Icons.report_problem_outlined,
-                  color: const Color(0xFFDC2626),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            const EscalateDelayedRequestScreen(isAuthorised: true),
-                      ),
-                    );
-                  },
-                ),
-                _buildMenuTile(
-                  context,
-                  title: 'Rate Service (US-25)',
-                  subtitle: 'Feedback & star rating',
-                  icon: Icons.star_rate_rounded,
-                  color: const Color(0xFFEAB308),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            const RateEmergencyServiceScreen(isAuthorised: true),
-                      ),
-                    );
-                  },
-                ),
-                _buildMenuTile(
-                  context,
-                  title: 'Nearby Technicians',
-                  subtitle: 'Search & filter pros',
-                  icon: Icons.person_search_outlined,
-                  color: const Color(0xFF0066FF),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            const TechnicianListScreen(isAuthorised: true),
-                      ),
-                    );
-                  },
-                ),
-                _buildMenuTile(
-                  context,
-                  title: 'Emergency Category',
-                  subtitle: 'Select & dispatch',
-                  icon: Icons.emergency_outlined,
-                  color: const Color(0xFFDC2626),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            const ChooseEmergencyCategoryScreen(isAuthorised: true),
-                      ),
-                    );
-                  },
-                ),
-                _buildMenuTile(
-                  context,
-                  title: 'Service Categories',
-                  subtitle: 'Core repair catalog',
-                  icon: Icons.grid_view_rounded,
-                  color: const Color(0xFF0066FF),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const CategoriesScreen(),
-                      ),
-                    );
-                  },
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x330066FF),
+                  blurRadius: 16,
+                  offset: Offset(0, 6),
                 ),
               ],
             ),
-          ],
-        ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Welcome, ${user.fullName}!',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Connect with verified technicians for routine & 24/7 emergency repair.',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const ChooseEmergencyCategoryScreen(isAuthorised: true),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 18),
+                        label: const Text(
+                          'Emergency',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const EscalateDelayedRequestScreen(isAuthorised: true),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.report_problem_rounded, color: Color(0xFFDC2626), size: 18),
+                        label: const Text(
+                          'Escalate (US-26)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          const Text(
+            'Emergency & Services',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 2,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 1.35,
+            children: [
+              _buildMenuTile(
+                context,
+                title: 'Escalate Delay (US-26)',
+                subtitle: 'Unresponsive request help',
+                icon: Icons.report_problem_outlined,
+                color: const Color(0xFFDC2626),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          const EscalateDelayedRequestScreen(isAuthorised: true),
+                    ),
+                  );
+                },
+              ),
+              _buildMenuTile(
+                context,
+                title: 'Rate Service (US-25)',
+                subtitle: 'Feedback & star rating',
+                icon: Icons.star_rate_rounded,
+                color: const Color(0xFFEAB308),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          const RateEmergencyServiceScreen(isAuthorised: true),
+                    ),
+                  );
+                },
+              ),
+              _buildMenuTile(
+                context,
+                title: 'Nearby Technicians',
+                subtitle: 'Search & filter pros',
+                icon: Icons.person_search_outlined,
+                color: const Color(0xFF0066FF),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          const TechnicianListScreen(isAuthorised: true),
+                    ),
+                  );
+                },
+              ),
+              _buildMenuTile(
+                context,
+                title: 'Emergency Category',
+                subtitle: 'Select & dispatch',
+                icon: Icons.emergency_outlined,
+                color: const Color(0xFFDC2626),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          const ChooseEmergencyCategoryScreen(isAuthorised: true),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -319,5 +391,15 @@ class DashboardScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+// Temporary placeholders
+class MessagesScreen extends StatelessWidget {
+  const MessagesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(child: Text('Messages'));
   }
 }

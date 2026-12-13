@@ -1,27 +1,33 @@
 class UserModel {
-  final String id;
+  final String uid;
+  final String fullName;
   final String email;
-  final String name;
+  final String phone;
+  final String role;
 
   UserModel({
-    required this.id,
+    required this.uid,
+    required this.fullName,
     required this.email,
-    required this.name,
+    required this.phone,
+    required this.role,
   });
-
-  factory UserModel.fromJson(Map<String, dynamic> json) {
-    return UserModel(
-      id: json['id'] ?? '',
-      email: json['email'] ?? '',
-      name: json['name'] ?? '',
-    );
-  }
-
-  Map<String, dynamic> toJson() {
+  Map<String, dynamic> toMap() {
     return {
-      'id': id,
+      'uid': uid,
+      'fullName': fullName,
       'email': email,
-      'name': name,
+      'phone': phone,
+      'role': role,
     };
+  }
+  factory UserModel.fromMap(Map<String, dynamic> map) {
+    return UserModel(
+      uid: map['uid'],
+      fullName: map['fullName'],
+      email: map['email'],
+      phone: map['phone'],
+      role: map['role'],
+    );
   }
 }
