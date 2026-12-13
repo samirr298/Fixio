@@ -1,4 +1,3 @@
-import '../../model/user_model.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fixio/services/firestore_service.dart';
 import 'package:fixio/model/user_model.dart';
@@ -70,8 +69,6 @@ class AuthWrapper extends StatelessWidget {
                 ),
               );
             }
-
-            final role = userProfile.role;
 
             return DashboardScreen(user: userProfile);
           },
