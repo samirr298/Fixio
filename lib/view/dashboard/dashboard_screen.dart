@@ -7,29 +7,33 @@ import '../emergency/escalate_delayed_request_screen.dart';
 import '../profile/profile_screen.dart';
 import '../rating/rate_emergency_service_screen.dart';
 import '../technicians/technician_list_screen.dart';
+import '../../viewmodel/auth_viewmodel.dart';
+import 'package:provider/provider.dart';
 
-class DashboardScreen extends StatefulWidget {
+class CustomerDashboardScreen extends StatefulWidget {
   final UserModel user;
 
-  const DashboardScreen({
+  const CustomerDashboardScreen({
     super.key,
     required this.user,
   });
 
   @override
-  State<DashboardScreen> createState() => _DashboardScreenState();
+  State<CustomerDashboardScreen> createState() =>
+      _CustomerDashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
   int _selectedIndex = 0;
 
-  late final List<Widget> _screens = [
-    HomeContent(user: widget.user),
-    const CreateBookingScreen(),
-    const CategoriesScreen(),
-    const MessagesScreen(),
-    ProfileScreen(user: widget.user),
-  ];
+  late final Stream<UserModel?> _userStream;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _userStream =
+        context.read<AuthViewModel>().watchUserProfile(widget.user.uid);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +89,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ],
       ),
-      body: _screens[_selectedIndex],
+      body: StreamBuilder<UserModel?>(
+        stream: _userStream,
+        initialData: widget.user,
+        builder: (context, snapshot) {
+          final currentUser = snapshot.data ?? widget.user;
+
+          switch (_selectedIndex) {
+            case 0:
+              return HomeContent(user: currentUser);
+            case 1:
+              return const CreateBookingScreen();
+            case 2:
+              return const CategoriesScreen();
+            case 3:
+              return const MessagesScreen();
+            case 4:
+              return ProfileScreen(user: currentUser);
+            default:
+              return HomeContent(user: currentUser);
+          }
+        },
+      ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         type: BottomNavigationBarType.fixed,

@@ -18,6 +18,11 @@ class UserRepositoryImpl implements UserRepository {
   }
 
   @override
+  Stream<UserModel?> watchUser(String uid) {
+    return _firestoreService.watchUserData(uid: uid);
+  }
+
+  @override
   Future<void> updateUserData({
     required String uid,
     required String fullName,

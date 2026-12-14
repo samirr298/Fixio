@@ -64,14 +64,11 @@ class FirestoreService {
   Future<void> updateUserData({
     required String uid,
     required String fullName,
-
     required String phone,
-
   }) async {
-    await _firestore.collection('user').doc(uid).update({
+    await _firestore.collection('users').doc(uid).update({
       'fullName': fullName,
       'phone': phone,
     });
-
   }
 }
