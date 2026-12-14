@@ -1,0 +1,97 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+
+import '../model/technician_model.dart';
+
+class TechnicianFirestoreService {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  // Save or update professional technician profile in technicians/{uid}
+  Future<void> saveTechnicianProfile(Technician technician) async {
+    try {
+      debugPrint('Saving professional technician profile for UID: ${technician.id}');
+
+      final data = technician.toMap();
+      data['createdAt'] = FieldValue.serverTimestamp();
+      data['updatedAt'] = FieldValue.serverTimestamp();
+
+      await _firestore
+          .collection('technicians')
+          .doc(technician.id)
+          .set(data, SetOptions(merge: true));
+
+      debugPrint('Technician profile successfully saved to technicians/${technician.id}');
+    } catch (e) {
+      debugPrint('SAVE TECHNICIAN FIRESTORE ERROR: $e');
+      rethrow;
+    }
+  }
+
+  // Fetch technician profile by UID
+  Future<Technician?> getTechnicianById(String uid) async {
+    try {
+      final doc = await _firestore
+          .collection('technicians')
+          .doc(uid)
+          .get();
+
+      if (!doc.exists || doc.data() == null) {
+        return null;
+      }
+
+      return Technician.fromMap(doc.id, doc.data()!);
+    } catch (e) {
+      debugPrint('FETCH TECHNICIAN BY ID ERROR: $e');
+      rethrow;
+    }
+  }
+
+  // Fetch all technicians
+  Future<List<Technician>> getTechnicians() async {
+    final snapshot = await _firestore
+        .collection('technicians')
+        .get();
+
+    return snapshot.docs.map((doc) {
+      return Technician.fromMap(doc.id, doc.data());
+    }).toList();
+  }
+
+  // Fetch technicians by service ID
+  Future<List<Technician>> getTechniciansByService(String serviceId) async {
+    final snapshot = await _firestore
+        .collection('technicians')
+        .where('serviceIds', arrayContains: serviceId)
+        .get();
+
+    return snapshot.docs.map((doc) {
+      return Technician.fromMap(doc.id, doc.data());
+    }).toList();
+  }
+
+  // Fetch verified and available technicians
+  Future<List<Technician>> getEligibleTechnicians(String serviceId) async {
+    final snapshot = await _firestore
+        .collection('technicians')
+        .where('serviceIds', arrayContains: serviceId)
+        .where('isAvailable', isEqualTo: true)
+        .where('verificationStatus', isEqualTo: 'approved')
+        .get();
+
+    return snapshot.docs.map((doc) {
+      return Technician.fromMap(doc.id, doc.data());
+    }).toList();
+  }
+
+  // Update specific fields in technician profile
+  Future<void> updateTechnicianProfile(
+    String uid,
+    Map<String, dynamic> data,
+  ) async {
+    data['updatedAt'] = FieldValue.serverTimestamp();
+    await _firestore
+        .collection('technicians')
+        .doc(uid)
+        .update(data);
+  }
+}
