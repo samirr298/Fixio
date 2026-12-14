@@ -1,5 +1,9 @@
-
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../services/location_service.dart';
+import '../../view/technicians/technician_results_screen.dart';
+import '../../utils/service_id_helper.dart';
+import '../../viewmodel/categories_viewmodel.dart';
 
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({super.key});
@@ -10,79 +14,228 @@ class CategoriesScreen extends StatefulWidget {
 
 class _CategoriesScreenState extends State<CategoriesScreen> {
   String searchQuery = '';
+  Future<void> searchTechnicians(String serviceName) async {
+    try {
+      // Get customer's current location
+      final position =
+      await LocationService().getCurrentLocation();
 
-  final List<Map<String, dynamic>> categories = [
-    {
-      'title': 'Plumbing',
-      'icon': Icons.plumbing,
-      'services': [
-        'Pipe leak repair',
-        'Drain cleaning',
-        'Tap & shower fixture',
-        'Water heater',
-      ],
-      'popular': true,
-    },
-    {
-      'title': 'Electrical',
-      'icon': Icons.bolt,
-      'services': [
-        'Wiring repair',
-        'Lighting installation',
-        'Switch & socket repair',
-        'Circuit breaker',
-      ],
-    },
-    {
-      'title': 'Appliances',
-      'icon': Icons.kitchen_outlined,
-      'services': [
-        'Washing machine',
-        'Refrigerator repair',
-        'Microwave repair',
-        'Dishwasher repair',
-      ],
-    },
-    {
-      'title': 'Heating & AC',
-      'icon': Icons.ac_unit,
-      'services': [
-        'AC repair',
-        'AC installation',
-        'Heating repair',
-        'Ventilation',
-      ],
-    },
-    {
-      'title': 'Carpentry & Furniture',
-      'icon': Icons.handyman_outlined,
-      'services': [
-        'Furniture repair',
-        'Door repair',
-        'Cabinet installation',
-      ],
-    },
-    {
-      'title': 'Painting & Walls',
-      'icon': Icons.format_paint_outlined,
-      'services': [
-        'Interior painting',
-        'Wall repair',
-        'Wallpaper installation',
-      ],
-    },
-  ];
+      if (!mounted) return;
+
+      // Open technician results screen
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => TechnicianResultsScreen(
+            serviceName: serviceName,
+            customerLatitude: position.latitude,
+            customerLongitude: position.longitude,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to get your location: $e'),
+        ),
+      );
+    }
+  }
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final viewModel = Provider.of<CategoryViewModel>(context, listen: false);
+      if (viewModel.categories.isEmpty && !viewModel.isLoading) {
+        viewModel.loadCategories();
+      }
+    });
+  }
+
+  IconData getCategoryIcon(String iconName) {
+    switch (iconName.toLowerCase()) {
+      case 'plumbing':
+        return Icons.plumbing;
+      case 'bolt':
+      case 'electrical':
+        return Icons.bolt;
+      case 'kitchen':
+      case 'appliances':
+        return Icons.kitchen_outlined;
+      case 'ac_unit':
+      case 'heating':
+      case 'heating & ac':
+        return Icons.ac_unit;
+      case 'handyman':
+      case 'carpentry':
+        return Icons.handyman_outlined;
+      case 'paint':
+      case 'painting':
+        return Icons.format_paint_outlined;
+      default:
+        return Icons.home_repair_service;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final filteredCategories = categories.where((category) {
-      final title = category['title'].toString().toLowerCase();
-      final services =
-      (category['services'] as List<String>).join(' ').toLowerCase();
+    final categoryViewModel = Provider.of<CategoryViewModel>(context);
+
+    final filteredCategories = categoryViewModel.categories.where((category) {
+      final title = category.title.toLowerCase();
+      final services = category.subServices.join(' ').toLowerCase();
 
       return title.contains(searchQuery.toLowerCase()) ||
           services.contains(searchQuery.toLowerCase());
     }).toList();
+
+    Widget contentWidget;
+
+    if (categoryViewModel.isLoading) {
+      contentWidget = const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    } else if (categoryViewModel.errorMessage != null) {
+      contentWidget = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 30),
+        child: Center(
+          child: Column(
+            children: [
+              Text(
+                categoryViewModel.errorMessage!,
+                style: const TextStyle(fontSize: 12, color: Colors.red),
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton(
+                onPressed: () {
+                  categoryViewModel.loadCategories();
+                },
+                child: const Text('Try Again'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } else if (filteredCategories.isEmpty) {
+      contentWidget = const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(
+          child: Text(
+            'No service categories found.',
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+        ),
+      );
+    } else {
+      contentWidget = Column(
+        children: filteredCategories.map((category) {
+          final services = category.subServices;
+
+          return Card(
+            color: Colors.white,
+            elevation: 0,
+            margin: const EdgeInsets.only(bottom: 6),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(
+                color: Color(0xFFD6DFF0),
+              ),
+            ),
+            child: ExpansionTile(
+              tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+              childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF1FF),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  getCategoryIcon(category.icon),
+                  color: Colors.blue,
+                  size: 18,
+                ),
+              ),
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      category.title,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (category.isPopular)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEAF1FF),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        'Popular',
+                        style: TextStyle(
+                          color: Colors.blue,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              subtitle: Text(
+                '${services.length} core sub-services',
+                style: const TextStyle(fontSize: 10),
+              ),
+              children: services.map((service) {
+                return InkWell(
+                  onTap: () {
+                    searchTechnicians(service);
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 11,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F7FC),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            service,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.arrow_forward_ios,
+                          size: 11,
+                          color: Colors.grey,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          );
+        }).toList(),
+      );
+    }
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -91,11 +244,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        leading: const Icon(
-          Icons.arrow_back,
-          color: Colors.black87,
-          size: 20,
-        ),
+        automaticallyImplyLeading: false,
         title: const Text(
           'Service Categories',
           style: TextStyle(
@@ -104,16 +253,6 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
             color: Colors.black87,
           ),
         ),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 16),
-            child: Icon(
-              Icons.search,
-              color: Colors.black87,
-              size: 20,
-            ),
-          ),
-        ],
       ),
 
       // BODY
@@ -122,7 +261,6 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
             // SEARCH BAR
             TextField(
               onChanged: (value) {
@@ -247,106 +385,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
 
             const SizedBox(height: 10),
 
-            // CATEGORY CARDS
-            ...filteredCategories.map((category) {
-              final services = category['services'] as List<String>;
-
-              return Card(
-                color: Colors.white,
-                elevation: 0,
-                margin: const EdgeInsets.only(bottom: 6),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(
-                    color: Color(0xFFD6DFF0),
-                  ),
-                ),
-                child: ExpansionTile(
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 10),
-                  childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEAF1FF),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      category['icon'] as IconData,
-                      color: Colors.blue,
-                      size: 18,
-                    ),
-                  ),
-
-                  title: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          category['title'],
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      if (category['popular'] == true)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEAF1FF),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: const Text(
-                            'Popular',
-                            style: TextStyle(
-                              color: Colors.blue,
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-
-                  subtitle: Text(
-                    '${services.length} core sub-services',
-                    style: const TextStyle(fontSize: 10),
-                  ),
-
-                  children: services.map((service) {
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 5),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 11,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF5F7FC),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              service,
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                          ),
-                          const Icon(
-                            Icons.arrow_forward_ios,
-                            size: 11,
-                            color: Colors.grey,
-                          ),
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                ),
-              );
-            }),
+            contentWidget,
 
             const SizedBox(height: 14),
 
@@ -384,38 +423,6 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
             const SizedBox(height: 20),
           ],
         ),
-      ),
-
-      // BOTTOM NAVIGATION
-      bottomNavigationBar: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
-        currentIndex: 1,
-        selectedItemColor: Colors.blue,
-        unselectedItemColor: const Color(0xFF64748B),
-        selectedFontSize: 10,
-        unselectedFontSize: 10,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.grid_view),
-            label: 'Categories',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.calendar_month_outlined),
-            label: 'Bookings',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.smart_toy_outlined),
-            label: 'AI Assist',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            label: 'Profile',
-          ),
-        ],
       ),
     );
   }

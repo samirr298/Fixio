@@ -1,16 +1,16 @@
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../model/user_model.dart';
 import '../../viewmodel/auth_viewmodel.dart';
-import '../authentication/login_screen.dart';
 import '../favourites/favourite_technicians_screen.dart';
 import '../booking/booking_history_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
-
   final UserModel user;
 
-   const ProfileScreen({
+  const ProfileScreen({
     super.key,
     required this.user,
   });
@@ -20,24 +20,38 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final AuthViewModel _authViewModel = AuthViewModel();
   static const Color blue = Color(0xFF2563EB);
   static const Color borderColor = Color(0xFFD8E1F0);
   static const Color muted = Color(0xFF64748B);
-
-  int selectedIndex = 4;
 
   late String userName = widget.user.fullName;
   late String email = widget.user.email;
   late String phone = widget.user.phone;
 
   @override
+  void didUpdateWidget(covariant ProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.user.fullName != widget.user.fullName) {
+      userName = widget.user.fullName;
+    }
+
+    if (oldWidget.user.phone != widget.user.phone) {
+      phone = widget.user.phone;
+    }
+
+    if (oldWidget.user.email != widget.user.email) {
+      email = widget.user.email;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final accountCreationDate = _authViewModel.accountCreationDate;
+    final authViewModel = context.read<AuthViewModel>();
+    final accountCreationDate = authViewModel.accountCreationDate;
+
     return Scaffold(
       backgroundColor: Colors.white,
-
-      // MAIN CONTENT
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -45,15 +59,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               profileCard(accountCreationDate),
-
               const SizedBox(height: 14),
 
-              technicianCard(),
-
-              const SizedBox(height: 20),
-
               sectionTitle('ACCOUNT & LOCATIONS'),
-
               sectionCard([
                 settingsTile(
                   icon: Icons.history_rounded,
@@ -63,12 +71,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => const BookingHistoryScreen(),
+                        builder: (context) =>
+                        const BookingHistoryScreen(),
                       ),
                     );
                   },
                 ),
-
                 settingsTile(
                   icon: Icons.favorite_border_rounded,
                   title: 'Saved Favourite Technicians',
@@ -78,12 +86,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       context,
                       MaterialPageRoute(
                         builder: (context) =>
-                            const FavouriteTechniciansScreen(),
+                        const FavouriteTechniciansScreen(),
                       ),
                     );
                   },
                 ),
-
                 settingsTile(
                   icon: Icons.location_on_outlined,
                   title: 'Saved Addresses',
@@ -95,7 +102,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     );
                   },
                 ),
-
                 settingsTile(
                   icon: Icons.contact_phone_outlined,
                   title: 'Emergency Contacts',
@@ -113,32 +119,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 20),
 
               sectionTitle('PREFERENCES'),
-
               sectionCard([
                 settingsTile(
                   icon: Icons.notifications_none,
                   title: 'Notification Preferences',
                   subtitle: 'Push, SMS',
-                  onTap: () {
-                    showNotificationDialog();
-                  },
+                  onTap: showNotificationDialog,
                 ),
-
                 settingsTile(
                   icon: Icons.translate,
                   title: 'Language',
                   subtitle: 'English',
                   showDivider: false,
-                  onTap: () {
-                    showLanguageDialog();
-                  },
+                  onTap: showLanguageDialog,
                 ),
               ]),
 
               const SizedBox(height: 20),
 
               sectionTitle('SUPPORT & LEGAL'),
-
               sectionCard([
                 settingsTile(
                   icon: Icons.support_agent,
@@ -151,7 +150,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     );
                   },
                 ),
-
                 settingsTile(
                   icon: Icons.gavel_outlined,
                   title: 'Fixio Service Terms & Privacy',
@@ -168,7 +166,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               const SizedBox(height: 20),
 
-              // LOGOUT BUTTON
               SizedBox(
                 width: double.infinity,
                 height: 48,
@@ -200,15 +197,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
       ),
-
-      // BOTTOM NAVIGATION
-      bottomNavigationBar: bottomNavigation(),
     );
   }
 
-  // --------------------------------------------------
   // PROFILE CARD
-  // --------------------------------------------------
 
   Widget profileCard(DateTime? accountCreationDate) {
     return Container(
@@ -219,56 +211,56 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // AVATAR
               Container(
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
                   color: const Color(0xFFEAF1FF),
                   shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFD6E4FF)),
+                  border: Border.all(
+                    color: const Color(0xFFD6E4FF),
+                  ),
                 ),
                 alignment: Alignment.center,
-                child: const Text(
-                  'AS',
-                  style: TextStyle(color: blue, fontWeight: FontWeight.bold),
+                child: Text(
+                  userName.isNotEmpty
+                      ? userName.trim()[0].toUpperCase()
+                      : '?',
+                  style: const TextStyle(
+                    color: blue,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
 
               const SizedBox(width: 12),
 
-              // USER DETAILS
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            userName,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.verified, size: 15, color: blue),
-                      ],
+                    Text(
+                      userName,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
                     ),
-
                     const SizedBox(height: 3),
-
                     Text(
                       email,
-                      style: const TextStyle(fontSize: 11, color: muted),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: muted,
+                      ),
                     ),
-
                     Text(
                       phone,
-                      style: const TextStyle(fontSize: 11, color: muted),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: muted,
+                      ),
                     ),
                   ],
                 ),
@@ -276,7 +268,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               const SizedBox(width: 6),
 
-              // EDIT BUTTON
               OutlinedButton(
                 onPressed: showEditProfileDialog,
                 style: OutlinedButton.styleFrom(
@@ -299,24 +290,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
           const SizedBox(height: 14),
 
-          // VERIFICATION ROW
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF1FF),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  'Verified Homeowner',
-                  style: TextStyle(
-                    color: blue,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
+              _buildRoleBadge(),
 
               const SizedBox(width: 8),
 
@@ -325,11 +301,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   accountCreationDate != null
                       ? 'Member since ${accountCreationDate.year}'
                       : 'Membership date unavailable',
-                  style: const TextStyle(fontSize: 10, color: muted),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: muted,
+                  ),
                 ),
               ),
 
-              const Icon(Icons.shield_outlined, size: 16, color: muted),
+              const Icon(
+                Icons.shield_outlined,
+                size: 16,
+                color: muted,
+              ),
             ],
           ),
         ],
@@ -337,9 +320,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // --------------------------------------------------
-  // TECHNICIAN DASHBOARD CARD
-  // --------------------------------------------------
+  Widget _buildRoleBadge() {
+    final isTechnician = widget.user.role.trim().toLowerCase() == 'technician';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 5,
+      ),
+      decoration: BoxDecoration(
+        color: isTechnician ? const Color(0xFFFEF3C7) : const Color(0xFFEAF1FF),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        isTechnician ? 'Technician (Pending Verification)' : 'Verified Homeowner',
+        style: TextStyle(
+          color: isTechnician ? const Color(0xFFD97706) : blue,
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  // TECHNICIAN CARD
 
   Widget technicianCard() {
     return Container(
@@ -354,7 +358,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               color: const Color(0xFFEAF1FF),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(Icons.handyman_outlined, color: blue, size: 20),
+            child: const Icon(
+              Icons.handyman_outlined,
+              color: blue,
+              size: 20,
+            ),
           ),
 
           const SizedBox(width: 12),
@@ -365,11 +373,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 Text(
                   'Technician Dashboard',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
                 ),
-
                 SizedBox(height: 3),
-
                 Text(
                   'Switch to work profile and incoming jobs',
                   style: TextStyle(fontSize: 10, color: muted),
@@ -391,16 +400,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               minimumSize: const Size(0, 30),
             ),
-            child: const Text('Switch', style: TextStyle(fontSize: 10)),
+            child: const Text(
+              'Switch',
+              style: TextStyle(fontSize: 10),
+            ),
           ),
         ],
       ),
     );
   }
 
-  // --------------------------------------------------
   // SECTION TITLE
-  // --------------------------------------------------
 
   Widget sectionTitle(String title) {
     return Padding(
@@ -417,9 +427,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // --------------------------------------------------
   // SECTION CARD
-  // --------------------------------------------------
 
   Widget sectionCard(List<Widget> tiles) {
     return Container(
@@ -428,9 +436,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // --------------------------------------------------
-  // REUSABLE SETTINGS TILE
-  // --------------------------------------------------
+  // SETTINGS TILE
 
   Widget settingsTile({
     required IconData icon,
@@ -445,10 +451,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
             child: Row(
               children: [
-                // ICON
                 Container(
                   height: 34,
                   width: 34,
@@ -461,7 +469,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                 const SizedBox(width: 12),
 
-                // TEXT
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -473,19 +480,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-
                       const SizedBox(height: 3),
-
                       Text(
                         subtitle,
-                        style: const TextStyle(fontSize: 10, color: muted),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: muted,
+                        ),
                       ),
                     ],
                   ),
                 ),
 
-                // ARROW
-                const Icon(Icons.chevron_right, size: 18, color: muted),
+                const Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: muted,
+                ),
               ],
             ),
           ),
@@ -502,9 +513,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // --------------------------------------------------
   // CARD DECORATION
-  // --------------------------------------------------
 
   BoxDecoration cardDecoration() {
     return BoxDecoration(
@@ -514,146 +523,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // --------------------------------------------------
-  // BOTTOM NAVIGATION
-  // --------------------------------------------------
-
-  Widget bottomNavigation() {
-    final icons = [
-      Icons.home_outlined,
-      Icons.grid_view_outlined,
-      Icons.calendar_month_outlined,
-      Icons.auto_awesome_outlined,
-      Icons.person_outline,
-    ];
-
-    final labels = ['Home', 'Categories', 'Bookings', 'AI Assist', 'Profile'];
-
-    return Container(
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: borderColor)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 60,
-          child: Row(
-            children: List.generate(5, (index) {
-              final isSelected = selectedIndex == index;
-
-              return Expanded(
-                child: InkWell(
-                  onTap: () {
-                    setState(() {
-                      selectedIndex = index;
-                    });
-
-                    // Demo navigation feedback
-                    if (index != 4) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('${labels[index]} tab selected (demo)'),
-                          duration: const Duration(seconds: 1),
-                        ),
-                      );
-                    }
-                  },
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        icons[index],
-                        size: 20,
-                        color: isSelected ? blue : muted,
-                      ),
-
-                      const SizedBox(height: 4),
-
-                      Text(
-                        labels[index],
-                        style: TextStyle(
-                          fontSize: 9,
-                          color: isSelected ? blue : muted,
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // --------------------------------------------------
   // EDIT PROFILE DIALOG
-  // --------------------------------------------------
 
-  void showEditProfileDialog() {
-    final nameController = TextEditingController(text: userName);
-    final emailController = TextEditingController(text: email);
-    final phoneController = TextEditingController(text: phone);
+  Future<void> showEditProfileDialog() async {
+    final authViewModel = context.read<AuthViewModel>();
 
-    showDialog(
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Edit Profile'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(labelText: 'Full Name'),
-                ),
-
-                TextField(
-                  controller: emailController,
-                  decoration: const InputDecoration(labelText: 'Email'),
-                ),
-
-                TextField(
-                  controller: phoneController,
-                  decoration: const InputDecoration(labelText: 'Phone'),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
-              child: const Text('Cancel'),
-            ),
-
-            ElevatedButton(
-              onPressed: () {
-                setState(() {
-                  userName = nameController.text;
-                  email = emailController.text;
-                  phone = phoneController.text;
-                });
-
-                Navigator.pop(dialogContext);
-              },
-              child: const Text('Save'),
-            ),
-          ],
+        return _EditProfileDialog(
+          initialName: userName,
+          initialPhone: phone,
+          onSave: (newName, newPhone) async {
+            await authViewModel.updateProfile(
+              fullName: newName,
+              phone: newPhone,
+            );
+          },
         );
       },
     );
   }
 
-  // --------------------------------------------------
   // NOTIFICATION DIALOG
-  // --------------------------------------------------
 
   void showNotificationDialog() {
     bool pushEnabled = true;
@@ -663,7 +555,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
-          builder: (context, setDialogState) {
+          builder: (dialogContext, setDialogState) {
             return AlertDialog(
               title: const Text('Notification Preferences'),
               content: Column(
@@ -678,7 +570,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       });
                     },
                   ),
-
                   SwitchListTile(
                     title: const Text('SMS Notifications'),
                     value: smsEnabled,
@@ -692,9 +583,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () {
-                    Navigator.pop(dialogContext);
-                  },
+                  onPressed: () => Navigator.pop(dialogContext),
                   child: const Text('Done'),
                 ),
               ],
@@ -705,9 +594,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // --------------------------------------------------
   // LANGUAGE DIALOG
-  // --------------------------------------------------
 
   void showLanguageDialog() {
     showDialog(
@@ -720,16 +607,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               ListTile(
                 title: const Text('English'),
-                onTap: () {
-                  Navigator.pop(dialogContext);
-                },
+                onTap: () => Navigator.pop(dialogContext),
               ),
-
               ListTile(
                 title: const Text('Nepali'),
                 onTap: () {
                   Navigator.pop(dialogContext);
-                  showInfoDialog('Language', 'Nepali selected (demo only).');
+                  showInfoDialog(
+                    'Language',
+                    'Nepali selected (demo only).',
+                  );
                 },
               ),
             ],
@@ -739,9 +626,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // --------------------------------------------------
-  // LOGOUT CONFIRMATION
-  // --------------------------------------------------
+  // LOGOUT DIALOG
 
   void showLogoutDialog() {
     showDialog(
@@ -752,33 +637,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
           content: const Text('Are you sure you want to log out?'),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Cancel'),
             ),
-
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(dialogContext);
 
-                AuthViewModel().logoutUser();
+                try {
+                  await context.read<AuthViewModel>().logoutUser();
 
-                icon:
-                const Icon(Icons.logout);
-                label:
-                const Text('Logout');
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (context) => const LoginScreen()),
-                );
+                  // AuthWrapper handles navigation automatically.
+                } catch (e) {
+                  if (!mounted) return;
 
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Logged out successfully.')),
-                );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Logout failed: $e'),
+                    ),
+                  );
+                }
               },
-              child: const Text('Log Out', style: TextStyle(color: Colors.red)),
+              child: const Text(
+                'Log Out',
+                style: TextStyle(color: Colors.red),
+              ),
             ),
           ],
         );
@@ -786,9 +669,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // --------------------------------------------------
   // GENERAL INFORMATION DIALOG
-  // --------------------------------------------------
 
   void showInfoDialog(String title, String message) {
     showDialog(
@@ -799,14 +680,159 @@ class _ProfileScreenState extends State<ProfileScreen> {
           content: Text(message),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Close'),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+// EDIT PROFILE DIALOG WIDGET
+
+class _EditProfileDialog extends StatefulWidget {
+  final String initialName;
+  final String initialPhone;
+
+  final Future<void> Function(
+      String name,
+      String phone,
+      ) onSave;
+
+  const _EditProfileDialog({
+    required this.initialName,
+    required this.initialPhone,
+    required this.onSave,
+  });
+
+  @override
+  State<_EditProfileDialog> createState() =>
+      _EditProfileDialogState();
+}
+
+class _EditProfileDialogState extends State<_EditProfileDialog> {
+  late final TextEditingController nameController;
+  late final TextEditingController phoneController;
+
+  bool isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    nameController = TextEditingController(
+      text: widget.initialName,
+    );
+
+    phoneController = TextEditingController(
+      text: widget.initialPhone,
+    );
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    phoneController.dispose();
+
+    super.dispose();
+  }
+
+  Future<void> saveProfile() async {
+    final newName = nameController.text.trim();
+    final newPhone = phoneController.text.trim();
+
+    if (newName.isEmpty || newPhone.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Name and phone cannot be empty.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      isSaving = true;
+    });
+
+    try {
+      await widget.onSave(newName, newPhone);
+
+      if (!mounted) return;
+
+      Navigator.of(context).pop();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile updated successfully!'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        isSaving = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to update profile: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit Profile'),
+
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: nameController,
+            enabled: !isSaving,
+            decoration: const InputDecoration(
+              labelText: 'Full Name',
+            ),
+          ),
+
+          TextField(
+            controller: phoneController,
+            enabled: !isSaving,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(
+              labelText: 'Phone',
+            ),
+          ),
+        ],
+      ),
+
+      actions: [
+        TextButton(
+          onPressed: isSaving
+              ? null
+              : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+
+        ElevatedButton(
+          onPressed: isSaving ? null : saveProfile,
+          child: isSaving
+              ? const SizedBox(
+            height: 18,
+            width: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+            ),
+          )
+              : const Text('Save'),
+        ),
+      ],
     );
   }
 }
