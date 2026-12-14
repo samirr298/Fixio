@@ -1,6 +1,170 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../model/user_model.dart';
+import '../../viewmodel/auth_viewmodel.dart';
+import '../../viewmodel/technician_viewmodel.dart';
 import '../favourites/favourite_technicians_screen.dart';
 import '../price_estimate/price_estimate_screen.dart';
+
+class TechnicianAccountProfileScreen extends StatefulWidget {
+  final UserModel user;
+
+  const TechnicianAccountProfileScreen({
+    super.key,
+    required this.user,
+  });
+
+  @override
+  State<TechnicianAccountProfileScreen> createState() =>
+      _TechnicianAccountProfileScreenState();
+}
+
+class _TechnicianAccountProfileScreenState
+    extends State<TechnicianAccountProfileScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context
+          .read<TechnicianViewModel>()
+          .loadTechnicianProfile(widget.user.uid);
+    });
+  }
+
+  Future<void> _logout() async {
+    await context.read<AuthViewModel>().logoutUser();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<TechnicianViewModel>(
+      builder: (context, technicianViewModel, _) {
+        final technician = technicianViewModel.currentTechnicianProfile;
+
+        return Scaffold(
+          backgroundColor: const Color(0xFFF8FAFC),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.user.fullName,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.user.email,
+                          style: const TextStyle(color: Color(0xFF64748B)),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.user.phone,
+                          style: const TextStyle(color: Color(0xFF64748B)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  if (technicianViewModel.isLoading)
+                    const Center(child: CircularProgressIndicator())
+                  else if (technician == null)
+                    const Text('Professional technician profile unavailable.')
+                  else ...[
+                    _profileTile('Work type', technician.workType),
+                    _profileTile('Location', technician.location),
+                    _profileTile(
+                      'Experience',
+                      '${technician.experienceYears} years',
+                    ),
+                    _profileTile(
+                      'Verification',
+                      technician.verificationStatus,
+                    ),
+                    _profileTile(
+                      'Availability',
+                      technician.isAvailable ? 'Available' : 'Unavailable',
+                    ),
+                    _profileTile(
+                      'Services',
+                      technician.serviceIds.join(', '),
+                    ),
+                    _profileTile(
+                      'Service coverage',
+                      '${technician.serviceRadiusKm.toStringAsFixed(1)} km',
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _logout,
+                      icon: const Icon(Icons.logout),
+                      label: const Text('Log Out'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _profileTile(String label, String value) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF64748B),
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Color(0xFF0F172A),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class TechnicianProfileScreen extends StatefulWidget {
   const TechnicianProfileScreen({super.key});
