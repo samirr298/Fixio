@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../booking/booking_history_screen.dart';
-import '../contact_emergency_technician_screen.dart';
+import '../emergency/contact_emergency_technician_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 
 class RateEmergencyServiceScreen extends StatefulWidget {

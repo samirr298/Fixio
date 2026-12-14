@@ -1,9 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:fixio/utils/validators/form_validators.dart';
+import 'package:fixio/widgets/common/custom_primary_button.dart';
 import 'package:flutter/material.dart';
-import '../../model/user_model.dart';
-import 'login_screen.dart';
 import 'package:fixio/viewmodel/auth_viewmodel.dart';
-import 'package:fixio/services/firestore_service.dart';
+import 'package:provider/provider.dart';
+import '../technician/technician_registration_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -13,14 +14,13 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final AuthViewModel _authViewModel = AuthViewModel();
   final TextEditingController _fullNameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final FirestoreService _firestoreService = FirestoreService();
   bool _obscurePassword = true;
   String _selectedRole = 'Customer';
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -32,10 +32,89 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _navigateToLogin() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => LoginScreen()),
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    }
+  }
+
+  Future<void> _handleRegister() async {
+    final nameError = FormValidators.validateFullName(
+      _fullNameController.text,
     );
+    final emailError = FormValidators.validateEmail(
+      _emailController.text,
+    );
+    final phoneError = FormValidators.validatePhone(
+      _phoneController.text,
+    );
+    final passwordError = FormValidators.validatePassword(
+      _passwordController.text,
+    );
+
+    final validationError =
+        nameError ?? emailError ?? phoneError ?? passwordError;
+    if (validationError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(validationError)),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      await context.read<AuthViewModel>().registerUserWithProfile(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+            name: _fullNameController.text.trim(),
+            phone: _phoneController.text.trim(),
+            role: _selectedRole,
+          );
+
+      if (!mounted) return;
+
+      if (_selectedRole == 'Technician') {
+        navigator.pushReplacement(
+          MaterialPageRoute(
+            builder: (context) => const TechnicianRegistrationScreen(),
+          ),
+        );
+      } else {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Registration successful!')),
+        );
+        navigator.pop();
+      }
+    } on FirebaseAuthException catch (e) {
+      String message;
+      if (e.code == 'email-already-in-use') {
+        message = 'This email is already registered.';
+      } else if (e.code == 'weak-password') {
+        message = 'Your password is too weak.';
+      } else if (e.code == 'invalid-email') {
+        message = 'Please enter a valid email.';
+      } else {
+        message = 'Registration failed. Please try again.';
+      }
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    } on FirebaseException catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Database error: ${e.message}')),
+      );
+    } catch (e) {
+      debugPrint('REGISTER ERROR: $e');
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Registration failed. Please try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
@@ -466,85 +545,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       const SizedBox(height: 18),
 
                       // Register button
-                      SizedBox(
+                      CustomPrimaryButton(
+                        text: 'Register',
+                        onPressed: _isLoading ? null : _handleRegister,
+                        isLoading: _isLoading,
                         height: 54,
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            String email = _emailController.text.trim();
-                            String name = _fullNameController.text.trim();
-                            String role = _selectedRole;
-                            String phone = _phoneController.text.trim();
-                            String password = _passwordController.text;
-                            try {
-                              await _authViewModel.registerUserWithProfile(
-                                email: email,
-                                password: password,
-                                name: name,
-                                phone: phone,
-                                role: role,
-                              );
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: const Text(
-                                    'Registration successful!',
-                                  ),
-
-                                  action: SnackBarAction(
-                                    label: 'Go to Login',
-                                    onPressed: _navigateToLogin,
-                                  ),
-                                ),
-                              );
-                              if (!mounted) return;
-
-                              Navigator.pop(context);
-                            } on FirebaseAuthException catch (e) {
-                              String message;
-
-                              if (e.code == 'email-already-in-use') {
-                                message = 'This email is already registered.';
-                              } else if (e.code == 'weak-password') {
-                                message = 'Your password is too weak.';
-                              } else if (e.code == 'invalid-email') {
-                                message = 'Please enter a valid email.';
-                              } else {
-                                message =
-                                    'Registration failed. Please try again.';
-                              }
-
-                              ScaffoldMessenger.of(
-                                context,
-                              ).showSnackBar(SnackBar(content: Text(message)));
-                            } on FirebaseException catch (e) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Database error: ${e.message}'),
-                                ),
-                              );
-                            } catch (e) {
-                              print(e);
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0066FF),
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor: const Color(0x990066FF),
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text(
-                            'Register',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
                       ),
 
                       const SizedBox(height: 24),

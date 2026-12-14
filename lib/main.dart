@@ -6,7 +6,9 @@ import 'package:fixio/viewmodel/auth_viewmodel.dart';
 import 'package:fixio/viewmodel/categories_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
+import 'package:fixio/services/technician_firestore_service.dart';
+import 'package:fixio/repository/technician_repository_impl.dart';
+import 'package:fixio/viewmodel/technician_viewmodel.dart';
 import 'firebase_options.dart';
 import 'view/authentication/auth_wrapper.dart';
 
@@ -32,6 +34,13 @@ void main() async {
         ),
         ChangeNotifierProvider<CategoryViewModel>(
           create: (_) => CategoryViewModel()..loadCategories(),
+        ),
+        ChangeNotifierProvider<TechnicianViewModel>(
+          create: (_) => TechnicianViewModel(
+            technicianRepository: TechnicianRepositoryImpl(
+              TechnicianFirestoreService(),
+            ),
+          ),
         ),
       ],
       child: const MyApp(),

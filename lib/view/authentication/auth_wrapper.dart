@@ -1,9 +1,14 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:fixio/services/firestore_service.dart';
+import 'package:fixio/model/technician_model.dart';
 import 'package:fixio/model/user_model.dart';
 import 'package:fixio/view/authentication/login_screen.dart';
+import 'package:fixio/view/technician/technician_dashboard_screen.dart';
+import 'package:fixio/view/technician/technician_registration_screen.dart';
 import 'package:fixio/viewmodel/auth_viewmodel.dart';
+import 'package:fixio/viewmodel/technician_viewmodel.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import '../dashboard/dashboard_screen.dart';
 
 class AuthWrapper extends StatelessWidget {
@@ -11,8 +16,8 @@ class AuthWrapper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final authViewModel = AuthViewModel();
-    final firestoreService = FirestoreService();
+    final authViewModel = context.read<AuthViewModel>();
+    final technicianViewModel = context.read<TechnicianViewModel>();
 
     return StreamBuilder<User?>(
       stream: authViewModel.authStateChanges,
@@ -30,7 +35,7 @@ class AuthWrapper extends StatelessWidget {
         }
 
         return FutureBuilder<UserModel?>(
-          future: firestoreService.getUserData(uid: user.uid),
+          future: authViewModel.getUserProfile(user.uid),
           builder: (context, userSnapshot) {
             if (userSnapshot.connectionState == ConnectionState.waiting) {
               return const Scaffold(
@@ -40,7 +45,6 @@ class AuthWrapper extends StatelessWidget {
 
             if (userSnapshot.hasError) {
               debugPrint('PROFILE ERROR: ${userSnapshot.error}');
-
               return const Scaffold(
                 body: Center(
                   child: Text('Failed to load user profile'),
@@ -70,7 +74,41 @@ class AuthWrapper extends StatelessWidget {
               );
             }
 
-            return DashboardScreen(user: userProfile);
+            // Role-based routing: Customer vs Technician
+            if (userProfile.role.trim().toLowerCase() == 'technician') {
+              return FutureBuilder<Technician?>(
+                future: technicianViewModel.getTechnicianProfile(user.uid),
+                builder: (context, techSnapshot) {
+                  if (techSnapshot.connectionState ==
+                      ConnectionState.waiting) {
+                    return const Scaffold(
+                      body: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+
+                  if (techSnapshot.hasError) {
+                    debugPrint('TECHNICIAN PROFILE ERROR: ${techSnapshot.error}');
+                    return const Scaffold(
+                      body: Center(
+                        child: Text('Failed to load technician profile'),
+                      ),
+                    );
+                  }
+
+                  final techProfile = techSnapshot.data;
+
+                  // If technician onboarding profile is missing, direct to registration/onboarding
+                  if (techProfile == null) {
+                    return const TechnicianRegistrationScreen();
+                  }
+
+                  return TechnicianDashboardScreen(user: userProfile);
+                },
+              );
+            }
+
+            // Route to Customer Dashboard
+            return CustomerDashboardScreen(user: userProfile);
           },
         );
       },

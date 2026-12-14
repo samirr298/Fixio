@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../emergency_location.dart';
-import '../emergency_sos.dart';
+import '../emergency/emergency_location.dart';
+import '../emergency/emergency_sos.dart';
 
 class ChooseEmergencyCategoryScreen extends StatefulWidget {
   final bool isAuthorised;

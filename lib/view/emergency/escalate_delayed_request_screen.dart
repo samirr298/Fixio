@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../emergency_location.dart';
+import 'emergency_location.dart';
 
 class EscalateDelayedRequestScreen extends StatefulWidget {
   final bool isAuthorised;
