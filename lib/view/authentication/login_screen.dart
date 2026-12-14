@@ -1,11 +1,12 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:fixio/utils/validators/form_validators.dart';
+import 'package:fixio/widgets/common/custom_primary_button.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'register_screen.dart';
 
 import 'package:fixio/viewmodel/auth_viewmodel.dart';
-
-import 'package:fixio/services/firestore_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -30,11 +31,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _handleLogin() async {
     final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+    final password = _passwordController.text;
 
-    if (email.isEmpty || password.isEmpty) {
+    final emailError = FormValidators.validateEmail(email);
+    final passwordError =
+        password.isEmpty ? 'Password is required.' : null;
+
+    if (emailError != null || passwordError != null) {
       setState(() {
-        _errorMessage = 'Please fill in both email and password';
+        _errorMessage =
+            emailError ?? passwordError ?? 'Please check your login details.';
       });
       return;
     }
@@ -45,7 +51,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      await AuthViewModel().loginUser(email, password);
+      await context.read<AuthViewModel>().loginUser(email, password);
 
       // AuthWrapper handles navigation automatically.
     } on FirebaseAuthException catch (e) {
@@ -95,7 +101,7 @@ class _LoginScreenState extends State<LoginScreen> {
               }
 
               try {
-                await AuthViewModel().sendPasswordResetEmail(email);
+                await context.read<AuthViewModel>().sendPasswordResetEmail(email);
                 if (!context.mounted) return;
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -399,37 +405,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 28),
 
                       // Log In Button
-                      SizedBox(
+                      CustomPrimaryButton(
+                        text: 'Log In',
+                        onPressed: _handleLogin,
+                        isLoading: _isLoading,
                         height: 54,
-                        child: ElevatedButton(
-                          onPressed: _isLoading ? null : _handleLogin,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0066FF),
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor: const Color(0x990066FF),
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: _isLoading
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    color: Colors.white,
-                                    strokeWidth: 2.5,
-                                  ),
-                                )
-                              : const Text(
-                                  'Log In',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                        ),
                       ),
                       const SizedBox(height: 24),
                     ],

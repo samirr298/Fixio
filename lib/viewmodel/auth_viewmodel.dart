@@ -90,4 +90,28 @@ class AuthViewModel {
     }
     return user.metadata.creationTime;
   }
+  Future<void> updateProfile({
+    required String fullName,
+    required String phone,
+  }) async {
+    final user = currentUser;
+
+    if (user == null) {
+      throw Exception('No authenticated user found.');
+    }
+
+    await _userRepository.updateUserData(
+      uid: user.uid,
+      fullName: fullName,
+      phone: phone,
+    );
+  }
+
+  Future<UserModel?> getUserProfile(String uid) {
+    return _userRepository.getUser(uid);
+  }
+
+  Stream<UserModel?> watchUserProfile(String uid) {
+    return _userRepository.watchUser(uid);
+  }
 }
