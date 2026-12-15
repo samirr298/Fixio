@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../model/user_model.dart';
-import '../technician_profile/technician_profile_screen.dart';
 import '../technician/manage_skills_services_screen.dart';
+import '../technician/manage_working_hours_screen.dart';
+import '../profile/profile_screen.dart';
 
 class TechnicianDashboardScreen extends StatefulWidget {
   final UserModel user;
@@ -27,7 +28,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
       const TechnicianRequestsTab(),
       const TechnicianJobsTab(),
       const TechnicianEarningsTab(),
-      TechnicianAccountProfileScreen(user: widget.user),
+      ProfileScreen(user: widget.user),
     ];
 
     return Scaffold(
@@ -140,20 +141,37 @@ class TechnicianHomeTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Ready for incoming service requests & 24/7 SOS dispatches in Kathmandu.',
+                  'Manage your availability & service requests in Kathmandu Valley.',
                   style: TextStyle(color: Colors.white70, fontSize: 13),
                 ),
                 const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => const ManageSkillsServicesScreen()),
-                    );
-                  },
-                  icon: const Icon(Icons.edit_note, color: Color(0xFF0066FF)),
-                  label: const Text('Manage Skills & Services (US-29)', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold)),
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.white),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => const ManageSkillsServicesScreen()),
+                        );
+                      },
+                      icon: const Icon(Icons.edit_note, color: Color(0xFF0066FF), size: 18),
+                      label: const Text('Skills & Services (US-29)', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 12)),
+                      style: ElevatedButton.styleFrom(backgroundColor: Colors.white),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => const ManageWorkingHoursScreen()),
+                        );
+                      },
+                      icon: const Icon(Icons.access_time_rounded, color: Color(0xFF16A34A), size: 18),
+                      label: const Text('Working Hours (US-31)', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 12)),
+                      style: ElevatedButton.styleFrom(backgroundColor: Colors.white),
+                    ),
+                  ],
                 ),
               ],
             ),
