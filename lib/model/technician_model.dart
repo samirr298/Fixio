@@ -20,6 +20,9 @@ class Technician {
   final String verificationStatus;
   final bool isAvailable;
 
+  // Working Hours (US-31)
+  final Map<String, dynamic> workingHours;
+
   // Location and coverage
   final double latitude;
   final double longitude;
@@ -42,14 +45,37 @@ class Technician {
     this.completedJobs = 0,
     this.verificationStatus = 'pending',
     this.isAvailable = false,
+    Map<String, dynamic>? workingHours,
     this.latitude = 27.7172,
     this.longitude = 85.3240,
     this.serviceRadiusKm = 10.0,
     this.createdAt,
     this.updatedAt,
-  });
+  }) : workingHours = workingHours ?? defaultWorkingHours();
 
   bool get isVerified => verificationStatus == 'approved';
+
+  static Map<String, dynamic> defaultWorkingHours() {
+    const days = [
+      'monday',
+      'tuesday',
+      'wednesday',
+      'thursday',
+      'friday',
+      'saturday',
+      'sunday'
+    ];
+    final Map<String, dynamic> schedule = {};
+    for (var day in days) {
+      final isWeekend = day == 'saturday' || day == 'sunday';
+      schedule[day] = {
+        'enabled': !isWeekend,
+        'start': '09:00',
+        'end': '17:00',
+      };
+    }
+    return schedule;
+  }
 
   Map<String, dynamic> toMap() {
     final map = <String, dynamic>{
@@ -65,6 +91,7 @@ class Technician {
       'completedJobs': completedJobs,
       'verificationStatus': verificationStatus,
       'isAvailable': isAvailable,
+      'workingHours': workingHours,
       'latitude': latitude,
       'longitude': longitude,
       'serviceRadiusKm': serviceRadiusKm,
@@ -91,6 +118,9 @@ class Technician {
       completedJobs: map['completedJobs'] ?? 0,
       verificationStatus: map['verificationStatus'] ?? 'pending',
       isAvailable: map['isAvailable'] ?? false,
+      workingHours: map['workingHours'] != null
+          ? Map<String, dynamic>.from(map['workingHours'])
+          : null,
       latitude: (map['latitude'] ?? 27.7172).toDouble(),
       longitude: (map['longitude'] ?? 85.3240).toDouble(),
       serviceRadiusKm: (map['serviceRadiusKm'] ?? 10.0).toDouble(),

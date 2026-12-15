@@ -13,6 +13,19 @@ class TechnicianRepositoryImpl implements TechnicianRepository {
   }
 
   @override
+  Future<void> saveWorkingHours({
+    required String uid,
+    required Map<String, dynamic> workingHours,
+    required bool isAvailable,
+  }) {
+    return _firestoreService.saveWorkingHours(
+      uid: uid,
+      workingHours: workingHours,
+      isAvailable: isAvailable,
+    );
+  }
+
+  @override
   Future<Technician?> getTechnicianById(String uid) {
     return _firestoreService.getTechnicianById(uid);
   }

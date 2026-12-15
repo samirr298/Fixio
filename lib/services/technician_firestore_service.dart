@@ -27,6 +27,28 @@ class TechnicianFirestoreService {
     }
   }
 
+  // Save working hours and availability (US-31)
+  Future<void> saveWorkingHours({
+    required String uid,
+    required Map<String, dynamic> workingHours,
+    required bool isAvailable,
+  }) async {
+    try {
+      debugPrint('Saving working hours for technician UID: $uid');
+
+      await _firestore.collection('technicians').doc(uid).set({
+        'workingHours': workingHours,
+        'isAvailable': isAvailable,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      debugPrint('Working hours successfully updated for $uid');
+    } catch (e) {
+      debugPrint('SAVE WORKING HOURS ERROR: $e');
+      rethrow;
+    }
+  }
+
   // Fetch technician profile by UID
   Future<Technician?> getTechnicianById(String uid) async {
     try {
