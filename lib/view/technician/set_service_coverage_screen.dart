@@ -22,8 +22,7 @@ class SetServiceCoverageScreen extends StatefulWidget {
       _SetServiceCoverageScreenState();
 }
 
-class _SetServiceCoverageScreenState
-    extends State<SetServiceCoverageScreen> {
+class _SetServiceCoverageScreenState extends State<SetServiceCoverageScreen> {
   final _formKey = GlobalKey<FormState>();
 
   // Controllers
@@ -32,37 +31,18 @@ class _SetServiceCoverageScreenState
   final TextEditingController _lngController = TextEditingController();
 
   double _serviceRadiusKm = 10.0;
+  bool _hasConfiguredServiceRadius = false;
   bool _isGettingGps = false;
   String? _validationError;
   String? _successMessage;
 
   // Preset Locations for quick selection
   final List<Map<String, dynamic>> _presetLocations = [
-    {
-      'name': 'Kathmandu Valley',
-      'lat': 27.7172,
-      'lng': 85.3240,
-    },
-    {
-      'name': 'Patan / Lalitpur',
-      'lat': 27.6674,
-      'lng': 85.3226,
-    },
-    {
-      'name': 'Bhaktapur City',
-      'lat': 27.6710,
-      'lng': 85.4298,
-    },
-    {
-      'name': 'Pokhara Central',
-      'lat': 28.2096,
-      'lng': 83.9856,
-    },
-    {
-      'name': 'Chitwan / Bharatpur',
-      'lat': 27.6833,
-      'lng': 84.4333,
-    },
+    {'name': 'Kathmandu Valley', 'lat': 27.7172, 'lng': 85.3240},
+    {'name': 'Patan / Lalitpur', 'lat': 27.6674, 'lng': 85.3226},
+    {'name': 'Bhaktapur City', 'lat': 27.6710, 'lng': 85.4298},
+    {'name': 'Pokhara Central', 'lat': 28.2096, 'lng': 83.9856},
+    {'name': 'Chitwan / Bharatpur', 'lat': 27.6833, 'lng': 84.4333},
   ];
 
   @override
@@ -98,13 +78,7 @@ class _SetServiceCoverageScreenState
   Future<void> _loadExistingCoverage() async {
     final uid = _currentUid;
     if (uid == null || uid.isEmpty) {
-      // Fallback initial values if unauthenticated / demo mode
-      _setFormValues(
-        location: 'Kathmandu Valley',
-        lat: 27.7172,
-        lng: 85.3240,
-        radius: 10.0,
-      );
+      _setFormValues(location: '', lat: null, lng: null, radius: null);
       return;
     }
 
@@ -114,33 +88,29 @@ class _SetServiceCoverageScreenState
     final profile = techVm.currentTechnicianProfile;
     if (profile != null) {
       _setFormValues(
-        location: profile.location.isNotEmpty ? profile.location : 'Kathmandu Valley',
-        lat: profile.latitude != 0.0 ? profile.latitude : 27.7172,
-        lng: profile.longitude != 0.0 ? profile.longitude : 85.3240,
-        radius: profile.serviceRadiusKm > 0 ? profile.serviceRadiusKm : 10.0,
+        location: profile.location,
+        lat: profile.hasValidCoordinates ? profile.latitude : null,
+        lng: profile.hasValidCoordinates ? profile.longitude : null,
+        radius: profile.hasValidServiceRadius ? profile.serviceRadiusKm : null,
       );
     } else {
-      _setFormValues(
-        location: 'Kathmandu Valley',
-        lat: 27.7172,
-        lng: 85.3240,
-        radius: 10.0,
-      );
+      _setFormValues(location: '', lat: null, lng: null, radius: null);
     }
   }
 
   void _setFormValues({
     required String location,
-    required double lat,
-    required double lng,
-    required double radius,
+    required double? lat,
+    required double? lng,
+    required double? radius,
   }) {
     if (!mounted) return;
     setState(() {
       _locationController.text = location;
-      _latController.text = lat.toStringAsFixed(4);
-      _lngController.text = lng.toStringAsFixed(4);
-      _serviceRadiusKm = radius.clamp(1.0, 100.0);
+      _latController.text = lat?.toStringAsFixed(4) ?? '';
+      _lngController.text = lng?.toStringAsFixed(4) ?? '';
+      _hasConfiguredServiceRadius = radius != null;
+      _serviceRadiusKm = radius?.clamp(1.0, 100.0) ?? 10.0;
     });
   }
 
@@ -154,7 +124,9 @@ class _SetServiceCoverageScreenState
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        throw Exception('Location services are disabled on your device. Please enable GPS.');
+        throw Exception(
+          'Location services are disabled on your device. Please enable GPS.',
+        );
       }
 
       LocationPermission permission = await Geolocator.checkPermission();
@@ -181,9 +153,11 @@ class _SetServiceCoverageScreenState
       setState(() {
         _latController.text = position.latitude.toStringAsFixed(4);
         _lngController.text = position.longitude.toStringAsFixed(4);
+        _validationError = null;
         if (_locationController.text.trim().isEmpty ||
             _locationController.text == 'Kathmandu Valley') {
-          _locationController.text = 'Current GPS Location (${position.latitude.toStringAsFixed(2)}, ${position.longitude.toStringAsFixed(2)})';
+          _locationController.text =
+              'Current GPS Location (${position.latitude.toStringAsFixed(2)}, ${position.longitude.toStringAsFixed(2)})';
         }
       });
 
@@ -223,24 +197,32 @@ class _SetServiceCoverageScreenState
     }
 
     final latVal = double.tryParse(_latController.text.trim());
-    if (latVal == null || latVal < -90.0 || latVal > 90.0) {
+    if (latVal == null || !latVal.isFinite || latVal < -90.0 || latVal > 90.0) {
       setState(() {
-        _validationError = 'Latitude must be a valid coordinate between -90 and +90 degrees.';
+        _validationError =
+            'Latitude must be a valid coordinate between -90 and +90 degrees.';
       });
       return false;
     }
 
     final lngVal = double.tryParse(_lngController.text.trim());
-    if (lngVal == null || lngVal < -180.0 || lngVal > 180.0) {
+    if (lngVal == null ||
+        !lngVal.isFinite ||
+        lngVal < -180.0 ||
+        lngVal > 180.0) {
       setState(() {
         _validationError = 'Longitude must be a valid coordinate between -180 and +180 degrees.';
       });
       return false;
     }
 
-    if (_serviceRadiusKm < 1.0 || _serviceRadiusKm > 100.0) {
+    if (!_hasConfiguredServiceRadius ||
+        !_serviceRadiusKm.isFinite ||
+        _serviceRadiusKm < 1.0 ||
+        _serviceRadiusKm > 100.0) {
       setState(() {
-        _validationError = 'Service coverage radius must be between 1 km and 100 km.';
+        _validationError =
+            'Choose a service coverage radius between 1 km and 100 km.';
       });
       return false;
     }
@@ -255,8 +237,7 @@ class _SetServiceCoverageScreenState
     final uid = _currentUid;
     if (uid == null || uid.isEmpty) {
       setState(() {
-        _validationError =
-            'Unauthenticated session. Please log in as a technician to update coverage.';
+        _validationError = 'Unauthenticated session. Please log in as a technician to update coverage.';
       });
       return;
     }
@@ -286,7 +267,8 @@ class _SetServiceCoverageScreenState
     } else {
       setState(() {
         _validationError =
-            techVm.errorMessage ?? 'Failed to update service coverage. Please try again.';
+            techVm.errorMessage ??
+            'Failed to update service coverage. Please try again.';
       });
     }
   }
@@ -298,7 +280,11 @@ class _SetServiceCoverageScreenState
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Row(
           children: [
-            Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 28),
+            Icon(
+              Icons.check_circle_rounded,
+              color: Color(0xFF16A34A),
+              size: 28,
+            ),
             SizedBox(width: 10),
             Text('Coverage Saved'),
           ],
@@ -352,7 +338,10 @@ class _SetServiceCoverageScreenState
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+        ),
         Expanded(
           child: Text(
             value,
@@ -383,7 +372,10 @@ class _SetServiceCoverageScreenState
             elevation: 0,
             scrolledUnderElevation: 0,
             leading: IconButton(
-              icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+              icon: const Icon(
+                Icons.arrow_back_rounded,
+                color: Color(0xFF0F172A),
+              ),
               onPressed: () {
                 if (Navigator.canPop(context)) {
                   Navigator.pop(context);
@@ -403,17 +395,17 @@ class _SetServiceCoverageScreenState
                 ),
                 Text(
                   'US-30 • Manage Travel Radius & Hub',
-                  style: TextStyle(
-                    color: Color(0xFF64748B),
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
                 ),
               ],
             ),
             actions: [
               Container(
                 margin: const EdgeInsets.only(right: 16),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(20),
@@ -421,7 +413,11 @@ class _SetServiceCoverageScreenState
                 ),
                 child: const Row(
                   children: [
-                    Icon(Icons.radar_rounded, color: Color(0xFF0066FF), size: 12),
+                    Icon(
+                      Icons.radar_rounded,
+                      color: Color(0xFF0066FF),
+                      size: 12,
+                    ),
                     SizedBox(width: 4),
                     Text(
                       'PRO COVERAGE',
@@ -465,12 +461,17 @@ class _SetServiceCoverageScreenState
                             decoration: BoxDecoration(
                               color: const Color(0xFFFEF2F2),
                               borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: const Color(0xFFFCA5A5)),
+                              border: Border.all(
+                                color: const Color(0xFFFCA5A5),
+                              ),
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.error_outline_rounded,
-                                    color: Color(0xFFDC2626), size: 22),
+                                const Icon(
+                                  Icons.error_outline_rounded,
+                                  color: Color(0xFFDC2626),
+                                  size: 22,
+                                ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
@@ -495,12 +496,17 @@ class _SetServiceCoverageScreenState
                             decoration: BoxDecoration(
                               color: const Color(0xFFF0FDF4),
                               borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: const Color(0xFF86EFAC)),
+                              border: Border.all(
+                                color: const Color(0xFF86EFAC),
+                              ),
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.check_circle_outline_rounded,
-                                    color: Color(0xFF16A34A), size: 22),
+                                const Icon(
+                                  Icons.check_circle_outline_rounded,
+                                  color: Color(0xFF16A34A),
+                                  size: 22,
+                                ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
@@ -537,7 +543,8 @@ class _SetServiceCoverageScreenState
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
                                   const Text(
                                     'Coverage Radius',
@@ -549,11 +556,15 @@ class _SetServiceCoverageScreenState
                                   ),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 12, vertical: 5),
+                                      horizontal: 12,
+                                      vertical: 5,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: const Color(0xFFEFF6FF),
                                       borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                                      border: Border.all(
+                                        color: const Color(0xFFBFDBFE),
+                                      ),
                                     ),
                                     child: Text(
                                       '${_serviceRadiusKm.toStringAsFixed(1)} km',
@@ -569,7 +580,10 @@ class _SetServiceCoverageScreenState
                               const SizedBox(height: 6),
                               const Text(
                                 'Job requests within this radius will be assigned to your queue.',
-                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF64748B),
+                                ),
                               ),
                               const SizedBox(height: 16),
 
@@ -579,7 +593,8 @@ class _SetServiceCoverageScreenState
                                   activeTrackColor: const Color(0xFF0066FF),
                                   inactiveTrackColor: const Color(0xFFE2E8F0),
                                   thumbColor: const Color(0xFF0066FF),
-                                  overlayColor: const Color(0xFF0066FF).withValues(alpha: 0.1),
+                                  overlayColor: const Color(0xFF0066FF)
+                                      .withValues(alpha: 0.1),
                                   valueIndicatorShape:
                                       const PaddleSliderValueIndicatorShape(),
                                   valueIndicatorColor: const Color(0xFF0066FF),
@@ -589,10 +604,12 @@ class _SetServiceCoverageScreenState
                                   min: 1.0,
                                   max: 100.0,
                                   divisions: 99,
-                                  label: '${_serviceRadiusKm.toStringAsFixed(0)} km',
+                                  label:
+                                      '${_serviceRadiusKm.toStringAsFixed(0)} km',
                                   onChanged: (val) {
                                     setState(() {
                                       _serviceRadiusKm = val;
+                                      _hasConfiguredServiceRadius = true;
                                       _validationError = null;
                                     });
                                   },
@@ -610,17 +627,22 @@ class _SetServiceCoverageScreenState
                                       onTap: () {
                                         setState(() {
                                           _serviceRadiusKm = radius;
+                                          _hasConfiguredServiceRadius = true;
                                           _validationError = null;
                                         });
                                       },
                                       child: Container(
                                         margin: const EdgeInsets.only(right: 6),
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 8,
+                                        ),
                                         decoration: BoxDecoration(
                                           color: isSelected
                                               ? const Color(0xFF0066FF)
                                               : const Color(0xFFF1F5F9),
-                                          borderRadius: BorderRadius.circular(10),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
                                         ),
                                         child: Text(
                                           '${radius.toInt()} km',
@@ -656,7 +678,10 @@ class _SetServiceCoverageScreenState
                         const SizedBox(height: 8),
                         TextFormField(
                           controller: _locationController,
-                          style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: Color(0xFF0F172A),
+                          ),
                           onChanged: (_) {
                             if (_validationError != null) {
                               setState(() => _validationError = null);
@@ -674,7 +699,9 @@ class _SetServiceCoverageScreenState
                             contentPadding: const EdgeInsets.all(14),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFCBD5E1),
+                              ),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -693,19 +720,34 @@ class _SetServiceCoverageScreenState
                           children: [
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: _isGettingGps ? null : _getCurrentGpsLocation,
+                                onPressed: _isGettingGps
+                                    ? null
+                                    : _getCurrentGpsLocation,
                                 icon: _isGettingGps
                                     ? const SizedBox(
                                         width: 16,
                                         height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
                                       )
-                                    : const Icon(Icons.my_location_rounded, size: 16),
-                                label: Text(_isGettingGps ? 'Getting GPS...' : 'Use Device GPS'),
+                                    : const Icon(
+                                        Icons.my_location_rounded,
+                                        size: 16,
+                                      ),
+                                label: Text(
+                                  _isGettingGps
+                                      ? 'Getting GPS...'
+                                      : 'Use Device GPS',
+                                ),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: const Color(0xFF0066FF),
-                                  side: const BorderSide(color: Color(0xFFBFDBFE)),
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  side: const BorderSide(
+                                    color: Color(0xFFBFDBFE),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10),
                                   ),
@@ -737,16 +779,22 @@ class _SetServiceCoverageScreenState
                                   location: preset['name'],
                                   lat: preset['lat'],
                                   lng: preset['lng'],
-                                  radius: _serviceRadiusKm,
+                                  radius: _hasConfiguredServiceRadius
+                                      ? _serviceRadiusKm
+                                      : null,
                                 );
                               },
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 6),
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
                                 decoration: BoxDecoration(
                                   color: Colors.white,
                                   borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                                  border: Border.all(
+                                    color: const Color(0xFFCBD5E1),
+                                  ),
                                 ),
                                 child: Text(
                                   preset['name'],
@@ -778,9 +826,15 @@ class _SetServiceCoverageScreenState
                             Expanded(
                               child: TextFormField(
                                 controller: _latController,
-                                keyboardType: const TextInputType.numberWithOptions(
-                                    decimal: true, signed: true),
-                                style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                      signed: true,
+                                    ),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: Color(0xFF0F172A),
+                                ),
                                 decoration: InputDecoration(
                                   labelText: 'Latitude',
                                   hintText: '27.7172',
@@ -789,7 +843,9 @@ class _SetServiceCoverageScreenState
                                   contentPadding: const EdgeInsets.all(12),
                                   enabledBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(10),
-                                    borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                                    borderSide: const BorderSide(
+                                      color: Color(0xFFCBD5E1),
+                                    ),
                                   ),
                                   focusedBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(10),
@@ -805,9 +861,15 @@ class _SetServiceCoverageScreenState
                             Expanded(
                               child: TextFormField(
                                 controller: _lngController,
-                                keyboardType: const TextInputType.numberWithOptions(
-                                    decimal: true, signed: true),
-                                style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                      signed: true,
+                                    ),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: Color(0xFF0F172A),
+                                ),
                                 decoration: InputDecoration(
                                   labelText: 'Longitude',
                                   hintText: '85.3240',
@@ -816,7 +878,9 @@ class _SetServiceCoverageScreenState
                                   contentPadding: const EdgeInsets.all(12),
                                   enabledBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(10),
-                                    borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                                    borderSide: const BorderSide(
+                                      color: Color(0xFFCBD5E1),
+                                    ),
                                   ),
                                   focusedBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(10),
@@ -844,8 +908,11 @@ class _SetServiceCoverageScreenState
                           child: const Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.info_outline_rounded,
-                                  color: Color(0xFF0066FF), size: 20),
+                              Icon(
+                                Icons.info_outline_rounded,
+                                color: Color(0xFF0066FF),
+                                size: 20,
+                              ),
                               SizedBox(width: 10),
                               Expanded(
                                 child: Text(
@@ -871,7 +938,11 @@ class _SetServiceCoverageScreenState
                             onPressed: isSaving ? null : _handleSaveCoverage,
                             icon: isSaving
                                 ? const SizedBox.shrink()
-                                : const Icon(Icons.save_rounded, size: 20, color: Colors.white),
+                                : const Icon(
+                                    Icons.save_rounded,
+                                    size: 20,
+                                    color: Colors.white,
+                                  ),
                             label: isSaving
                                 ? const Row(
                                     mainAxisAlignment: MainAxisAlignment.center,

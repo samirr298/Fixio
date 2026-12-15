@@ -1,23 +1,22 @@
 import '../../model/user_model.dart';
 import '../booking/booking_screen.dart';
 import '../categories/service_categories.dart';
+
 import 'package:flutter/material.dart';
-import '../categories/choose_emergency_category_screen.dart';
+
 import '../emergency/escalate_delayed_request_screen.dart';
 import '../profile/profile_screen.dart';
 import '../rating/rate_emergency_service_screen.dart';
 import '../technicians/technician_list_screen.dart';
 import '../technician/set_service_coverage_screen.dart';
 import '../../viewmodel/auth_viewmodel.dart';
+
 import 'package:provider/provider.dart';
 
 class CustomerDashboardScreen extends StatefulWidget {
   final UserModel user;
 
-  const CustomerDashboardScreen({
-    super.key,
-    required this.user,
-  });
+  const CustomerDashboardScreen({super.key, required this.user});
 
   @override
   State<CustomerDashboardScreen> createState() =>
@@ -32,8 +31,9 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _userStream =
-        context.read<AuthViewModel>().watchUserProfile(widget.user.uid);
+    _userStream = context.read<AuthViewModel>().watchUserProfile(
+      widget.user.uid,
+    );
   }
 
   @override
@@ -49,11 +49,8 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
               'assets/images/logo.jpeg',
               height: 35,
               width: 35,
-              errorBuilder: (context, error, stackTrace) => const Icon(
-                Icons.build_circle,
-                color: Colors.blue,
-                size: 32,
-              ),
+              errorBuilder: (context, error, stackTrace) =>
+                  const Icon(Icons.build_circle, color: Colors.blue, size: 32),
             ),
             const SizedBox(width: 8),
             const Text(
@@ -83,7 +80,11 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
                   ),
                 ),
                 SizedBox(width: 6),
-                Icon(Icons.account_circle_outlined, color: Colors.blue, size: 28),
+                Icon(
+                  Icons.account_circle_outlined,
+                  color: Colors.blue,
+                  size: 28,
+                ),
                 SizedBox(width: 16),
               ],
             ),
@@ -121,10 +122,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
           });
         },
         items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home),
-            label: 'Home',
-          ),
+          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
           BottomNavigationBarItem(
             icon: Icon(Icons.calendar_month),
             label: 'Bookings',
@@ -133,14 +131,8 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
             icon: Icon(Icons.category),
             label: 'Categories',
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.auto_awesome),
-            label: 'AI',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person),
-            label: 'Profile',
-          ),
+          BottomNavigationBarItem(icon: Icon(Icons.auto_awesome), label: 'AI'),
+          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
         ],
       ),
     );
@@ -151,10 +143,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
 class HomeContent extends StatelessWidget {
   final UserModel user;
 
-  const HomeContent({
-    super.key,
-    required this.user,
-  });
+  const HomeContent({super.key, required this.user});
 
   @override
   Widget build(BuildContext context) {
@@ -195,10 +184,7 @@ class HomeContent extends StatelessWidget {
                 const SizedBox(height: 6),
                 const Text(
                   'Connect with verified technicians for routine & 24/7 emergency repair.',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                  ),
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -210,11 +196,17 @@ class HomeContent extends StatelessWidget {
                             context,
                             MaterialPageRoute(
                               builder: (context) =>
-                                  const SetServiceCoverageScreen(isAuthorised: true),
+                                  const SetServiceCoverageScreen(
+                                    isAuthorised: true,
+                                  ),
                             ),
                           );
                         },
-                        icon: const Icon(Icons.map_rounded, color: Color(0xFF0066FF), size: 18),
+                        icon: const Icon(
+                          Icons.map_rounded,
+                          color: Color(0xFF0066FF),
+                          size: 18,
+                        ),
                         label: const Text(
                           'Coverage (US-30)',
                           style: TextStyle(
@@ -225,7 +217,10 @@ class HomeContent extends StatelessWidget {
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -240,11 +235,17 @@ class HomeContent extends StatelessWidget {
                             context,
                             MaterialPageRoute(
                               builder: (context) =>
-                                  const EscalateDelayedRequestScreen(isAuthorised: true),
+                                  const EscalateDelayedRequestScreen(
+                                    isAuthorised: true,
+                                  ),
                             ),
                           );
                         },
-                        icon: const Icon(Icons.report_problem_rounded, color: Color(0xFFDC2626), size: 18),
+                        icon: const Icon(
+                          Icons.report_problem_rounded,
+                          color: Color(0xFFDC2626),
+                          size: 18,
+                        ),
                         label: const Text(
                           'Escalate (US-26)',
                           style: TextStyle(
@@ -255,7 +256,10 @@ class HomeContent extends StatelessWidget {
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -315,8 +319,9 @@ class HomeContent extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) =>
-                          const EscalateDelayedRequestScreen(isAuthorised: true),
+                      builder: (context) => const EscalateDelayedRequestScreen(
+                        isAuthorised: true,
+                      ),
                     ),
                   );
                 },
@@ -407,10 +412,7 @@ class HomeContent extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               subtitle,
-              style: const TextStyle(
-                fontSize: 11,
-                color: Color(0xFF64748B),
-              ),
+              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
             ),
           ],
         ),
