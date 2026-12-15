@@ -14,12 +14,76 @@ class TechnicianViewModel extends ChangeNotifier {
   List<Technician> technicians = [];
   Technician? currentTechnicianProfile;
 
+  // Working Hours state (US-31)
+  Map<String, dynamic> workingHours = Technician.defaultWorkingHours();
+  bool isAvailable = false;
+
   bool isLoading = false;
   bool isSavingProfile = false;
+  bool isSavingHours = false;
   String? errorMessage;
 
-  Future<Technician?> getTechnicianProfile(String uid) {
-    return technicianRepository.getTechnicianById(uid);
+  // Get technician profile by UID
+  Future<Technician?> getTechnicianProfile(String uid) async {
+    try {
+      return await technicianRepository.getTechnicianById(uid);
+    } catch (e) {
+      debugPrint('GET TECHNICIAN PROFILE ERROR: $e');
+      return null;
+    }
+  }
+
+  // Load technician working hours and availability (US-31)
+  Future<void> loadWorkingHours(String uid) async {
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      final technician = await technicianRepository.getTechnicianById(uid);
+      if (technician != null) {
+        currentTechnicianProfile = technician;
+        workingHours = Map<String, dynamic>.from(technician.workingHours);
+        isAvailable = technician.isAvailable;
+      }
+    } catch (e) {
+      final errorStr = e.toString().replaceAll('Exception: ', '');
+      errorMessage = 'Unable to load working hours: $errorStr';
+      debugPrint('LOAD WORKING HOURS ERROR: $e');
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // Save technician working hours and availability (US-31)
+  Future<bool> saveWorkingHours({
+    required String uid,
+    required Map<String, dynamic> hours,
+    required bool availability,
+  }) async {
+    isSavingHours = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      await technicianRepository.saveWorkingHours(
+        uid: uid,
+        workingHours: hours,
+        isAvailable: availability,
+      );
+      workingHours = Map<String, dynamic>.from(hours);
+      isAvailable = availability;
+      return true;
+    } catch (e) {
+      final errorStr = e.toString().replaceAll('Exception: ', '');
+      errorMessage = 'Failed to save working hours: $errorStr';
+      debugPrint('SAVE WORKING HOURS ERROR: $e');
+      return false;
+    } finally {
+      isSavingHours = false;
+      notifyListeners();
+    }
   }
 
   // Save or update professional technician onboarding profile
@@ -52,6 +116,11 @@ class TechnicianViewModel extends ChangeNotifier {
     try {
       currentTechnicianProfile =
           await technicianRepository.getTechnicianById(uid);
+      if (currentTechnicianProfile != null) {
+        workingHours =
+            Map<String, dynamic>.from(currentTechnicianProfile!.workingHours);
+        isAvailable = currentTechnicianProfile!.isAvailable;
+      }
     } catch (e) {
       errorMessage = 'Unable to load technician profile.';
       debugPrint('LOAD TECHNICIAN PROFILE ERROR: $e');
