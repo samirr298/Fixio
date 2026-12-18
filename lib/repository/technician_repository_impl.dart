@@ -31,4 +31,21 @@ class TechnicianRepositoryImpl implements TechnicianRepository {
   Future<void> updateTechnicianProfile(String uid, Map<String, dynamic> data) {
     return _firestoreService.updateTechnicianProfile(uid, data);
   }
+
+  @override
+  Future<void> updateServiceCoverage({
+    required String uid,
+    required double latitude,
+    required double longitude,
+    required String location,
+    required double serviceRadiusKm,
+  }) {
+    return _firestoreService.updateServiceCoverage(
+      uid: uid,
+      latitude: latitude,
+      longitude: longitude,
+      location: location,
+      serviceRadiusKm: serviceRadiusKm,
+    );
+  }
 }
