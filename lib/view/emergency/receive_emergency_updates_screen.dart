@@ -544,7 +544,7 @@ class _ReceiveEmergencyUpdatesScreenState
           // Push Notifications Switch
           SwitchListTile(
             value: _enablePushNotifications,
-            activeColor: const Color(0xFF0066FF),
+            activeThumbColor: const Color(0xFF0066FF),
             contentPadding: EdgeInsets.zero,
             title: const Text(
               'App Push Notifications',
@@ -567,7 +567,7 @@ class _ReceiveEmergencyUpdatesScreenState
           // SMS Text Alert Switch & Phone Field
           SwitchListTile(
             value: _enableSmsAlerts,
-            activeColor: const Color(0xFF0066FF),
+            activeThumbColor: const Color(0xFF0066FF),
             contentPadding: EdgeInsets.zero,
             title: const Text(
               'SMS Text Message Alerts',
@@ -660,7 +660,7 @@ class _ReceiveEmergencyUpdatesScreenState
           // In-App Sound & Vibration Switch
           SwitchListTile(
             value: _enableInAppSound,
-            activeColor: const Color(0xFF0066FF),
+            activeThumbColor: const Color(0xFF0066FF),
             contentPadding: EdgeInsets.zero,
             title: const Text(
               'High-Priority Alert Sound & Vibration',
@@ -683,7 +683,7 @@ class _ReceiveEmergencyUpdatesScreenState
           // Secondary Contact Alert Switch
           SwitchListTile(
             value: _enableSecondaryContact,
-            activeColor: const Color(0xFF0066FF),
+            activeThumbColor: const Color(0xFF0066FF),
             contentPadding: EdgeInsets.zero,
             title: const Text(
               'Notify Secondary Contact (Family/Landlord)',

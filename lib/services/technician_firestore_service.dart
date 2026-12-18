@@ -94,4 +94,35 @@ class TechnicianFirestoreService {
         .doc(uid)
         .update(data);
   }
+
+  // US-30: Update Service Coverage (Location, Lat/Lng, Radius)
+  Future<void> updateServiceCoverage({
+    required String uid,
+    required double latitude,
+    required double longitude,
+    required String location,
+    required double serviceRadiusKm,
+  }) async {
+    try {
+      debugPrint('Updating Service Coverage for UID: $uid');
+
+      final data = <String, dynamic>{
+        'latitude': latitude,
+        'longitude': longitude,
+        'location': location,
+        'serviceRadiusKm': serviceRadiusKm,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      await _firestore
+          .collection('technicians')
+          .doc(uid)
+          .set(data, SetOptions(merge: true));
+
+      debugPrint('Service coverage successfully saved to technicians/$uid');
+    } catch (e) {
+      debugPrint('UPDATE SERVICE COVERAGE FIRESTORE ERROR: $e');
+      rethrow;
+    }
+  }
 }

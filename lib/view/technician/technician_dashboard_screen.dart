@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../model/user_model.dart';
 import '../technician_profile/technician_profile_screen.dart';
 import '../technician/manage_skills_services_screen.dart';
+import 'set_service_coverage_screen.dart';
 
 class TechnicianDashboardScreen extends StatefulWidget {
   final UserModel user;
@@ -144,16 +145,55 @@ class TechnicianHomeTab extends StatelessWidget {
                   style: TextStyle(color: Colors.white70, fontSize: 13),
                 ),
                 const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => const ManageSkillsServicesScreen()),
-                    );
-                  },
-                  icon: const Icon(Icons.edit_note, color: Color(0xFF0066FF)),
-                  label: const Text('Manage Skills & Services (US-29)', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold)),
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.white),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                SetServiceCoverageScreen(user: user),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.radar_rounded, color: Color(0xFF0066FF)),
+                      label: const Text(
+                        'Set Service Coverage (US-30)',
+                        style: TextStyle(
+                          color: Color(0xFF0F172A),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                const ManageSkillsServicesScreen(),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.edit_note, color: Color(0xFF0066FF)),
+                      label: const Text(
+                        'Manage Skills & Services (US-29)',
+                        style: TextStyle(
+                          color: Color(0xFF0F172A),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

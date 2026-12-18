@@ -125,4 +125,42 @@ class TechnicianViewModel extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // US-30: Update Service Coverage (Location, Coordinates, Radius)
+  Future<bool> updateServiceCoverage({
+    required String uid,
+    required double latitude,
+    required double longitude,
+    required String location,
+    required double serviceRadiusKm,
+  }) async {
+    isSavingProfile = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      await technicianRepository.updateServiceCoverage(
+        uid: uid,
+        latitude: latitude,
+        longitude: longitude,
+        location: location,
+        serviceRadiusKm: serviceRadiusKm,
+      );
+
+      // Refresh currentTechnicianProfile if loaded
+      final updatedProfile = await technicianRepository.getTechnicianById(uid);
+      if (updatedProfile != null) {
+        currentTechnicianProfile = updatedProfile;
+      }
+      return true;
+    } catch (e) {
+      final errorStr = e.toString().replaceAll('Exception: ', '');
+      errorMessage = 'Failed to update service coverage: $errorStr';
+      debugPrint('UPDATE SERVICE COVERAGE ERROR: $e');
+      return false;
+    } finally {
+      isSavingProfile = false;
+      notifyListeners();
+    }
+  }
 }
