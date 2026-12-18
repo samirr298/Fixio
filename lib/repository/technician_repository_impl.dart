@@ -18,6 +18,11 @@ class TechnicianRepositoryImpl implements TechnicianRepository {
   }
 
   @override
+  Stream<Technician?> watchTechnicianProfile(String uid) {
+    return _firestoreService.watchTechnicianProfile(uid);
+  }
+
+  @override
   Future<List<Technician>> getTechnicians() {
     return _firestoreService.getTechnicians();
   }
