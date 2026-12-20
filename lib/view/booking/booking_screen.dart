@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../../model/booking_model.dart';
 import '../../repository/service_repository.dart';
 import '../../services/location_service.dart';
-import '../../utils/service_id_helper.dart';
+import '../../utils/service_catalogue.dart';
 import 'schedule_estimate_screen.dart';
 import 'service_selection_dialog.dart';
 
@@ -130,13 +130,9 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
     try {
       final services = await context.read<ServiceRepository>().getServices();
       if (!mounted) return;
-      final availableServices = services
-          .where(
-            (service) =>
-                service.isActive &&
-                ServiceIdHelper.canonicalTradeIds.contains(service.canonicalId),
-          )
-          .toList();
+      final availableServices = ServiceCatalogue.activeCanonicalServices(
+        services,
+      );
       if (availableServices.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('No active services are available.')),
