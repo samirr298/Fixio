@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../model/service_model.dart';
+import '../../repository/service_repository.dart';
 import '../../services/location_service.dart';
+import '../../utils/service_catalogue.dart';
+import '../../utils/service_id_helper.dart';
+import '../booking/booking_screen.dart';
 import '../../view/technicians/technician_results_screen.dart';
 import '../../viewmodel/categories_viewmodel.dart';
 
@@ -14,6 +19,14 @@ class CategoriesScreen extends StatefulWidget {
 
 class _CategoriesScreenState extends State<CategoriesScreen> {
   String searchQuery = '';
+  Future<List<Service>>? _serviceCatalogueFuture;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _serviceCatalogueFuture ??= context.read<ServiceRepository>().getServices();
+  }
+
   Future<void> searchTechnicians(String serviceName) async {
     try {
       // Get customer's current location
@@ -65,6 +78,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       case 'ac_unit':
       case 'heating':
       case 'heating & ac':
+      case 'heating_ac':
         return Icons.ac_unit;
       case 'handyman':
       case 'carpentry':
@@ -75,6 +89,115 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       default:
         return Icons.home_repair_service;
     }
+  }
+
+  List<Service> _activeCanonicalServices(List<Service> services) {
+    final query = searchQuery.trim().toLowerCase();
+    return ServiceCatalogue.activeCanonicalServices(services)
+        .where(
+          (service) =>
+              ServiceIdHelper.canonicalTradeNames.entries
+                  .firstWhere((trade) => trade.value == service.canonicalId)
+                  .key
+                  .toLowerCase()
+                  .contains(query) ||
+              service.title.toLowerCase().contains(query),
+        )
+        .toList(growable: false);
+  }
+
+  void _reloadServiceCatalogue() {
+    setState(() {
+      _serviceCatalogueFuture = context.read<ServiceRepository>().getServices();
+    });
+  }
+
+  Widget _buildServiceCatalogue() {
+    return FutureBuilder<List<Service>>(
+      future: _serviceCatalogueFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.all(20),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasError) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Unable to load the service catalogue.'),
+              TextButton(
+                onPressed: _reloadServiceCatalogue,
+                child: const Text('Try again'),
+              ),
+            ],
+          );
+        }
+
+        final allServices = ServiceCatalogue.activeCanonicalServices(
+          snapshot.data ?? const [],
+        );
+        final services = _activeCanonicalServices(allServices);
+        if (allServices.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'No active services are available yet. Please try again later.',
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+                TextButton(
+                  onPressed: _reloadServiceCatalogue,
+                  child: const Text('Refresh catalogue'),
+                ),
+              ],
+            ),
+          );
+        }
+        if (services.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'No services match your search.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          );
+        }
+
+        return Column(
+          children: services.map((service) {
+            return Card(
+              color: Colors.white,
+              elevation: 0,
+              margin: const EdgeInsets.only(bottom: 6),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: Color(0xFFD6DFF0)),
+              ),
+              child: ListTile(
+                leading: Icon(
+                  getCategoryIcon(service.canonicalId),
+                  color: Colors.blue,
+                ),
+                title: Text(service.title),
+                subtitle: const Text('Tap to start a booking'),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        CreateBookingScreen(initialServiceName: service.title),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
   }
 
   @override
@@ -246,7 +369,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         elevation: 0,
         automaticallyImplyLeading: false,
         title: const Text(
-          'Service Categories',
+          'Services & Categories',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
@@ -261,6 +384,15 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 14, bottom: 8),
+              child: Text(
+                'Browse services',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+            ),
+            _buildServiceCatalogue(),
+            const SizedBox(height: 8),
             // SEARCH BAR
             TextField(
               onChanged: (value) {
@@ -269,7 +401,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                 });
               },
               decoration: InputDecoration(
-                hintText: 'Search categories & services',
+                hintText: 'Search services & categories',
                 hintStyle: const TextStyle(fontSize: 12, color: Colors.grey),
                 prefixIcon: const Icon(
                   Icons.search,
