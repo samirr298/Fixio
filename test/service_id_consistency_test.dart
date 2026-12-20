@@ -319,6 +319,46 @@ void main() {
     expect(repository.profile!.verificationStatus, 'approved');
   });
 
+  test(
+    'saving technician services replaces skills with selected canonical IDs',
+    () async {
+      final repository = _InMemoryTechnicianRepository(
+        _technician(serviceIds: ['plumbing', 'legacy-skill']),
+      );
+      final viewModel = TechnicianViewModel(technicianRepository: repository);
+
+      final saved = await viewModel.saveTechnicianServiceIds(
+        uid: 'technician-id',
+        serviceIds: [' Electrical ', 'unsupported-service', 'electrical'],
+      );
+
+      expect(saved, isTrue);
+      expect(repository.profile!.serviceIds, ['electrical']);
+      expect(
+        repository.lastUpdatedData,
+        containsPair('serviceIds', ['electrical']),
+      );
+      expect(repository.profile!.name, 'Technician');
+      expect(repository.profile!.verificationStatus, 'approved');
+    },
+  );
+
+  test('saving technician services rejects an empty selection', () async {
+    final repository = _InMemoryTechnicianRepository(
+      _technician(serviceIds: ['plumbing']),
+    );
+    final viewModel = TechnicianViewModel(technicianRepository: repository);
+
+    final saved = await viewModel.saveTechnicianServiceIds(
+      uid: 'technician-id',
+      serviceIds: ['unsupported-service'],
+    );
+
+    expect(saved, isFalse);
+    expect(repository.lastUpdatedData, isNull);
+    expect(repository.profile!.serviceIds, ['plumbing']);
+  });
+
   test('custom skill labels use the selected canonical trade ID', () {
     expect(
       ServiceIdHelper.fromSkillLabel(

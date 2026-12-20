@@ -94,6 +94,47 @@ class TechnicianViewModel extends ChangeNotifier {
     }
   }
 
+  Future<bool> saveTechnicianServiceIds({
+    required String uid,
+    required Iterable<String> serviceIds,
+  }) async {
+    isSavingProfile = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      final technician = await technicianRepository.getTechnicianById(uid);
+      if (technician == null) {
+        throw StateError('Technician profile was not found.');
+      }
+
+      final canonicalServiceIds = ServiceIdHelper.canonicalizeTradeIds(
+        serviceIds,
+      );
+      if (canonicalServiceIds.isEmpty) {
+        throw ArgumentError(
+          'At least one valid technician service is required.',
+        );
+      }
+
+      await technicianRepository.updateTechnicianProfile(uid, {
+        'serviceIds': canonicalServiceIds,
+      });
+      currentTechnicianProfile = technician.copyWithServiceIds(
+        canonicalServiceIds,
+      );
+      return true;
+    } catch (e) {
+      final errorStr = e.toString().replaceAll('Exception: ', '');
+      errorMessage = 'Failed to update technician services: $errorStr';
+      debugPrint('UPDATE TECHNICIAN SERVICES ERROR: $e');
+      return false;
+    } finally {
+      isSavingProfile = false;
+      notifyListeners();
+    }
+  }
+
   // Load technician working hours and availability (US-31)
   Future<void> loadWorkingHours(String uid) async {
     isLoading = true;
