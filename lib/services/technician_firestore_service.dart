@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../model/technician_model.dart';
+import '../utils/service_id_helper.dart';
 
 class TechnicianFirestoreService {
   final FirebaseFirestore _firestore;
@@ -48,9 +49,17 @@ class TechnicianFirestoreService {
         if (storedServiceIds != null && storedServiceIds is! List) {
           throw StateError('Stored technician service IDs are invalid.');
         }
-        final serviceIds = storedServiceIds == null
+        final storedIds = storedServiceIds == null
             ? <String>[]
-            : List<String>.from(storedServiceIds as List);
+            : (storedServiceIds as List).map((serviceId) {
+                if (serviceId is! String) {
+                  throw StateError(
+                    'Stored technician service IDs are invalid.',
+                  );
+                }
+                return serviceId;
+              }).toList();
+        final serviceIds = ServiceIdHelper.canonicalizeTradeIds(storedIds);
         for (final serviceId in technician.serviceIds) {
           if (!serviceIds.contains(serviceId)) serviceIds.add(serviceId);
         }
