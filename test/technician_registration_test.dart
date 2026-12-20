@@ -132,7 +132,7 @@ void main() {
         'uid': 'tech-1',
         'name': 'Old Name',
         'phone': 'old-phone',
-        'serviceIds': ['electrical', 'legacy-service'],
+        'serviceIds': ['Electrical Repair', 'legacy-service'],
         'workType': 'Independent Contractor',
         'location': 'Lalitpur',
         'experienceYears': 2,
@@ -160,11 +160,7 @@ void main() {
       final profile = documents.docs.single.data();
       expect(documents.docs, hasLength(1));
       expect(profile['name'], 'Updated Name');
-      expect(profile['serviceIds'], [
-        'electrical',
-        'legacy-service',
-        'plumbing',
-      ]);
+      expect(profile['serviceIds'], ['electrical', 'plumbing']);
       expect(profile['rating'], 4.8);
       expect(profile['reviewCount'], 12);
       expect(profile['completedJobs'], 20);

@@ -6,7 +6,9 @@ import 'package:fixio/model/technician_directory_profile.dart';
 import 'package:fixio/model/technician_model.dart';
 import 'package:fixio/repository/technician_repository.dart';
 import 'package:fixio/services/service_firestore_service.dart';
+import 'package:fixio/algorithms/technician_recommendation_algorithm.dart';
 import 'package:fixio/utils/emergency_category_mapper.dart';
+import 'package:fixio/utils/service_catalogue.dart';
 import 'package:fixio/utils/service_id_helper.dart';
 import 'package:fixio/viewmodel/technician_viewmodel.dart';
 
@@ -38,6 +40,21 @@ void main() {
       expect(ServiceIdHelper.isValidServiceId('invalid__id'), isFalse);
     });
 
+    test(
+      'canonicalizes known legacy profile IDs and drops unsupported IDs',
+      () {
+        expect(
+          ServiceIdHelper.canonicalizeTradeIds([
+            'Electrical Repair',
+            'electrical',
+            'legacy-service',
+            'Pipe Leak Expert',
+          ]),
+          ['electrical', 'plumbing'],
+        );
+      },
+    );
+
     test('registration trade labels produce canonical profile IDs', () {
       const registrationTrades = {
         'Plumbing': 'plumbing',
@@ -50,8 +67,80 @@ void main() {
 
       for (final entry in registrationTrades.entries) {
         expect(ServiceIdHelper.fromName(entry.key), entry.value);
+        expect(
+          ServiceIdHelper.fromSkillLabel(entry.key, serviceCategory: entry.key),
+          entry.value,
+        );
       }
     });
+  });
+
+  test('active catalogue exposes one service for each canonical trade', () {
+    final services = [
+      Service(
+        id: 'legacy-electrical-id',
+        title: 'Electrical Repair',
+        categoryId: 'category-id',
+        isActive: true,
+      ),
+      for (final entry in ServiceIdHelper.canonicalTradeNames.entries)
+        Service(
+          id: entry.value,
+          title: entry.key,
+          categoryId: 'category-id',
+          isActive: true,
+        ),
+      Service(
+        id: 'inactive-service',
+        title: 'Plumbing',
+        categoryId: 'category-id',
+        isActive: false,
+      ),
+      Service(
+        id: 'unsupported-service',
+        title: 'General Repair',
+        categoryId: 'category-id',
+        isActive: true,
+      ),
+    ];
+
+    final catalogue = ServiceCatalogue.activeCanonicalServices(services);
+
+    expect(
+      catalogue.map((service) => service.id),
+      ServiceIdHelper.canonicalTradeNames.values,
+    );
+    expect(
+      catalogue.map((service) => service.canonicalId).toSet(),
+      ServiceIdHelper.canonicalTradeIds,
+    );
+  });
+
+  test('technician discovery matches every canonical trade ID exactly', () {
+    for (final serviceId in ServiceIdHelper.canonicalTradeNames.values) {
+      final matches = TechnicianRecommendationAlgorithm.rankTechnicians(
+        technicians: [
+          _technician(serviceIds: [serviceId]),
+        ],
+        serviceId: serviceId,
+        customerLatitude: 27.7,
+        customerLongitude: 85.3,
+      );
+
+      expect(matches, hasLength(1), reason: serviceId);
+      expect(
+        TechnicianRecommendationAlgorithm.rankTechnicians(
+          technicians: [
+            _technician(serviceIds: ['plumbing']),
+          ],
+          serviceId: serviceId,
+          customerLatitude: 27.7,
+          customerLongitude: 85.3,
+        ),
+        serviceId == 'plumbing' ? hasLength(1) : isEmpty,
+        reason: serviceId,
+      );
+    }
   });
 
   test('service model canonical ID is based on its display title', () {
@@ -208,40 +297,27 @@ void main() {
     expect(booking.toMap, throwsArgumentError);
   });
 
-  test(
-    'technician skill updates add canonical IDs without replacing skills',
-    () async {
-      final repository = _InMemoryTechnicianRepository(
-        _technician(serviceIds: ['electrical', 'legacy-skill', 'legacy-skill']),
-      );
-      final viewModel = TechnicianViewModel(technicianRepository: repository);
+  test('technician skill updates normalize and merge canonical IDs', () async {
+    final repository = _InMemoryTechnicianRepository(
+      _technician(serviceIds: ['electrical', 'legacy-skill', 'legacy-skill']),
+    );
+    final viewModel = TechnicianViewModel(technicianRepository: repository);
 
-      final saved = await viewModel.addTechnicianSkills(
-        uid: 'technician-id',
-        skillLabels: ['Pipe Leak Expert', 'Water Heater'],
-        serviceCategory: 'Plumbing & Drainage',
-      );
+    final saved = await viewModel.addTechnicianSkills(
+      uid: 'technician-id',
+      skillLabels: ['Pipe Leak Expert', 'Water Heater'],
+      serviceCategory: 'Plumbing & Drainage',
+    );
 
-      expect(saved, isTrue);
-      expect(repository.profile!.serviceIds, [
-        'electrical',
-        'legacy-skill',
-        'legacy-skill',
-        'plumbing',
-      ]);
-      expect(
-        repository.lastUpdatedData,
-        containsPair('serviceIds', [
-          'electrical',
-          'legacy-skill',
-          'legacy-skill',
-          'plumbing',
-        ]),
-      );
-      expect(repository.profile!.name, 'Technician');
-      expect(repository.profile!.verificationStatus, 'approved');
-    },
-  );
+    expect(saved, isTrue);
+    expect(repository.profile!.serviceIds, ['electrical', 'plumbing']);
+    expect(
+      repository.lastUpdatedData,
+      containsPair('serviceIds', ['electrical', 'plumbing']),
+    );
+    expect(repository.profile!.name, 'Technician');
+    expect(repository.profile!.verificationStatus, 'approved');
+  });
 
   test('custom skill labels use the selected canonical trade ID', () {
     expect(
