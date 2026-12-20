@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import '../booking/booking_history_screen.dart';
+
 import '../emergency/contact_emergency_technician_screen.dart';
-import '../dashboard/dashboard_screen.dart';
 
 class RateEmergencyServiceScreen extends StatefulWidget {
   final bool isAuthorised;
@@ -363,34 +362,6 @@ class _RateEmergencyServiceScreenState
               // Action Buttons
               Row(
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const BookingHistoryScreen(),
-                          ),
-                        );
-                      },
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        side: const BorderSide(color: Color(0xFFCBD5E1)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: const Text(
-                        'Booking History',
-                        style: TextStyle(
-                          color: Color(0xFF0F172A),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton(
                       onPressed: () {

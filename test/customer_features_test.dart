@@ -1,5 +1,4 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
-import 'package:fixio/model/booking_history_model.dart';
 import 'package:fixio/model/booking_model.dart';
 import 'package:fixio/model/service_model.dart';
 import 'package:fixio/model/technician_directory_profile.dart';
@@ -268,86 +267,13 @@ void main() {
     },
   );
 
-  test('booking history maps assigned technician fields from the profile', () {
-    final booking = BookingModel(
-      id: 'booking-1',
-      customerId: 'customer-1',
-      customerName: 'Customer One',
-      customerPhone: '',
-      serviceId: 'plumbing',
-      serviceName: 'Plumbing',
-      serviceTitle: 'Kitchen pipe repair',
-      category: 'Plumbing',
-      description: 'Repair the leaking kitchen pipe.',
-      address: 'Actual service address',
-      appointmentDate: DateTime(2026, 8, 19),
-      appointmentTime: '11:30 AM',
-      assignedTechnicianId: 'technician-1',
-      estimatedTotalNpr: 900,
-    );
-    const technician = AssignedTechnicianProfile(
-      technicianId: 'technician-1',
-      name: 'Profile Technician',
-      workType: 'Licensed plumber',
-      verificationStatus: 'approved',
-      rating: 4.2,
-      phone: null,
-    );
-
-    final history = BookingHistoryModel.fromBooking(
-      booking,
-      technician: technician,
-    );
-
-    expect(history.specialistName, 'Profile Technician');
-    expect(history.specialistTitle, 'Licensed plumber');
-    expect(history.specialistRating, 4.2);
-    expect(history.isVerifiedPro, isTrue);
-    expect(history.serviceAddress, 'Actual service address');
-    expect(history.estimatedTotalNpr, 900);
-  });
-
-  test(
-    'booking history does not invent an unassigned technician or rating',
-    () {
-      final booking = BookingModel(
-        id: 'booking-2',
-        customerId: 'customer-1',
-        customerName: 'Customer One',
-        customerPhone: '',
-        serviceId: 'electrical',
-        serviceName: 'Electrical',
-        serviceTitle: 'Outlet repair',
-        category: 'Electrical',
-        description: 'Repair the damaged outlet.',
-        address: '',
-        appointmentDate: null,
-        appointmentTime: '',
-        assignedTechnicianId: 'missing-technician',
-      );
-
-      final history = BookingHistoryModel.fromBooking(booking);
-
-      expect(history.specialistName, 'Technician profile unavailable');
-      expect(history.specialistRating, isNull);
-      expect(history.isVerifiedPro, isFalse);
-      expect(history.serviceAddress, isEmpty);
-      expect(history.estimatedTotalNpr, isNull);
-    },
-  );
-
-  test('missing booking status and type are not presented as known values', () {
+  test('booking serialization preserves absent optional status and type', () {
     final booking = BookingModel.fromMap('legacy-booking', {
       'customerId': 'customer-1',
       'serviceId': 'plumbing',
       'serviceName': 'Plumbing',
     });
 
-    final history = BookingHistoryModel.fromBooking(booking);
-
-    expect(history.status, HistoryBookingStatus.unknown);
-    expect(history.statusLabel, 'STATUS UNAVAILABLE');
-    expect(history.tagLabel, 'Type unavailable');
     expect(booking.toMap().containsKey('status'), isFalse);
     expect(booking.toMap().containsKey('isEmergency'), isFalse);
   });
