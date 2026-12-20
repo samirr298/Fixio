@@ -1,5 +1,5 @@
 import '../../model/user_model.dart';
-import '../booking/booking_screen.dart';
+import '../booking/customer_bookings_screen.dart';
 import '../categories/service_categories.dart';
 
 import 'package:flutter/material.dart';
@@ -101,7 +101,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
             case 0:
               return HomeContent(user: currentUser);
             case 1:
-              return const CreateBookingScreen();
+              return CustomerBookingsScreen(customerId: currentUser.uid);
             case 2:
               return const CategoriesScreen();
             case 3:
