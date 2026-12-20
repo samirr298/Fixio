@@ -39,3 +39,25 @@ npm test
 
 For local execution, set `FIREBASE_PROJECT_ID`, `CORS_ALLOWED_ORIGINS`, and
 valid Application Default Credentials in the environment. `PORT` is optional.
+
+## Firestore service catalogue setup
+
+From this directory, run the setup script without arguments to read the current
+catalogue and print a proposed plan. The preview includes generated category
+document IDs, all service document paths, any limited `isActive` updates, and a
+plan fingerprint. It performs no writes or deletions.
+
+```powershell
+node scripts\seed-service-catalogue.js
+```
+
+Review the entire preview before running the exact `applyCommand` printed at
+the end. The apply command requires that preview's fingerprint and generated
+category IDs; it re-reads both collections transactionally and refuses to
+write if the live plan changed. The script reuses a unique existing category
+matching the expected title and supported icon, never updates or deletes
+categories, creates only missing categories and services, and only activates a
+canonical service when its other fields already match exactly.
+
+The script targets `fixio-99000` using Application Default Credentials. Run it
+with an authorized operator identity; do not put credentials in the repository.
