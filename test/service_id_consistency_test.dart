@@ -2,6 +2,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixio/model/booking_model.dart';
 import 'package:fixio/model/service_model.dart';
+import 'package:fixio/model/technician_directory_profile.dart';
 import 'package:fixio/model/technician_model.dart';
 import 'package:fixio/repository/technician_repository.dart';
 import 'package:fixio/services/service_firestore_service.dart';
@@ -312,12 +313,25 @@ class _InMemoryTechnicianRepository implements TechnicianRepository {
       Stream.value(profile);
 
   @override
-  Future<List<Technician>> getTechnicians() async =>
-      profile == null ? [] : [profile!];
+  Future<TechnicianDirectoryPage> discoverTechnicians({
+    String? serviceId,
+    List<String>? technicianIds,
+    double? latitude,
+    double? longitude,
+    int pageSize = 20,
+    String? cursor,
+  }) async => const TechnicianDirectoryPage(
+    technicians: [],
+    nextCursor: null,
+    hasMore: false,
+  );
 
   @override
-  Future<List<Technician>> getTechniciansByService(String serviceId) async =>
-      profile == null ? [] : [profile!];
+  Future<AssignedTechnicianProfile> getAssignedTechnicianProfile({
+    required String technicianId,
+    String? bookingId,
+    String? emergencyRequestId,
+  }) async => throw UnimplementedError();
 
   @override
   Future<void> updateServiceCoverage({

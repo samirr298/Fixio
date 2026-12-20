@@ -10,11 +10,12 @@ class EmergencyRequestModel {
   final double latitude;
   final double longitude;
   final String address;
-  final String
-  status; // 'pending', 'assigned', 'en_route', 'completed', 'cancelled'
+  final String status;
   final String? assignedTechnicianId;
-  final double estimatedEtaMinutes;
-  final double estimatedCostNpr;
+  final String? dispatchStatus;
+  final double? estimatedEtaMinutes;
+  final double? estimatedCostNpr;
+  final DateTime? assignedAt;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final bool hasStoredCoordinates;
@@ -31,8 +32,10 @@ class EmergencyRequestModel {
     required this.address,
     this.status = 'pending',
     this.assignedTechnicianId,
-    this.estimatedEtaMinutes = 15.0,
-    this.estimatedCostNpr = 1500.0,
+    this.dispatchStatus,
+    this.estimatedEtaMinutes,
+    this.estimatedCostNpr,
+    this.assignedAt,
     this.createdAt,
     this.updatedAt,
     this.hasStoredCoordinates = true,
@@ -58,7 +61,6 @@ class EmergencyRequestModel {
       'longitude': longitude,
       'address': address,
       'status': status,
-      'assignedTechnicianId': assignedTechnicianId,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     };
@@ -68,29 +70,56 @@ class EmergencyRequestModel {
     final latitude = map['latitude'];
     final longitude = map['longitude'];
 
-    DateTime parseDate(dynamic val) {
-      if (val is Timestamp) return val.toDate();
-      if (val is String) return DateTime.tryParse(val) ?? DateTime.now();
-      return DateTime.now();
-    }
-
     return EmergencyRequestModel(
       id: id,
-      customerId: map['customerId'] ?? '',
-      customerName: map['customerName'] ?? 'Customer',
-      customerPhone: map['customerPhone'] ?? '',
-      category: map['category'] ?? 'Emergency General',
-      description: map['description'] ?? '',
+      customerId: map['customerId'] is String
+          ? map['customerId'] as String
+          : '',
+      customerName: map['customerName'] is String
+          ? map['customerName'] as String
+          : '',
+      customerPhone: map['customerPhone'] is String
+          ? map['customerPhone'] as String
+          : '',
+      category: map['category'] is String ? map['category'] as String : '',
+      description: map['description'] is String
+          ? map['description'] as String
+          : '',
       latitude: latitude is num ? latitude.toDouble() : 0.0,
       longitude: longitude is num ? longitude.toDouble() : 0.0,
-      address: map['address'] ?? '',
-      status: map['status'] ?? 'pending',
-      assignedTechnicianId: map['assignedTechnicianId'],
-      estimatedEtaMinutes: (map['estimatedEtaMinutes'] ?? 15.0).toDouble(),
-      estimatedCostNpr: (map['estimatedCostNpr'] ?? 1500.0).toDouble(),
-      createdAt: map['createdAt'] != null ? parseDate(map['createdAt']) : null,
-      updatedAt: map['updatedAt'] != null ? parseDate(map['updatedAt']) : null,
+      address: map['address'] is String ? map['address'] as String : '',
+      status: map['status'] is String ? map['status'] as String : '',
+      assignedTechnicianId:
+          map['assignedTechnicianId'] is String &&
+              (map['assignedTechnicianId'] as String).trim().isNotEmpty
+          ? map['assignedTechnicianId'] as String
+          : null,
+      dispatchStatus: map['dispatchStatus'] is String
+          ? map['dispatchStatus'] as String
+          : null,
+      estimatedEtaMinutes: _parsePositiveNumber(map['estimatedEtaMinutes']),
+      estimatedCostNpr: _parseNonNegativeNumber(map['estimatedCostNpr']),
+      assignedAt: _parseDate(map['assignedAt']),
+      createdAt: _parseDate(map['createdAt']),
+      updatedAt: _parseDate(map['updatedAt']),
       hasStoredCoordinates: latitude is num && longitude is num,
     );
+  }
+
+  static double? _parsePositiveNumber(dynamic value) {
+    if (value is! num || !value.isFinite || value <= 0) return null;
+    return value.toDouble();
+  }
+
+  static double? _parseNonNegativeNumber(dynamic value) {
+    if (value is! num || !value.isFinite || value < 0) return null;
+    return value.toDouble();
+  }
+
+  static DateTime? _parseDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value);
+    return null;
   }
 }

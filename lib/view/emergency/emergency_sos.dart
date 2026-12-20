@@ -7,7 +7,7 @@ import '../../model/emergency_request_model.dart';
 import '../../services/firestore_service.dart';
 import '../../services/location_service.dart';
 import '../../viewmodel/emergency_viewmodel.dart';
-import 'emergency_location.dart';
+import 'emergency_eta_estimate.dart';
 
 class EmergencySosScreen extends StatefulWidget {
   final LocationService? locationService;
@@ -201,11 +201,12 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
           ),
         );
 
-        // Continue to the existing emergency request screen.
+        // Continue with the same request ID through the emergency updates.
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (context) => EmergencyLocationScreen(requestId: savedId),
+            builder: (context) =>
+                EmergencyEtaEstimateScreen(requestId: savedId),
           ),
         );
       } else {

@@ -78,6 +78,9 @@ class TechnicianRecommendationAlgorithm {
       if (!technician.isAvailable) {
         return false;
       }
+      if (technician.activeEmergencyRequestId != null) {
+        return false;
+      }
       if (!technician.hasValidCoordinates) {
         return false;
       }

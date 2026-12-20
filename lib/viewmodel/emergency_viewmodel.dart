@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../model/emergency_request_model.dart';
+import '../model/emergency_technician_location.dart';
 import '../repository/emergency_repository.dart';
 
 class EmergencyViewModel extends ChangeNotifier {
@@ -10,12 +11,117 @@ class EmergencyViewModel extends ChangeNotifier {
 
   bool isLoading = false;
   bool isCreatingEmergencyRequest = false;
+  bool isRetryingDispatch = false;
+  bool isUpdatingEmergencyJobStatus = false;
+  bool isUpdatingEmergencyLocation = false;
+  bool isStoppingEmergencyLocation = false;
   String? errorMessage;
 
   Stream<List<EmergencyRequestModel>> watchCustomerEmergencyRequests(
     String customerId,
   ) {
     return emergencyRepository.watchCustomerEmergencyRequests(customerId);
+  }
+
+  Stream<EmergencyRequestModel?> watchCustomerEmergencyRequest(
+    String requestId,
+  ) {
+    return emergencyRepository.watchCustomerEmergencyRequest(requestId);
+  }
+
+  Stream<List<EmergencyRequestModel>> watchTechnicianEmergencyRequests(
+    String technicianId,
+  ) {
+    return emergencyRepository.watchTechnicianEmergencyRequests(technicianId);
+  }
+
+  Stream<EmergencyTechnicianLocation?> watchEmergencyTechnicianLocation(
+    String requestId,
+  ) {
+    return emergencyRepository.watchEmergencyTechnicianLocation(requestId);
+  }
+
+  Future<bool> updateEmergencyJobStatus(String requestId, String status) async {
+    if (isUpdatingEmergencyJobStatus) return false;
+    isUpdatingEmergencyJobStatus = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      await emergencyRepository.updateEmergencyJobStatus(requestId, status);
+      return true;
+    } catch (e) {
+      errorMessage = 'Unable to update emergency job status: $e';
+      debugPrint('UPDATE EMERGENCY JOB STATUS ERROR: $e');
+      return false;
+    } finally {
+      isUpdatingEmergencyJobStatus = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> updateEmergencyTechnicianLocation(
+    String requestId,
+    double latitude,
+    double longitude,
+  ) async {
+    if (isUpdatingEmergencyLocation) return false;
+    isUpdatingEmergencyLocation = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      await emergencyRepository.updateEmergencyTechnicianLocation(
+        requestId,
+        latitude,
+        longitude,
+      );
+      return true;
+    } catch (e) {
+      errorMessage = 'Unable to share technician location: $e';
+      debugPrint('UPDATE EMERGENCY LOCATION ERROR: $e');
+      return false;
+    } finally {
+      isUpdatingEmergencyLocation = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> stopEmergencyTechnicianLocationSharing(String requestId) async {
+    if (isStoppingEmergencyLocation) return false;
+    isStoppingEmergencyLocation = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      await emergencyRepository.stopEmergencyTechnicianLocationSharing(
+        requestId,
+      );
+      return true;
+    } catch (e) {
+      errorMessage = 'Unable to stop technician location sharing: $e';
+      debugPrint('STOP EMERGENCY LOCATION ERROR: $e');
+      return false;
+    } finally {
+      isStoppingEmergencyLocation = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> retryEmergencyDispatch(String requestId) async {
+    if (isRetryingDispatch) return false;
+
+    isRetryingDispatch = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      await emergencyRepository.retryEmergencyDispatch(requestId);
+      return true;
+    } catch (e) {
+      errorMessage = 'Unable to retry technician dispatch: ${e.toString()}';
+      debugPrint('RETRY EMERGENCY DISPATCH ERROR: $e');
+      return false;
+    } finally {
+      isRetryingDispatch = false;
+      notifyListeners();
+    }
   }
 
   Future<String?> createEmergencyRequest(EmergencyRequestModel request) async {

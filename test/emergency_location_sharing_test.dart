@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:fixio/model/emergency_request_model.dart';
+import 'package:fixio/model/emergency_technician_location.dart';
 import 'package:fixio/repository/emergency_repository.dart';
 import 'package:fixio/services/location_service.dart';
 import 'package:fixio/view/emergency/emergency_sos.dart';
@@ -110,5 +111,40 @@ class _UnusedEmergencyRepository implements EmergencyRepository {
   ) => const Stream.empty();
 
   @override
+  Stream<EmergencyRequestModel?> watchCustomerEmergencyRequest(
+    String requestId,
+  ) => const Stream.empty();
+
+  @override
+  Stream<List<EmergencyRequestModel>> watchTechnicianEmergencyRequests(
+    String technicianId,
+  ) => const Stream.empty();
+
+  @override
+  Stream<EmergencyTechnicianLocation?> watchEmergencyTechnicianLocation(
+    String requestId,
+  ) => const Stream.empty();
+
+  @override
+  Future<String> retryEmergencyDispatch(String requestId) async =>
+      'no_eligible_technician';
+
+  @override
   Future<void> updateEmergencyStatus(String requestId, String status) async {}
+
+  @override
+  Future<void> updateEmergencyJobStatus(
+    String requestId,
+    String status,
+  ) async {}
+
+  @override
+  Future<void> updateEmergencyTechnicianLocation(
+    String requestId,
+    double latitude,
+    double longitude,
+  ) async {}
+
+  @override
+  Future<void> stopEmergencyTechnicianLocationSharing(String requestId) async {}
 }

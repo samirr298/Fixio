@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../model/favourite_technician_entry.dart';
-import '../model/technician_model.dart';
+import '../model/technician_directory_profile.dart';
 import '../repository/favourite_repository.dart';
 
 class FavouriteViewModel extends ChangeNotifier {
@@ -24,7 +24,7 @@ class FavouriteViewModel extends ChangeNotifier {
 
   Future<bool> toggleFavourite(
     String customerId,
-    Technician technician,
+    TechnicianDirectoryProfile technician,
     bool isFavourite,
   ) async {
     isLoading = true;
@@ -32,7 +32,10 @@ class FavouriteViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       if (isFavourite) {
-        await favouriteRepository.removeFavourite(customerId, technician.id);
+        await favouriteRepository.removeFavourite(
+          customerId,
+          technician.technicianId,
+        );
       } else {
         await favouriteRepository.addFavourite(customerId, technician);
       }

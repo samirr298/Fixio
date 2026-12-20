@@ -2,7 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../model/technician_model.dart';
+import '../../model/technician_directory_profile.dart';
 import '../../model/user_model.dart';
 import '../../utils/service_id_helper.dart';
 import '../../viewmodel/auth_viewmodel.dart';
@@ -174,7 +174,7 @@ class _TechnicianAccountProfileScreenState
 class TechnicianProfileScreen extends StatefulWidget {
   const TechnicianProfileScreen({super.key, required this.technician});
 
-  final Technician technician;
+  final TechnicianDirectoryProfile technician;
 
   @override
   State<TechnicianProfileScreen> createState() =>
@@ -193,6 +193,8 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final technician = widget.technician;
+    final experienceYears = technician.experienceYears;
+    final workType = technician.workType;
     final services = technician.serviceIds
         .map((id) => ServiceIdHelper.canonicalTradeNames[id] ?? id)
         .toList();
@@ -229,8 +231,8 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
           ),
           _ProfileDetail(
             label: 'Experience',
-            value: technician.hasExperienceData
-                ? '${technician.experienceYears} years'
+            value: experienceYears != null
+                ? '$experienceYears years'
                 : 'Experience unavailable',
           ),
           _ProfileDetail(
@@ -242,11 +244,8 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
             value: technician.completedJobsSummary,
           ),
           _ProfileDetail(label: 'Rating', value: technician.ratingSummary),
-          if (technician.workType.trim().isNotEmpty)
-            _ProfileDetail(
-              label: 'Work arrangement',
-              value: technician.workType,
-            ),
+          if (workType?.trim().isNotEmpty == true)
+            _ProfileDetail(label: 'Work arrangement', value: workType!),
           const SizedBox(height: 16),
           const Text(
             'Rates and written reviews are not available in the technician profile data.',
@@ -285,7 +284,7 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
       stream: favouriteViewModel.watchFavouriteIds(customerId),
       builder: (context, snapshot) {
         final isFavourite =
-            snapshot.data?.contains(widget.technician.id) ?? false;
+            snapshot.data?.contains(widget.technician.technicianId) ?? false;
         return IconButton(
           onPressed: snapshot.hasError
               ? null

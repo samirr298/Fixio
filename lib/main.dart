@@ -7,6 +7,7 @@ import 'package:fixio/repository/favourite_repository.dart';
 import 'package:fixio/repository/favourite_repository_impl.dart';
 import 'package:fixio/repository/service_repository.dart';
 import 'package:fixio/repository/service_repository_impl.dart';
+import 'package:fixio/repository/technician_repository.dart';
 import 'package:fixio/repository/user_repository.dart';
 import 'package:fixio/repository/user_repository_impl.dart';
 import 'package:fixio/services/booking_firestore_service.dart';
@@ -31,49 +32,39 @@ import 'firebase_options.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   runApp(
     MultiProvider(
       providers: [
         Provider<UserRepository>(
-          create: (_) => UserRepositoryImpl(
-            FirestoreService(),
-          ),
+          create: (_) => UserRepositoryImpl(FirestoreService()),
         ),
         Provider<BookingRepository>(
-          create: (_) => BookingRepositoryImpl(
-            BookingFirestoreService(),
-          ),
+          create: (_) => BookingRepositoryImpl(BookingFirestoreService()),
         ),
         Provider<EmergencyRepository>(
-          create: (_) => EmergencyRepositoryImpl(
-            EmergencyFirestoreService(),
-          ),
+          create: (_) => EmergencyRepositoryImpl(EmergencyFirestoreService()),
         ),
         Provider<FavouriteRepository>(
-          create: (_) => FavouriteRepositoryImpl(
-            FavouriteFirestoreService(),
-          ),
+          create: (_) => FavouriteRepositoryImpl(FavouriteFirestoreService()),
         ),
         Provider<ServiceRepository>(
           create: (_) => ServiceRepositoryImpl(ServiceFirestoreService()),
         ),
         Provider<AuthViewModel>(
-          create: (context) => AuthViewModel(
-            userRepository: context.read<UserRepository>(),
-          ),
+          create: (context) =>
+              AuthViewModel(userRepository: context.read<UserRepository>()),
         ),
         ChangeNotifierProvider<CategoryViewModel>(
           create: (_) => CategoryViewModel()..loadCategories(),
         ),
+        Provider<TechnicianRepository>(
+          create: (_) => TechnicianRepositoryImpl(TechnicianFirestoreService()),
+        ),
         ChangeNotifierProvider<TechnicianViewModel>(
-          create: (_) => TechnicianViewModel(
-            technicianRepository: TechnicianRepositoryImpl(
-              TechnicianFirestoreService(),
-            ),
+          create: (context) => TechnicianViewModel(
+            technicianRepository: context.read<TechnicianRepository>(),
           ),
         ),
         ChangeNotifierProvider<BookingViewModel>(

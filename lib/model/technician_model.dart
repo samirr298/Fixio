@@ -28,6 +28,7 @@ class Technician {
   final bool isAvailable;
   final bool hasVerificationStatusData;
   final bool hasAvailabilityData;
+  final String? activeEmergencyRequestId;
 
   // Working Hours (US-31)
   final Map<String, dynamic> workingHours;
@@ -63,6 +64,7 @@ class Technician {
     this.hasCompletedJobsData = false,
     this.hasVerificationStatusData = true,
     this.hasAvailabilityData = true,
+    this.activeEmergencyRequestId,
     Map<String, dynamic>? workingHours,
     double? latitude,
     double? longitude,
@@ -173,6 +175,7 @@ class Technician {
       hasCompletedJobsData: hasCompletedJobsData,
       hasVerificationStatusData: hasVerificationStatusData,
       hasAvailabilityData: hasAvailabilityData,
+      activeEmergencyRequestId: activeEmergencyRequestId,
       workingHours: workingHours,
       latitude: _hasConfiguredCoordinates ? latitude : null,
       longitude: _hasConfiguredCoordinates ? longitude : null,
@@ -266,6 +269,11 @@ class Technician {
       hasVerificationStatusData: verificationStatus is String,
       isAvailable: isAvailable is bool ? isAvailable : false,
       hasAvailabilityData: isAvailable is bool,
+      activeEmergencyRequestId:
+          map['activeEmergencyRequestId'] is String &&
+              (map['activeEmergencyRequestId'] as String).trim().isNotEmpty
+          ? map['activeEmergencyRequestId'] as String
+          : null,
       workingHours: map['workingHours'] != null
           ? Map<String, dynamic>.from(map['workingHours'])
           : null,

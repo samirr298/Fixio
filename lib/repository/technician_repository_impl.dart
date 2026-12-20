@@ -1,11 +1,18 @@
 import '../model/technician_model.dart';
+import '../model/technician_directory_profile.dart';
+import '../services/technician_profile_functions_service.dart';
 import '../services/technician_firestore_service.dart';
 import 'technician_repository.dart';
 
 class TechnicianRepositoryImpl implements TechnicianRepository {
   final TechnicianFirestoreService _firestoreService;
+  final TechnicianProfileFunctionsService _profileFunctionsService;
 
-  TechnicianRepositoryImpl(this._firestoreService);
+  TechnicianRepositoryImpl(
+    this._firestoreService, {
+    TechnicianProfileFunctionsService? profileFunctionsService,
+  }) : _profileFunctionsService =
+           profileFunctionsService ?? TechnicianProfileFunctionsService();
 
   @override
   Future<void> saveTechnicianProfile(Technician technician) {
@@ -36,13 +43,35 @@ class TechnicianRepositoryImpl implements TechnicianRepository {
   }
 
   @override
-  Future<List<Technician>> getTechnicians() {
-    return _firestoreService.getTechnicians();
+  Future<TechnicianDirectoryPage> discoverTechnicians({
+    String? serviceId,
+    List<String>? technicianIds,
+    double? latitude,
+    double? longitude,
+    int pageSize = 20,
+    String? cursor,
+  }) {
+    return _profileFunctionsService.discoverTechnicians(
+      serviceId: serviceId,
+      technicianIds: technicianIds,
+      latitude: latitude,
+      longitude: longitude,
+      pageSize: pageSize,
+      cursor: cursor,
+    );
   }
 
   @override
-  Future<List<Technician>> getTechniciansByService(String serviceId) {
-    return _firestoreService.getTechniciansByService(serviceId);
+  Future<AssignedTechnicianProfile> getAssignedTechnicianProfile({
+    required String technicianId,
+    String? bookingId,
+    String? emergencyRequestId,
+  }) {
+    return _profileFunctionsService.getAssignedTechnicianProfile(
+      technicianId: technicianId,
+      bookingId: bookingId,
+      emergencyRequestId: emergencyRequestId,
+    );
   }
 
   @override

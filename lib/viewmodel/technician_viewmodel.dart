@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../algorithms/technician_recommendation_algorithm.dart';
+import '../model/technician_directory_profile.dart';
 import '../model/technician_model.dart';
 import '../repository/technician_repository.dart';
 import '../utils/service_id_helper.dart';
@@ -10,7 +10,7 @@ class TechnicianViewModel extends ChangeNotifier {
 
   TechnicianViewModel({required this.technicianRepository});
 
-  List<Technician> technicians = [];
+  List<TechnicianDirectoryProfile> technicians = [];
   Technician? currentTechnicianProfile;
 
   // Working Hours state (US-31)
@@ -18,9 +18,17 @@ class TechnicianViewModel extends ChangeNotifier {
   bool isAvailable = false;
 
   bool isLoading = false;
+  bool isLoadingMoreTechnicians = false;
   bool isSavingProfile = false;
   bool isSavingHours = false;
   String? errorMessage;
+  String? loadMoreError;
+  String? nextTechnicianCursor;
+  bool hasMoreTechnicians = false;
+  String? _discoveryServiceId;
+  double? _discoveryLatitude;
+  double? _discoveryLongitude;
+  int _discoveryGeneration = 0;
 
   // Get technician profile by UID
   Future<Technician?> getTechnicianProfile(String uid) async {
@@ -169,11 +177,13 @@ class TechnicianViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      currentTechnicianProfile =
-          await technicianRepository.getTechnicianById(uid);
+      currentTechnicianProfile = await technicianRepository.getTechnicianById(
+        uid,
+      );
       if (currentTechnicianProfile != null) {
-        workingHours =
-            Map<String, dynamic>.from(currentTechnicianProfile!.workingHours);
+        workingHours = Map<String, dynamic>.from(
+          currentTechnicianProfile!.workingHours,
+        );
         isAvailable = currentTechnicianProfile!.isAvailable;
       }
     } catch (e) {
@@ -187,38 +197,66 @@ class TechnicianViewModel extends ChangeNotifier {
 
   // Load all technicians
   Future<void> loadTechnicians() async {
+    await _loadFirstDiscoveryPage();
+  }
+
+  Future<void> _loadFirstDiscoveryPage({
+    String? serviceId,
+    double? latitude,
+    double? longitude,
+    String failureMessage = 'Unable to load technicians.',
+  }) async {
+    final generation = ++_discoveryGeneration;
     isLoading = true;
     errorMessage = null;
+    loadMoreError = null;
+    isLoadingMoreTechnicians = false;
+    nextTechnicianCursor = null;
+    hasMoreTechnicians = false;
+    technicians = [];
+    _discoveryServiceId = serviceId;
+    _discoveryLatitude = latitude;
+    _discoveryLongitude = longitude;
     notifyListeners();
 
     try {
-      technicians = await technicianRepository.getTechnicians();
+      final page = await technicianRepository.discoverTechnicians(
+        serviceId: serviceId,
+        latitude: latitude,
+        longitude: longitude,
+      );
+      if (generation != _discoveryGeneration) return;
+      technicians = page.technicians;
+      if (_discoveryLatitude != null) {
+        technicians.sort(_compareNearbyRecommendations);
+      }
+      nextTechnicianCursor = page.nextCursor;
+      hasMoreTechnicians = page.hasMore;
     } catch (e) {
-      errorMessage = 'Unable to load technicians.';
+      if (generation != _discoveryGeneration) return;
+      errorMessage = failureMessage;
       debugPrint('LOAD TECHNICIAN LIST ERROR: $e');
     } finally {
-      isLoading = false;
-      notifyListeners();
+      if (generation == _discoveryGeneration) {
+        isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
   // Load technicians offering a particular service
   Future<void> loadTechniciansByService(String serviceId) async {
-    isLoading = true;
-    errorMessage = null;
-    notifyListeners();
-
     try {
       final canonicalServiceId = ServiceIdHelper.fromName(serviceId);
-      technicians = await technicianRepository.getTechniciansByService(
-        canonicalServiceId,
+      await _loadFirstDiscoveryPage(
+        serviceId: canonicalServiceId,
+        failureMessage: 'Unable to load matching technicians.',
       );
     } catch (e) {
       errorMessage = 'Unable to load matching technicians.';
-      debugPrint('LOAD MATCHING TECHNICIANS ERROR: $e');
-    } finally {
-      isLoading = false;
+      technicians = [];
       notifyListeners();
+      debugPrint('LOAD MATCHING TECHNICIANS ERROR: $e');
     }
   }
 
@@ -228,29 +266,100 @@ class TechnicianViewModel extends ChangeNotifier {
     required double customerLatitude,
     required double customerLongitude,
   }) async {
-    isLoading = true;
-    errorMessage = null;
-    notifyListeners();
-
     try {
       final canonicalServiceId = ServiceIdHelper.fromName(serviceId);
-      final matchingTechnicians = await technicianRepository
-          .getTechniciansByService(canonicalServiceId);
-
-      technicians = TechnicianRecommendationAlgorithm.rankTechnicians(
-        technicians: matchingTechnicians,
+      await _loadFirstDiscoveryPage(
         serviceId: canonicalServiceId,
-        customerLatitude: customerLatitude,
-        customerLongitude: customerLongitude,
+        latitude: customerLatitude,
+        longitude: customerLongitude,
+        failureMessage: 'Unable to load recommended technicians.',
       );
     } catch (e) {
       technicians = [];
       errorMessage = 'Unable to load recommended technicians.';
       debugPrint('RECOMMENDATION ERROR: $e');
-    } finally {
-      isLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> loadMoreTechnicians() async {
+    final cursor = nextTechnicianCursor;
+    if (!hasMoreTechnicians ||
+        cursor == null ||
+        isLoading ||
+        isLoadingMoreTechnicians) {
+      return;
+    }
+
+    final generation = _discoveryGeneration;
+    isLoadingMoreTechnicians = true;
+    loadMoreError = null;
+    notifyListeners();
+    try {
+      final page = await technicianRepository.discoverTechnicians(
+        serviceId: _discoveryServiceId,
+        latitude: _discoveryLatitude,
+        longitude: _discoveryLongitude,
+        cursor: cursor,
+      );
+      if (generation != _discoveryGeneration) return;
+      final knownIds = technicians
+          .map((technician) => technician.technicianId)
+          .toSet();
+      technicians = [
+        ...technicians,
+        ...page.technicians.where(
+          (technician) => knownIds.add(technician.technicianId),
+        ),
+      ];
+      nextTechnicianCursor = page.nextCursor;
+      hasMoreTechnicians = page.hasMore;
+      if (_discoveryLatitude != null) {
+        technicians.sort(_compareNearbyRecommendations);
+      }
+    } catch (e) {
+      if (generation != _discoveryGeneration) return;
+      loadMoreError = 'Unable to load more technicians.';
+      debugPrint('LOAD MORE TECHNICIANS ERROR: $e');
+    } finally {
+      if (generation == _discoveryGeneration) {
+        isLoadingMoreTechnicians = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  int _compareNearbyRecommendations(
+    TechnicianDirectoryProfile left,
+    TechnicianDirectoryProfile right,
+  ) {
+    final scoreOrder = _recommendationScore(right)
+        .compareTo(_recommendationScore(left));
+    if (scoreOrder != 0) return scoreOrder;
+    final distanceOrder = (left.distanceKm ?? double.infinity).compareTo(
+      right.distanceKm ?? double.infinity,
+    );
+    return distanceOrder != 0
+        ? distanceOrder
+        : left.technicianId.compareTo(right.technicianId);
+  }
+
+  double _recommendationScore(TechnicianDirectoryProfile technician) {
+    final rating = ((technician.rating ?? 0).clamp(0, 5) / 5) * 100;
+    final distance = technician.distanceKm ?? double.infinity;
+    final distanceScore = distance <= 0
+        ? 100.0
+        : ((1 - distance / 20) * 100).clamp(0, 100).toDouble();
+    final experience = ((technician.experienceYears ?? 0) / 10 * 100)
+        .clamp(0, 100)
+        .toDouble();
+    final completedJobs = ((technician.completedJobs ?? 0) / 100 * 100)
+        .clamp(0, 100)
+        .toDouble();
+    return rating * 0.4 +
+        distanceScore * 0.35 +
+        experience * 0.15 +
+        completedJobs * 0.1;
   }
 
   // US-30: Update Service Coverage (Location, Coordinates, Radius)

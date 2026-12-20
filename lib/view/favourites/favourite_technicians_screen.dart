@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../model/favourite_technician_entry.dart';
-import '../../model/technician_model.dart';
+import '../../model/technician_directory_profile.dart';
 import '../../utils/service_id_helper.dart';
 import '../../viewmodel/favourite_viewmodel.dart';
 import '../booking/booking_screen.dart';
@@ -147,7 +147,10 @@ class _FavouriteTechniciansScreenState
     );
   }
 
-  Widget _technicianCard(String customerId, Technician technician) {
+  Widget _technicianCard(
+    String customerId,
+    TechnicianDirectoryProfile technician,
+  ) {
     final viewModel = context.watch<FavouriteViewModel>();
     final services = technician.serviceIds
         .map((id) => ServiceIdHelper.canonicalTradeNames[id] ?? id)
@@ -267,7 +270,7 @@ class _FavouriteTechniciansScreenState
 
   Future<void> _removeFavourite(
     String customerId,
-    Technician technician,
+    TechnicianDirectoryProfile technician,
   ) async {
     final shouldRemove = await showDialog<bool>(
       context: context,

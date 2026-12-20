@@ -2,7 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../model/technician_model.dart';
+import '../../model/technician_directory_profile.dart';
 import '../../utils/service_id_helper.dart';
 import '../../viewmodel/favourite_viewmodel.dart';
 import '../../viewmodel/technician_viewmodel.dart';
@@ -106,7 +106,7 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
     final canonicalQuery = ServiceIdHelper.fromName(query);
     final technicians = viewModel.technicians.where((technician) {
       if (!technician.isVerified) return false;
-      if (_availableOnly && !technician.isAvailable) return false;
+      if (_availableOnly && technician.isAvailable != true) return false;
       if (query.isEmpty) return true;
 
       final nameMatches = technician.name.toLowerCase().contains(query);
@@ -122,12 +122,27 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
     }).toList();
 
     if (_sortBy == 'Rating') {
-      technicians.sort((a, b) => b.rating.compareTo(a.rating));
+      technicians.sort((a, b) {
+        final ratingOrder = (b.rating ?? 0).compareTo(a.rating ?? 0);
+        return ratingOrder != 0
+            ? ratingOrder
+            : a.technicianId.compareTo(b.technicianId);
+      });
     } else {
-      technicians.sort(
-        (a, b) => b.experienceYears.compareTo(a.experienceYears),
-      );
+      technicians.sort((a, b) {
+        final experienceOrder = (b.experienceYears ?? 0).compareTo(
+          a.experienceYears ?? 0,
+        );
+        return experienceOrder != 0
+            ? experienceOrder
+            : a.technicianId.compareTo(b.technicianId);
+      });
     }
+
+    final showLoadMore =
+        viewModel.hasMoreTechnicians ||
+        viewModel.isLoadingMoreTechnicians ||
+        viewModel.loadMoreError != null;
 
     return Column(
       children: [
@@ -189,29 +204,65 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
         ),
         Expanded(
           child: technicians.isEmpty
-              ? _MessageState(
-                  icon: Icons.search_off,
-                  message: query.isEmpty
-                      ? 'No verified technicians are available.'
-                      : 'No verified technicians match your search.',
+              ? ListView(
+                  children: [
+                    _MessageState(
+                      icon: Icons.search_off,
+                      message: query.isEmpty
+                          ? 'No verified technicians are available.'
+                          : 'No verified technicians match your search.',
+                    ),
+                    if (showLoadMore) _loadMoreFooter(viewModel),
+                  ],
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  itemCount: technicians.length,
-                  itemBuilder: (context, index) => _technicianCard(
-                    customerId,
-                    technicians[index],
-                    favouriteIds.contains(technicians[index].id),
-                  ),
+                  itemCount: technicians.length + (showLoadMore ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (index == technicians.length) {
+                      return _loadMoreFooter(viewModel);
+                    }
+                    return _technicianCard(
+                      customerId,
+                      technicians[index],
+                      favouriteIds.contains(technicians[index].technicianId),
+                    );
+                  },
                 ),
         ),
       ],
     );
   }
 
+  Widget _loadMoreFooter(TechnicianViewModel viewModel) {
+    if (viewModel.isLoadingMoreTechnicians) {
+      return const Padding(
+        padding: EdgeInsets.all(20),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (viewModel.loadMoreError != null) {
+      return Column(
+        children: [
+          Text(viewModel.loadMoreError!),
+          TextButton(
+            onPressed: viewModel.loadMoreTechnicians,
+            child: const Text('Retry'),
+          ),
+        ],
+      );
+    }
+    return Center(
+      child: TextButton(
+        onPressed: viewModel.loadMoreTechnicians,
+        child: const Text('Load more technicians'),
+      ),
+    );
+  }
+
   Widget _technicianCard(
     String customerId,
-    Technician technician,
+    TechnicianDirectoryProfile technician,
     bool isFavourite,
   ) {
     final services = technician.serviceIds
@@ -315,7 +366,7 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
 
   Future<void> _toggleFavourite(
     String customerId,
-    Technician technician,
+    TechnicianDirectoryProfile technician,
     bool isFavourite,
   ) async {
     final favouriteViewModel = context.read<FavouriteViewModel>();

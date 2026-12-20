@@ -2,11 +2,13 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:fixio/model/booking_history_model.dart';
 import 'package:fixio/model/booking_model.dart';
 import 'package:fixio/model/service_model.dart';
+import 'package:fixio/model/technician_directory_profile.dart';
 import 'package:fixio/model/technician_model.dart';
 import 'package:fixio/model/user_model.dart';
 import 'package:fixio/services/firestore_service.dart';
 import 'package:fixio/services/favourite_firestore_service.dart';
 import 'package:fixio/services/service_firestore_service.dart';
+import 'package:fixio/services/technician_profile_functions_service.dart';
 import 'package:fixio/view/booking/service_selection_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -103,28 +105,28 @@ void main() {
 
   group('Favourite technicians', () {
     test(
-      'stores technician reference and streams the live technician profile',
+      'stores technician reference and resolves a sanitized profile',
       () async {
         final firestore = FakeFirebaseFirestore();
-        final technician = Technician(
-          id: 'technician-1',
+        const technician = TechnicianDirectoryProfile(
+          technicianId: 'technician-1',
           name: 'Real Technician',
-          phone: '5550100',
-          serviceIds: const ['plumbing'],
+          serviceIds: ['plumbing'],
           workType: 'Independent Contractor',
-          location: 'Customer-provided area',
+          verificationStatus: 'approved',
+          isAvailable: true,
           rating: 4.6,
           reviewCount: 12,
           experienceYears: 5,
-          verificationStatus: 'approved',
+          completedJobs: 20,
+          distanceKm: null,
         );
-        await firestore
-            .collection('technicians')
-            .doc(technician.id)
-            .set(technician.toMap());
         final service = FavouriteFirestoreService(
           firestore: firestore,
           currentUserId: () => 'customer-1',
+          profileFunctionsService: _FakeTechnicianProfileFunctionsService([
+            technician,
+          ]),
         );
 
         await service.addFavourite('customer-1', technician);
@@ -140,7 +142,7 @@ void main() {
         expect(favourites.single.technician?.name, 'Real Technician');
         expect(favourites.single.technician?.rating, 4.6);
 
-        await service.removeFavourite('customer-1', technician.id);
+        await service.removeFavourite('customer-1', technician.technicianId);
         expect(await service.watchFavouriteIds('customer-1').first, isEmpty);
       },
     );
@@ -154,29 +156,80 @@ void main() {
       expect(() => service.watchFavouriteIds('customer-2'), throwsStateError);
     });
 
-    test(
-      'deleted technician profiles do not become fabricated favourites',
-      () async {
-        final firestore = FakeFirebaseFirestore();
+    test('missing and ineligible technician profiles remain unavailable favourites', () async {
+      final firestore = FakeFirebaseFirestore();
+      final favouriteCollection = firestore
+          .collection('users')
+          .doc('customer-1')
+          .collection('favourites');
+      await favouriteCollection.doc('deleted-technician').set({
+        'technicianId': 'deleted-technician',
+      });
+      await favouriteCollection.doc('pending-technician').set({
+        'technicianId': 'pending-technician',
+      });
+      final service = FavouriteFirestoreService(
+        firestore: firestore,
+        currentUserId: () => 'customer-1',
+        profileFunctionsService: _FakeTechnicianProfileFunctionsService([]),
+      );
+
+      final entries = await service
+          .watchFavouriteTechnicians('customer-1')
+          .first;
+      expect(entries.map((entry) => entry.technicianId), [
+        'deleted-technician',
+        'pending-technician',
+      ]);
+      expect(entries.every((entry) => entry.technician == null), isTrue);
+    });
+
+    test('resolves favourites in batches within the callable limit', () async {
+      final firestore = FakeFirebaseFirestore();
+      final profiles = List.generate(
+        51,
+        (index) => TechnicianDirectoryProfile(
+          technicianId: 'technician-$index',
+          name: 'Technician $index',
+          serviceIds: const [],
+          workType: null,
+          verificationStatus: 'approved',
+          isAvailable: true,
+          rating: null,
+          reviewCount: null,
+          experienceYears: null,
+          completedJobs: null,
+          distanceKm: null,
+        ),
+      );
+      final profileFunctions = _FakeTechnicianProfileFunctionsService(profiles);
+      final service = FavouriteFirestoreService(
+        firestore: firestore,
+        currentUserId: () => 'customer-1',
+        profileFunctionsService: profileFunctions,
+      );
+
+      for (final profile in profiles) {
         await firestore
             .collection('users')
             .doc('customer-1')
             .collection('favourites')
-            .doc('deleted-technician')
-            .set({'technicianId': 'deleted-technician'});
-        final service = FavouriteFirestoreService(
-          firestore: firestore,
-          currentUserId: () => 'customer-1',
-        );
+            .doc(profile.technicianId)
+            .set({'technicianId': profile.technicianId});
+      }
 
-        final entries = await service
-            .watchFavouriteTechnicians('customer-1')
-            .first;
-        expect(entries, hasLength(1));
-        expect(entries.single.technicianId, 'deleted-technician');
-        expect(entries.single.technician, isNull);
-      },
-    );
+      final entries = await service
+          .watchFavouriteTechnicians('customer-1')
+          .first;
+
+      expect(entries, hasLength(51));
+      expect(profileFunctions.requestedBatches, hasLength(3));
+      expect(profileFunctions.requestedBatches.map((batch) => batch.length), [
+        20,
+        20,
+        11,
+      ]);
+    });
   });
 
   test(
@@ -227,17 +280,13 @@ void main() {
       assignedTechnicianId: 'technician-1',
       estimatedTotalNpr: 900,
     );
-    final technician = Technician(
-      id: 'technician-1',
+    const technician = AssignedTechnicianProfile(
+      technicianId: 'technician-1',
       name: 'Profile Technician',
-      phone: '',
-      serviceIds: const ['plumbing'],
       workType: 'Licensed plumber',
-      location: 'Actual service area',
-      rating: 4.2,
-      reviewCount: 7,
-      experienceYears: 8,
       verificationStatus: 'approved',
+      rating: 4.2,
+      phone: null,
     );
 
     final history = BookingHistoryModel.fromBooking(
@@ -399,4 +448,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(selectedService, 'Electrical');
   });
+}
+
+class _FakeTechnicianProfileFunctionsService
+    extends TechnicianProfileFunctionsService {
+  _FakeTechnicianProfileFunctionsService(this.profiles);
+
+  final List<TechnicianDirectoryProfile> profiles;
+  final List<List<String>> requestedBatches = [];
+
+  @override
+  Future<TechnicianDirectoryPage> discoverTechnicians({
+    String? serviceId,
+    List<String>? technicianIds,
+    double? latitude,
+    double? longitude,
+    int pageSize = 20,
+    String? cursor,
+  }) async {
+    if (technicianIds != null) {
+      requestedBatches.add(List<String>.from(technicianIds));
+    }
+    final technicians = profiles
+        .where(
+          (profile) =>
+              (technicianIds == null ||
+                  technicianIds.contains(profile.technicianId)) &&
+              (serviceId == null || profile.serviceIds.contains(serviceId)),
+        )
+        .toList(growable: false);
+    return TechnicianDirectoryPage(
+      technicians: technicians,
+      nextCursor: null,
+      hasMore: false,
+    );
+  }
 }

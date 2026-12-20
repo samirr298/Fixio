@@ -6,12 +6,14 @@ class LocationService {
   final Future<LocationPermission> Function() _requestPermission;
   final Future<Position> Function(LocationSettings settings)
   _getCurrentPosition;
+  final Stream<Position> Function(LocationSettings settings) _getPositionStream;
 
   LocationService({
     Future<bool> Function()? isLocationServiceEnabled,
     Future<LocationPermission> Function()? checkPermission,
     Future<LocationPermission> Function()? requestPermission,
     Future<Position> Function(LocationSettings settings)? getCurrentPosition,
+    Stream<Position> Function(LocationSettings settings)? getPositionStream,
   }) : _isLocationServiceEnabled =
            isLocationServiceEnabled ?? Geolocator.isLocationServiceEnabled,
        _checkPermission = checkPermission ?? Geolocator.checkPermission,
@@ -19,7 +21,11 @@ class LocationService {
        _getCurrentPosition =
            getCurrentPosition ??
            ((settings) =>
-               Geolocator.getCurrentPosition(locationSettings: settings));
+               Geolocator.getCurrentPosition(locationSettings: settings)),
+       _getPositionStream =
+           getPositionStream ??
+           ((settings) =>
+               Geolocator.getPositionStream(locationSettings: settings));
 
   static bool hasValidCoordinates(double latitude, double longitude) =>
       latitude.isFinite &&
@@ -30,6 +36,23 @@ class LocationService {
       longitude <= 180;
 
   Future<Position> getCurrentLocation() async {
+    await _ensureLocationAccess();
+    return _getCurrentPosition(
+      const LocationSettings(accuracy: LocationAccuracy.high),
+    );
+  }
+
+  Future<Stream<Position>> getLocationStream() async {
+    await _ensureLocationAccess();
+    return _getPositionStream(
+      const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 0,
+      ),
+    );
+  }
+
+  Future<void> _ensureLocationAccess() async {
     final serviceEnabled = await _isLocationServiceEnabled();
     if (!serviceEnabled) {
       throw Exception('Location services are disabled.');
@@ -50,8 +73,8 @@ class LocationService {
       );
     }
 
-    return _getCurrentPosition(
-      const LocationSettings(accuracy: LocationAccuracy.high),
-    );
+    if (permission == LocationPermission.unableToDetermine) {
+      throw Exception('Unable to determine location permission.');
+    }
   }
 }

@@ -27,7 +27,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Fixio uses your location to include it in an emergency SOS request.</string>
+	<string>Fixio uses your location for customer emergency SOS requests and, when you accept an emergency job as a technician, to share your live location with that customer while handling the job.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

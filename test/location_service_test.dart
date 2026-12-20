@@ -67,6 +67,79 @@ void main() {
         throwsException,
       );
     });
+
+    test('does not start a GPS stream when permission is denied', () async {
+      var streamRequested = false;
+      final service = LocationService(
+        isLocationServiceEnabled: () async => true,
+        checkPermission: () async => LocationPermission.denied,
+        requestPermission: () async => LocationPermission.denied,
+        getPositionStream: (_) {
+          streamRequested = true;
+          return const Stream<Position>.empty();
+        },
+      );
+
+      await expectLater(service.getLocationStream(), throwsException);
+      expect(streamRequested, isFalse);
+    });
+
+    test(
+      'rejects an indeterminate permission before starting a GPS stream',
+      () async {
+        var streamRequested = false;
+        final service = LocationService(
+          isLocationServiceEnabled: () async => true,
+          checkPermission: () async => LocationPermission.unableToDetermine,
+          getPositionStream: (_) {
+            streamRequested = true;
+            return const Stream<Position>.empty();
+          },
+        );
+
+        await expectLater(service.getLocationStream(), throwsException);
+        expect(streamRequested, isFalse);
+      },
+    );
+
+    test(
+      'rejects an indeterminate result after requesting permission',
+      () async {
+        var streamRequested = false;
+        final service = LocationService(
+          isLocationServiceEnabled: () async => true,
+          checkPermission: () async => LocationPermission.denied,
+          requestPermission: () async => LocationPermission.unableToDetermine,
+          getPositionStream: (_) {
+            streamRequested = true;
+            return const Stream<Position>.empty();
+          },
+        );
+
+        await expectLater(service.getLocationStream(), throwsException);
+        expect(streamRequested, isFalse);
+      },
+    );
+
+    test(
+      'starts a high-accuracy GPS stream after permission is granted',
+      () async {
+        LocationSettings? requestedSettings;
+        final service = LocationService(
+          isLocationServiceEnabled: () async => true,
+          checkPermission: () async => LocationPermission.whileInUse,
+          getPositionStream: (settings) {
+            requestedSettings = settings;
+            return Stream<Position>.value(_position(27.7, 85.3));
+          },
+        );
+
+        final stream = await service.getLocationStream();
+        expect(await stream.first, isA<Position>());
+        expect(requestedSettings?.accuracy, LocationAccuracy.high);
+        expect(requestedSettings?.distanceFilter, 0);
+      },
+    );
   });
 
   group('Emergency location coordinate validation', () {

@@ -2,10 +2,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../model/technician_model.dart';
+import '../../model/technician_directory_profile.dart';
 import '../../viewmodel/favourite_viewmodel.dart';
 import '../../viewmodel/technician_viewmodel.dart';
-import '../../algorithms/technician_recommendation_algorithm.dart';
 import '../../utils/service_id_helper.dart';
 import '../technician_profile/technician_profile_screen.dart';
 
@@ -125,44 +124,84 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
       );
     }
 
+    final showLoadMore =
+        viewModel.hasMoreTechnicians ||
+        viewModel.isLoadingMoreTechnicians ||
+        viewModel.loadMoreError != null;
     if (viewModel.technicians.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'No verified and available technicians found for this service.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: Colors.grey),
+      return ListView(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                _NearbyRankingNotice(),
+                const SizedBox(height: 8),
+                Text(
+                  viewModel.hasMoreTechnicians
+                      ? 'No matching technicians in this batch. Load more to '
+                            'continue checking.'
+                      : 'No verified and available technicians found for this '
+                            'service.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: Colors.grey),
+                ),
+              ],
+            ),
           ),
-        ),
+          if (showLoadMore) _loadMoreFooter(viewModel),
+        ],
       );
     }
 
     return ListView.builder(
       padding: const EdgeInsets.all(16),
-      itemCount: viewModel.technicians.length,
+      itemCount: viewModel.technicians.length + 1 + (showLoadMore ? 1 : 0),
       itemBuilder: (context, index) {
-        final technician = viewModel.technicians[index];
+        if (index == 0) return const _NearbyRankingNotice();
+        if (index == viewModel.technicians.length + 1) {
+          return _loadMoreFooter(viewModel);
+        }
+        final technician = viewModel.technicians[index - 1];
 
         return _buildTechnicianCard(
           technician,
-          isFavourite: favouriteIds.contains(technician.id),
+          isFavourite: favouriteIds.contains(technician.technicianId),
         );
       },
     );
   }
 
+  Widget _loadMoreFooter(TechnicianViewModel viewModel) {
+    if (viewModel.isLoadingMoreTechnicians) {
+      return const Padding(
+        padding: EdgeInsets.all(20),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (viewModel.loadMoreError != null) {
+      return Column(
+        children: [
+          Text(viewModel.loadMoreError!),
+          TextButton(
+            onPressed: viewModel.loadMoreTechnicians,
+            child: const Text('Retry'),
+          ),
+        ],
+      );
+    }
+    return Center(
+      child: TextButton(
+        onPressed: viewModel.loadMoreTechnicians,
+        child: const Text('Load more technicians'),
+      ),
+    );
+  }
+
   Widget _buildTechnicianCard(
-    Technician technician, {
+    TechnicianDirectoryProfile technician, {
     required bool isFavourite,
   }) {
-    final distance = TechnicianRecommendationAlgorithm.calculateDistance(
-      customerLatitude: widget.customerLatitude,
-      customerLongitude: widget.customerLongitude,
-      technicianLatitude: technician.latitude,
-      technicianLongitude: technician.longitude,
-    );
-
     return Card(
       color: Colors.white,
       elevation: 0,
@@ -255,7 +294,9 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
                 ),
                 _buildInfo(
                   Icons.location_on_outlined,
-                  '${distance.toStringAsFixed(1)} km',
+                  technician.distanceKm == null
+                      ? 'Distance unavailable'
+                      : '${technician.distanceKm!.toStringAsFixed(1)} km',
                   Colors.green,
                 ),
               ],
@@ -286,7 +327,10 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
     );
   }
 
-  Future<void> _toggleFavourite(Technician technician, bool isFavourite) async {
+  Future<void> _toggleFavourite(
+    TechnicianDirectoryProfile technician,
+    bool isFavourite,
+  ) async {
     final customerId = _customerId;
     if (customerId == null) return;
     final viewModel = context.read<FavouriteViewModel>();
@@ -315,4 +359,34 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
       ],
     );
   }
+}
+
+class _NearbyRankingNotice extends StatelessWidget {
+  const _NearbyRankingNotice();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF2F6FC),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Nearby recommendations',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        SizedBox(height: 4),
+        Text(
+          'Ranked among results loaded so far, not as a global nearest-first '
+          'list. Load more to compare additional matches.',
+          style: TextStyle(fontSize: 12, color: Colors.black54),
+        ),
+      ],
+    ),
+  );
 }
