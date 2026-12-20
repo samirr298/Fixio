@@ -29,7 +29,7 @@ class FavouriteFirestoreService {
     }
   }
 
-  // Add only a technician reference; profile data is fetched through Functions.
+  // Add only a technician reference; profile data is fetched through the API.
   Future<void> addFavourite(
     String customerId,
     TechnicianDirectoryProfile technician,

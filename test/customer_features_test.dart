@@ -184,52 +184,57 @@ void main() {
       expect(entries.every((entry) => entry.technician == null), isTrue);
     });
 
-    test('resolves favourites in batches within the callable limit', () async {
-      final firestore = FakeFirebaseFirestore();
-      final profiles = List.generate(
-        51,
-        (index) => TechnicianDirectoryProfile(
-          technicianId: 'technician-$index',
-          name: 'Technician $index',
-          serviceIds: const [],
-          workType: null,
-          verificationStatus: 'approved',
-          isAvailable: true,
-          rating: null,
-          reviewCount: null,
-          experienceYears: null,
-          completedJobs: null,
-          distanceKm: null,
-        ),
-      );
-      final profileFunctions = _FakeTechnicianProfileFunctionsService(profiles);
-      final service = FavouriteFirestoreService(
-        firestore: firestore,
-        currentUserId: () => 'customer-1',
-        profileFunctionsService: profileFunctions,
-      );
+    test(
+      'resolves favourites in batches within the API lookup limit',
+      () async {
+        final firestore = FakeFirebaseFirestore();
+        final profiles = List.generate(
+          51,
+          (index) => TechnicianDirectoryProfile(
+            technicianId: 'technician-$index',
+            name: 'Technician $index',
+            serviceIds: const [],
+            workType: null,
+            verificationStatus: 'approved',
+            isAvailable: true,
+            rating: null,
+            reviewCount: null,
+            experienceYears: null,
+            completedJobs: null,
+            distanceKm: null,
+          ),
+        );
+        final profileFunctions = _FakeTechnicianProfileFunctionsService(
+          profiles,
+        );
+        final service = FavouriteFirestoreService(
+          firestore: firestore,
+          currentUserId: () => 'customer-1',
+          profileFunctionsService: profileFunctions,
+        );
 
-      for (final profile in profiles) {
-        await firestore
-            .collection('users')
-            .doc('customer-1')
-            .collection('favourites')
-            .doc(profile.technicianId)
-            .set({'technicianId': profile.technicianId});
-      }
+        for (final profile in profiles) {
+          await firestore
+              .collection('users')
+              .doc('customer-1')
+              .collection('favourites')
+              .doc(profile.technicianId)
+              .set({'technicianId': profile.technicianId});
+        }
 
-      final entries = await service
-          .watchFavouriteTechnicians('customer-1')
-          .first;
+        final entries = await service
+            .watchFavouriteTechnicians('customer-1')
+            .first;
 
-      expect(entries, hasLength(51));
-      expect(profileFunctions.requestedBatches, hasLength(3));
-      expect(profileFunctions.requestedBatches.map((batch) => batch.length), [
-        20,
-        20,
-        11,
-      ]);
-    });
+        expect(entries, hasLength(51));
+        expect(profileFunctions.requestedBatches, hasLength(3));
+        expect(profileFunctions.requestedBatches.map((batch) => batch.length), [
+          20,
+          20,
+          11,
+        ]);
+      },
+    );
   });
 
   test(
