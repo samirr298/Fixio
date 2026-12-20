@@ -27,7 +27,7 @@ class ManageSkillsServicesScreen extends StatefulWidget {
 
 class _ManageSkillsServicesScreenState
     extends State<ManageSkillsServicesScreen> {
-  String _selectedCategory = 'Plumbing & Drainage';
+  String _selectedCategory = 'Plumbing';
   final TextEditingController _hourlyRateController = TextEditingController(
     text: '600',
   );
@@ -36,22 +36,20 @@ class _ManageSkillsServicesScreenState
   bool _isEmergencyReady = true;
 
   static const Map<String, List<String>> _skillsByCategory = {
-    'Plumbing & Drainage': [
+    'Plumbing': [
       'Pipe Leak Diagnostic & Rapid Sealing',
       'Drainage Unclogging & Jetting',
       'Bathroom Fixture Installation',
       'Water Heater / Geyser Diagnostic',
       'PEX & PVC Pipe Welding',
     ],
-    'HVAC Maintenance': ['Heating & AC'],
-    'Electrical Repair': ['Electrical Wiring', 'Circuit Breaker'],
-    'Carpentry & Roofing': ['Carpentry'],
-    'Appliance Installation': ['Appliance Installation'],
+    'Electrical': ['Electrical Wiring', 'Circuit Breaker'],
+    'Heating & AC': ['Heating & AC'],
+    'Appliances': ['Appliances'],
+    'Carpentry': ['Carpentry'],
     'Painting': ['Painting'],
   };
-  List<String> _skills = List<String>.from(
-    _skillsByCategory['Plumbing & Drainage']!,
-  );
+  List<String> _skills = List<String>.from(_skillsByCategory['Plumbing']!);
 
   final List<ServiceItem> _offeredServices = [
     ServiceItem(
@@ -77,14 +75,8 @@ class _ManageSkillsServicesScreenState
   bool _isSaving = false;
   bool _isLoadingTechnicianSkills = true;
 
-  final List<String> _categories = [
-    'Plumbing & Drainage',
-    'HVAC Maintenance',
-    'Electrical Repair',
-    'Carpentry & Roofing',
-    'Appliance Installation',
-    'Painting',
-  ];
+  final List<String> _categories = ServiceIdHelper.canonicalTradeNames.keys
+      .toList(growable: false);
 
   @override
   void initState() {
