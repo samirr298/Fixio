@@ -2,6 +2,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:fixio/repository/user_repository.dart';
 import 'package:fixio/repository/user_repository_impl.dart';
 import 'package:fixio/services/firestore_service.dart';
+import 'package:fixio/view/authentication/auth_wrapper.dart';
+import 'package:fixio/view/technician/set_service_coverage_screen.dart';
 import 'package:fixio/viewmodel/auth_viewmodel.dart';
 import 'package:fixio/viewmodel/categories_viewmodel.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +12,6 @@ import 'package:fixio/services/technician_firestore_service.dart';
 import 'package:fixio/repository/technician_repository_impl.dart';
 import 'package:fixio/viewmodel/technician_viewmodel.dart';
 import 'firebase_options.dart';
-import 'view/authentication/auth_wrapper.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();

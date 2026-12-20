@@ -7,6 +7,7 @@ import '../emergency/escalate_delayed_request_screen.dart';
 import '../profile/profile_screen.dart';
 import '../rating/rate_emergency_service_screen.dart';
 import '../technicians/technician_list_screen.dart';
+import '../technician/set_service_coverage_screen.dart';
 import '../../viewmodel/auth_viewmodel.dart';
 import 'package:provider/provider.dart';
 
@@ -69,7 +70,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
           GestureDetector(
             onTap: () {
               setState(() {
-                _selectedIndex = 4; // Switch to Profile tab in Dashboard
+                _selectedIndex = 4;
               });
             },
             child: const Row(
@@ -209,13 +210,13 @@ class HomeContent extends StatelessWidget {
                             context,
                             MaterialPageRoute(
                               builder: (context) =>
-                                  const ChooseEmergencyCategoryScreen(isAuthorised: true),
+                                  const SetServiceCoverageScreen(isAuthorised: true),
                             ),
                           );
                         },
-                        icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 18),
+                        icon: const Icon(Icons.map_rounded, color: Color(0xFF0066FF), size: 18),
                         label: const Text(
-                          'Emergency',
+                          'Coverage (US-30)',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
@@ -290,6 +291,22 @@ class HomeContent extends StatelessWidget {
             children: [
               _buildMenuTile(
                 context,
+                title: 'Set Coverage (US-30)',
+                subtitle: 'Radius & travel zones',
+                icon: Icons.map_outlined,
+                color: const Color(0xFF0066FF),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          const SetServiceCoverageScreen(isAuthorised: true),
+                    ),
+                  );
+                },
+              ),
+              _buildMenuTile(
+                context,
                 title: 'Escalate Delay (US-26)',
                 subtitle: 'Unresponsive request help',
                 icon: Icons.report_problem_outlined,
@@ -332,22 +349,6 @@ class HomeContent extends StatelessWidget {
                     MaterialPageRoute(
                       builder: (context) =>
                           const TechnicianListScreen(isAuthorised: true),
-                    ),
-                  );
-                },
-              ),
-              _buildMenuTile(
-                context,
-                title: 'Emergency Category',
-                subtitle: 'Select & dispatch',
-                icon: Icons.emergency_outlined,
-                color: const Color(0xFFDC2626),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) =>
-                          const ChooseEmergencyCategoryScreen(isAuthorised: true),
                     ),
                   );
                 },

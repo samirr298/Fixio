@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../model/user_model.dart';
 import '../technician/manage_skills_services_screen.dart';
 import '../technician/manage_working_hours_screen.dart';
+import 'set_service_coverage_screen.dart';
 import '../profile/profile_screen.dart';
 
 class TechnicianDashboardScreen extends StatefulWidget {
@@ -158,6 +159,17 @@ class TechnicianHomeTab extends StatelessWidget {
                       },
                       icon: const Icon(Icons.edit_note, color: Color(0xFF0066FF), size: 18),
                       label: const Text('Skills & Services (US-29)', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 12)),
+                      style: ElevatedButton.styleFrom(backgroundColor: Colors.white),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => SetServiceCoverageScreen(user: user)),
+                        );
+                      },
+                      icon: const Icon(Icons.radar_rounded, color: Color(0xFF0066FF), size: 18),
+                      label: const Text('Service Coverage (US-30)', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 12)),
                       style: ElevatedButton.styleFrom(backgroundColor: Colors.white),
                     ),
                     ElevatedButton.icon(
