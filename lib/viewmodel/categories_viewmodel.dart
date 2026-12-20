@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
+
 import '../model/service_category_model.dart';
 import '../repository/category_repository.dart';
 import '../repository/category_repository_impl.dart';
 import '../services/category_firestore_services.dart';
 
 class CategoryViewModel extends ChangeNotifier {
-  final CategoryRepository _categoryRepository =
-  CategoryRepositoryImpl(CategoryFirestoreServices());
+  final CategoryRepository _categoryRepository;
+
+  CategoryViewModel({CategoryRepository? categoryRepository})
+    : _categoryRepository =
+          categoryRepository ??
+          CategoryRepositoryImpl(CategoryFirestoreServices());
 
   List<ServiceCategory> categories = [];
 
@@ -21,7 +26,9 @@ class CategoryViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      categories = await _categoryRepository.getCategories();
+      categories = ServiceCategory.deduplicateByTitle(
+        await _categoryRepository.getCategories(),
+      );
     } catch (e) {
       errorMessage = 'Unable to load categories. Please try again.';
     } finally {
@@ -29,14 +36,14 @@ class CategoryViewModel extends ChangeNotifier {
       notifyListeners();
     }
   }
+
   Future<bool> addCategory(ServiceCategory category) async {
     isAddingCategory = true;
     errorMessage = null;
     notifyListeners();
 
     try {
-      final categoryId =
-      await _categoryRepository.addCategory(category);
+      final categoryId = await _categoryRepository.addCategory(category);
 
       final savedCategory = ServiceCategory(
         id: categoryId,
@@ -46,13 +53,18 @@ class CategoryViewModel extends ChangeNotifier {
         isPopular: category.isPopular,
       );
 
-      categories.add(savedCategory);
+      categories = ServiceCategory.deduplicateByTitle([
+        ...categories,
+        savedCategory,
+      ]);
 
       return true;
     } catch (e) {
       debugPrint('ADD CATEGORY ERROR: $e');
 
-      errorMessage = 'Unable to add category. Please try again.';
+      errorMessage = e is StateError
+          ? e.message.toString()
+          : 'Unable to add category. Please try again.';
       return false;
     } finally {
       isAddingCategory = false;
