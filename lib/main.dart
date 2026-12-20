@@ -13,8 +13,10 @@ import 'package:fixio/repository/user_repository_impl.dart';
 import 'package:fixio/services/booking_firestore_service.dart';
 import 'package:fixio/services/emergency_firestore_service.dart';
 import 'package:fixio/services/favourite_firestore_service.dart';
+import 'package:fixio/services/fixio_api_client.dart';
 import 'package:fixio/services/firestore_service.dart';
 import 'package:fixio/services/service_firestore_service.dart';
+import 'package:fixio/services/technician_profile_functions_service.dart';
 import 'package:fixio/view/authentication/auth_wrapper.dart';
 import 'package:fixio/viewmodel/auth_viewmodel.dart';
 import 'package:fixio/viewmodel/booking_viewmodel.dart';
@@ -37,6 +39,10 @@ void main() async {
   runApp(
     MultiProvider(
       providers: [
+        Provider<FixioApiClient>(
+          create: (_) => FixioApiClient(),
+          dispose: (_, apiClient) => apiClient.close(),
+        ),
         Provider<UserRepository>(
           create: (_) => UserRepositoryImpl(FirestoreService()),
         ),
@@ -44,10 +50,20 @@ void main() async {
           create: (_) => BookingRepositoryImpl(BookingFirestoreService()),
         ),
         Provider<EmergencyRepository>(
-          create: (_) => EmergencyRepositoryImpl(EmergencyFirestoreService()),
+          create: (context) => EmergencyRepositoryImpl(
+            EmergencyFirestoreService(
+              apiClient: context.read<FixioApiClient>(),
+            ),
+          ),
         ),
         Provider<FavouriteRepository>(
-          create: (_) => FavouriteRepositoryImpl(FavouriteFirestoreService()),
+          create: (context) => FavouriteRepositoryImpl(
+            FavouriteFirestoreService(
+              profileFunctionsService: TechnicianProfileFunctionsService(
+                apiClient: context.read<FixioApiClient>(),
+              ),
+            ),
+          ),
         ),
         Provider<ServiceRepository>(
           create: (_) => ServiceRepositoryImpl(ServiceFirestoreService()),
@@ -60,7 +76,12 @@ void main() async {
           create: (_) => CategoryViewModel()..loadCategories(),
         ),
         Provider<TechnicianRepository>(
-          create: (_) => TechnicianRepositoryImpl(TechnicianFirestoreService()),
+          create: (context) => TechnicianRepositoryImpl(
+            TechnicianFirestoreService(),
+            profileFunctionsService: TechnicianProfileFunctionsService(
+              apiClient: context.read<FixioApiClient>(),
+            ),
+          ),
         ),
         ChangeNotifierProvider<TechnicianViewModel>(
           create: (context) => TechnicianViewModel(

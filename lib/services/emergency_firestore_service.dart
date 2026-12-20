@@ -1,27 +1,27 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../model/emergency_request_model.dart';
 import '../model/emergency_technician_location.dart';
+import 'fixio_api_client.dart';
 
 class EmergencyFirestoreService {
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions? _configuredFunctions;
+  final FixioApiClient? _configuredApiClient;
   final String? Function() _currentUserId;
 
   EmergencyFirestoreService({
     FirebaseFirestore? firestore,
-    FirebaseFunctions? functions,
+    FixioApiClient? apiClient,
     String? Function()? currentUserId,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _configuredFunctions = functions,
+       _configuredApiClient = apiClient,
        _currentUserId =
            currentUserId ?? (() => FirebaseAuth.instance.currentUser?.uid);
 
-  FirebaseFunctions get _functions =>
-      _configuredFunctions ?? FirebaseFunctions.instance;
+  late final FixioApiClient _apiClient =
+      _configuredApiClient ?? FixioApiClient();
 
   // Create an emergency request (US-14, US-15)
   Future<String> createEmergencyRequest(EmergencyRequestModel request) async {
@@ -174,11 +174,10 @@ class EmergencyFirestoreService {
       throw ArgumentError('An emergency request ID is required.');
     }
 
-    final result = await _functions
-        .httpsCallable('requestEmergencyDispatch')
-        .call({'requestId': requestId});
-    final data = result.data;
-    if (data is! Map || data['status'] is! String) {
+    final data = await _apiClient.post('/api/emergency/dispatch', {
+      'requestId': requestId,
+    });
+    if (data['status'] is! String) {
       throw StateError('The dispatch service returned an invalid response.');
     }
     return data['status'] as String;
@@ -197,11 +196,11 @@ class EmergencyFirestoreService {
     }.contains(status)) {
       throw ArgumentError('The emergency job status is invalid.');
     }
-    final result = await _functions
-        .httpsCallable('updateEmergencyJobStatus')
-        .call({'requestId': requestId, 'status': status});
-    final data = result.data;
-    if (data is! Map || data['status'] != status) {
+    final data = await _apiClient.post('/api/emergency/status', {
+      'requestId': requestId,
+      'status': status,
+    });
+    if (data['status'] != status) {
       throw StateError('The emergency status update was not confirmed.');
     }
   }
@@ -223,15 +222,12 @@ class EmergencyFirestoreService {
         longitude > 180) {
       throw ArgumentError('A valid GPS coordinate is required.');
     }
-    final result = await _functions
-        .httpsCallable('updateEmergencyTechnicianLocation')
-        .call({
-          'requestId': requestId,
-          'latitude': latitude,
-          'longitude': longitude,
-        });
-    final data = result.data;
-    if (data is! Map || data['updated'] != true) {
+    final data = await _apiClient.post('/api/emergency/location', {
+      'requestId': requestId,
+      'latitude': latitude,
+      'longitude': longitude,
+    });
+    if (data['updated'] != true) {
       throw StateError('The location update was not confirmed by the backend.');
     }
   }
@@ -241,11 +237,10 @@ class EmergencyFirestoreService {
     if (requestId.trim().isEmpty) {
       throw ArgumentError('An emergency request ID is required.');
     }
-    final result = await _functions
-        .httpsCallable('stopEmergencyTechnicianLocationSharing')
-        .call({'requestId': requestId});
-    final data = result.data;
-    if (data is! Map || data['stopped'] != true) {
+    final data = await _apiClient.post('/api/emergency/location/stop', {
+      'requestId': requestId,
+    });
+    if (data['stopped'] != true) {
       throw StateError('The location stop was not confirmed by the backend.');
     }
   }

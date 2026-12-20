@@ -1,15 +1,14 @@
-import 'package:cloud_functions/cloud_functions.dart';
-
 import '../model/technician_directory_profile.dart';
+import 'fixio_api_client.dart';
 
 class TechnicianProfileFunctionsService {
-  final FirebaseFunctions? _configuredFunctions;
+  final FixioApiClient? _configuredApiClient;
 
-  TechnicianProfileFunctionsService({FirebaseFunctions? functions})
-    : _configuredFunctions = functions;
+  TechnicianProfileFunctionsService({FixioApiClient? apiClient})
+    : _configuredApiClient = apiClient;
 
-  FirebaseFunctions get _functions =>
-      _configuredFunctions ?? FirebaseFunctions.instance;
+  late final FixioApiClient _apiClient =
+      _configuredApiClient ?? FixioApiClient();
 
   Future<TechnicianDirectoryPage> discoverTechnicians({
     String? serviceId,
@@ -27,14 +26,11 @@ class TechnicianProfileFunctionsService {
     request['pageSize'] = pageSize;
     if (cursor != null) request['cursor'] = cursor;
 
-    final result = await _functions
-        .httpsCallable('discoverTechnicians')
-        .call(request);
-    final response = result.data;
-    if (response is! Map) {
-      throw StateError('The technician discovery response is invalid.');
-    }
-    return TechnicianDirectoryPage.fromMap(Map<String, dynamic>.from(response));
+    final response = await _apiClient.post(
+      '/api/technicians/discover',
+      request,
+    );
+    return TechnicianDirectoryPage.fromMap(response);
   }
 
   Future<AssignedTechnicianProfile> getAssignedTechnicianProfile({
@@ -52,11 +48,11 @@ class TechnicianProfileFunctionsService {
     if (emergencyRequestId != null) {
       request['emergencyRequestId'] = emergencyRequestId;
     }
-    final result = await _functions
-        .httpsCallable('getAssignedTechnicianProfile')
-        .call(request);
-    final response = result.data;
-    if (response is! Map || response['technician'] is! Map) {
+    final response = await _apiClient.post(
+      '/api/technicians/assigned-profile',
+      request,
+    );
+    if (response['technician'] is! Map) {
       throw StateError('The assigned technician response is invalid.');
     }
 

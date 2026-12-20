@@ -123,7 +123,7 @@ void main() {
         int pageSize = 20,
         String? cursor,
       }) async {
-        if (cursor != null) throw StateError('Functions unavailable');
+        if (cursor != null) throw StateError('API unavailable');
         return TechnicianDirectoryPage(
           technicians: [_profile('tech-a')],
           nextCursor: 'cursor-1',
