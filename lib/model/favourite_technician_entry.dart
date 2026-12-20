@@ -1,4 +1,4 @@
-import 'technician_model.dart';
+import 'technician_directory_profile.dart';
 
 class FavouriteTechnicianEntry {
   const FavouriteTechnicianEntry({
@@ -7,5 +7,5 @@ class FavouriteTechnicianEntry {
   });
 
   final String technicianId;
-  final Technician? technician;
+  final TechnicianDirectoryProfile? technician;
 }

@@ -1,0 +1,668 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer as createNetServer } from 'node:net';
+import { afterEach, describe, it } from 'node:test';
+
+import { createApp, startServer } from '../src/server.js';
+
+const allowedOrigins = ['https://app.fixio.test'];
+const fieldValue = {
+  serverTimestamp: () => ({ serverTimestamp: true }),
+};
+const servers = new Set();
+
+class Snapshot {
+  constructor(id, value) {
+    this.id = id;
+    this.exists = value != null;
+    this.value = value == null ? undefined : structuredClone(value);
+  }
+
+  data() {
+    return this.value == null ? undefined : structuredClone(this.value);
+  }
+}
+
+class DocumentReference {
+  constructor(db, collectionName, id) {
+    this.db = db;
+    this.collectionName = collectionName;
+    this.id = id;
+  }
+
+  get() {
+    return Promise.resolve(
+      new Snapshot(this.id, this.db.getValue(this.collectionName, this.id)),
+    );
+  }
+
+  collection(collectionName) {
+    return this.db.collection(
+      `${this.collectionName}/${this.id}/${collectionName}`,
+    );
+  }
+}
+
+class Query {
+  constructor(db, collectionName, filters = [], cursor = null, pageLimit = Infinity) {
+    this.db = db;
+    this.collectionName = collectionName;
+    this.filters = filters;
+    this.cursor = cursor;
+    this.pageLimit = pageLimit;
+  }
+
+  doc(id) {
+    return new DocumentReference(this.db, this.collectionName, id);
+  }
+
+  where(field, operator, value) {
+    return new Query(
+      this.db,
+      this.collectionName,
+      [...this.filters, { field, operator, value }],
+      this.cursor,
+      this.pageLimit,
+    );
+  }
+
+  orderBy() {
+    return this;
+  }
+
+  startAfter(cursor) {
+    return new Query(
+      this.db,
+      this.collectionName,
+      this.filters,
+      typeof cursor === 'string' ? cursor : cursor.id,
+      this.pageLimit,
+    );
+  }
+
+  limit(pageLimit) {
+    return new Query(
+      this.db,
+      this.collectionName,
+      this.filters,
+      this.cursor,
+      pageLimit,
+    );
+  }
+
+  async get() {
+    let documents = [
+      ...(this.db.collections.get(this.collectionName) ?? new Map()),
+    ]
+      .filter(([, data]) =>
+        this.filters.every(({ field, operator, value }) => {
+          if (operator === '==') return data[field] === value;
+          if (operator === 'array-contains') {
+            return Array.isArray(data[field]) && data[field].includes(value);
+          }
+          throw new Error(`Unsupported query operator: ${operator}`);
+        }),
+      )
+      .map(([id, data]) => new Snapshot(id, data))
+      .sort((left, right) => left.id.localeCompare(right.id));
+
+    if (this.cursor != null) {
+      documents = documents.filter((document) => document.id > this.cursor);
+    }
+    documents = documents.slice(0, this.pageLimit);
+    return {
+      docs: documents,
+      size: documents.length,
+      empty: documents.length === 0,
+    };
+  }
+}
+
+class MemoryFirestore {
+  constructor() {
+    this.collections = new Map();
+  }
+
+  collection(collectionName) {
+    return new Query(this, collectionName);
+  }
+
+  put(collectionName, id, value) {
+    if (!this.collections.has(collectionName)) {
+      this.collections.set(collectionName, new Map());
+    }
+    this.collections.get(collectionName).set(id, structuredClone(value));
+  }
+
+  getValue(collectionName, id) {
+    return this.collections.get(collectionName)?.get(id);
+  }
+
+  deleteValue(collectionName, id) {
+    this.collections.get(collectionName)?.delete(id);
+  }
+
+  async runTransaction(work) {
+    const writes = [];
+    const transaction = {
+      get: (reference) => reference.get(),
+      update: (reference, value) => writes.push(['update', reference, value]),
+      set: (reference, value) => writes.push(['set', reference, value]),
+      delete: (reference) => writes.push(['delete', reference]),
+    };
+    const result = await work(transaction);
+    for (const [operation, reference, value] of writes) {
+      if (operation === 'delete') {
+        this.deleteValue(reference.collectionName, reference.id);
+        continue;
+      }
+      const current =
+        this.getValue(reference.collectionName, reference.id) ?? {};
+      if (!this.collections.has(reference.collectionName)) {
+        this.collections.set(reference.collectionName, new Map());
+      }
+      this.collections.get(reference.collectionName).set(reference.id, {
+        ...current,
+        ...structuredClone(value),
+      });
+    }
+    return result;
+  }
+}
+
+function technician(overrides = {}) {
+  return {
+    uid: 'tech-1',
+    name: 'Technician One',
+    phone: '+977 9810000000',
+    email: 'private@example.test',
+    photoUrl: 'private-photo-url',
+    serviceIds: ['plumbing'],
+    workType: 'Independent Contractor',
+    verificationStatus: 'approved',
+    isAvailable: true,
+    rating: 4.5,
+    reviewCount: 12,
+    experienceYears: 5,
+    completedJobs: 20,
+    latitude: 27.71,
+    longitude: 85.3,
+    serviceRadiusKm: 5,
+    activeEmergencyRequestId: null,
+    ...overrides,
+  };
+}
+
+function emergencyRequest(overrides = {}) {
+  return {
+    customerId: 'customer-1',
+    category: 'Burst Pipe / Flooding',
+    status: 'pending',
+    assignedTechnicianId: null,
+    latitude: 27.7,
+    longitude: 85.3,
+    ...overrides,
+  };
+}
+
+function createTestApp(db) {
+  const uidByToken = new Map([
+    ['customer-token', 'customer-1'],
+    ['technician-token', 'tech-1'],
+    ['other-technician-token', 'tech-2'],
+    ['other-token', 'customer-2'],
+  ]);
+  return createApp({
+    allowedOrigins,
+    db,
+    fieldValue,
+    verifyIdToken: async (token) => {
+      if (token === 'invalid-token') {
+        throw Object.assign(new Error('Invalid token'), {
+          code: 'auth/invalid-id-token',
+        });
+      }
+      if (token === 'expired-token') {
+        throw Object.assign(new Error('Expired token'), {
+          code: 'auth/id-token-expired',
+        });
+      }
+      const uid = uidByToken.get(token);
+      if (uid == null) {
+        throw Object.assign(new Error('Invalid token'), {
+          code: 'auth/invalid-id-token',
+        });
+      }
+      return { uid };
+    },
+  });
+}
+
+async function withServer(app, callback) {
+  const server = app.listen(0, '127.0.0.1');
+  servers.add(server);
+  await once(server, 'listening');
+  const address = server.address();
+  try {
+    await callback(`http://127.0.0.1:${address.port}`);
+  } finally {
+    servers.delete(server);
+    await new Promise((resolve, reject) => {
+      server.close((error) => (error == null ? resolve() : reject(error)));
+    });
+  }
+}
+
+async function getAvailablePort() {
+  const probe = createNetServer();
+  probe.listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  await new Promise((resolve, reject) => {
+    probe.close((error) => (error == null ? resolve() : reject(error)));
+  });
+  return port;
+}
+
+async function post(baseUrl, path, body, token = 'customer-token') {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: 'POST',
+    headers: {
+      ...(token == null ? {} : { Authorization: `Bearer ${token}` }),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  return { response, body: await response.json() };
+}
+
+afterEach(async () => {
+  await Promise.all(
+    [...servers].map(
+      (server) =>
+        new Promise((resolve) => {
+          server.close(() => resolve());
+        }),
+    ),
+  );
+  servers.clear();
+});
+
+describe('Express API callable migrations', () => {
+  it('requires Firebase authentication on all six endpoints', async () => {
+    const endpoints = [
+      ['/api/emergency/dispatch', { requestId: 'request-1' }],
+      ['/api/emergency/status', { requestId: 'request-1', status: 'accepted' }],
+      ['/api/emergency/location', {
+        requestId: 'request-1',
+        latitude: 27.7,
+        longitude: 85.3,
+      }],
+      ['/api/emergency/location/stop', { requestId: 'request-1' }],
+      ['/api/technicians/discover', {}],
+      ['/api/technicians/assigned-profile', {
+        emergencyRequestId: 'request-1',
+        technicianId: 'tech-1',
+      }],
+    ];
+
+    await withServer(createTestApp(new MemoryFirestore()), async (baseUrl) => {
+      for (const [path, body] of endpoints) {
+        const { response, body: result } = await post(baseUrl, path, body, null);
+        assert.equal(response.status, 401, path);
+        assert.equal(result.error.code, 'unauthenticated', path);
+      }
+    });
+  });
+
+  it('rejects invalid and expired Firebase tokens on all six endpoints', async () => {
+    const endpoints = [
+      ['/api/emergency/dispatch', { requestId: 'request-1' }],
+      ['/api/emergency/status', { requestId: 'request-1', status: 'accepted' }],
+      ['/api/emergency/location', {
+        requestId: 'request-1',
+        latitude: 27.7,
+        longitude: 85.3,
+      }],
+      ['/api/emergency/location/stop', { requestId: 'request-1' }],
+      ['/api/technicians/discover', {}],
+      ['/api/technicians/assigned-profile', {
+        emergencyRequestId: 'request-1',
+        technicianId: 'tech-1',
+      }],
+    ];
+
+    await withServer(createTestApp(new MemoryFirestore()), async (baseUrl) => {
+      for (const token of ['invalid-token', 'expired-token']) {
+        for (const [path, body] of endpoints) {
+          const { response, body: result } = await post(
+            baseUrl,
+            path,
+            body,
+            token,
+          );
+          assert.equal(response.status, 401, `${token} ${path}`);
+          assert.equal(result.error.code, 'unauthenticated', `${token} ${path}`);
+        }
+      }
+    });
+  });
+
+  it('rejects invalid input on all six endpoints', async () => {
+    const endpoints = [
+      ['/api/emergency/dispatch', { requestId: '' }],
+      ['/api/emergency/status', { requestId: '', status: 'accepted' }],
+      ['/api/emergency/location', {
+        requestId: 'request-1',
+        latitude: 91,
+        longitude: 0,
+      }],
+      ['/api/emergency/location/stop', {}],
+      ['/api/technicians/discover', { pageSize: 21 }],
+      ['/api/technicians/assigned-profile', { technicianId: 'tech-1' }],
+    ];
+
+    await withServer(createTestApp(new MemoryFirestore()), async (baseUrl) => {
+      for (const [path, body] of endpoints) {
+        const { response, body: result } = await post(baseUrl, path, body);
+        assert.equal(response.status, 400, path);
+        assert.equal(result.error.code, 'invalid-argument', path);
+      }
+    });
+  });
+
+  it('dispatches only for the token owner and ignores body-supplied identity', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest());
+    db.put('technicians', 'tech-1', technician());
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const denied = await post(
+        baseUrl,
+        '/api/emergency/dispatch',
+        { requestId: 'request-1', uid: 'customer-1' },
+        'other-token',
+      );
+      assert.equal(denied.response.status, 403);
+      assert.equal(denied.body.error.code, 'permission-denied');
+
+      const assigned = await post(
+        baseUrl,
+        '/api/emergency/dispatch',
+        { requestId: 'request-1', uid: 'customer-2' },
+      );
+      assert.equal(assigned.response.status, 200);
+      assert.deepEqual(assigned.body, {
+        status: 'assigned',
+        technicianId: 'tech-1',
+      });
+      assert.equal(
+        db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
+        'request-1',
+      );
+    });
+  });
+
+  it('updates status only for the assigned technician', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest({
+      status: 'assigned',
+      assignedTechnicianId: 'tech-1',
+    }));
+    db.put('technicians', 'tech-1', technician({
+      activeEmergencyRequestId: 'request-1',
+      isAvailable: false,
+    }));
+    db.put('technicians', 'tech-2', technician({
+      uid: 'tech-2',
+      activeEmergencyRequestId: null,
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const denied = await post(
+        baseUrl,
+        '/api/emergency/status',
+        { requestId: 'request-1', status: 'accepted' },
+        'other-technician-token',
+      );
+      assert.equal(denied.response.status, 403);
+
+      const accepted = await post(
+        baseUrl,
+        '/api/emergency/status',
+        { requestId: 'request-1', status: 'accepted', uid: 'customer-1' },
+        'technician-token',
+      );
+      assert.equal(accepted.response.status, 200);
+      assert.deepEqual(accepted.body, { status: 'accepted' });
+    });
+  });
+
+  it('writes location only for the assigned technician with valid coordinates', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest({
+      status: 'accepted',
+      assignedTechnicianId: 'tech-1',
+    }));
+    db.put('technicians', 'tech-1', technician({
+      activeEmergencyRequestId: 'request-1',
+      isAvailable: false,
+    }));
+    db.put('technicians', 'tech-2', technician({
+      uid: 'tech-2',
+      activeEmergencyRequestId: null,
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const denied = await post(
+        baseUrl,
+        '/api/emergency/location',
+        { requestId: 'request-1', latitude: 27.7, longitude: 85.3 },
+        'other-technician-token',
+      );
+      assert.equal(denied.response.status, 403);
+
+      const written = await post(
+        baseUrl,
+        '/api/emergency/location',
+        { requestId: 'request-1', latitude: 27.71, longitude: 85.32 },
+        'technician-token',
+      );
+      assert.equal(written.response.status, 200);
+      assert.deepEqual(written.body, { updated: true });
+      const location = db.getValue(
+        'emergency_requests/request-1/tracking',
+        'latest',
+      );
+      assert.equal(location.technicianId, 'tech-1');
+      assert.equal(location.latitude, 27.71);
+      assert.equal(location.longitude, 85.32);
+    });
+  });
+
+  it('stops location sharing only for the assigned technician', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest({
+      status: 'accepted',
+      assignedTechnicianId: 'tech-1',
+    }));
+    db.put('technicians', 'tech-1', technician({
+      activeEmergencyRequestId: 'request-1',
+      isAvailable: false,
+    }));
+    db.put('technicians', 'tech-2', technician({
+      uid: 'tech-2',
+      activeEmergencyRequestId: null,
+    }));
+    db.put('emergency_requests/request-1/tracking', 'latest', {
+      requestId: 'request-1',
+      technicianId: 'tech-1',
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const denied = await post(
+        baseUrl,
+        '/api/emergency/location/stop',
+        { requestId: 'request-1' },
+        'other-technician-token',
+      );
+      assert.equal(denied.response.status, 403);
+
+      const stopped = await post(
+        baseUrl,
+        '/api/emergency/location/stop',
+        { requestId: 'request-1' },
+        'technician-token',
+      );
+      assert.equal(stopped.response.status, 200);
+      assert.deepEqual(stopped.body, { stopped: true });
+      assert.equal(
+        db.getValue('emergency_requests/request-1/tracking', 'latest'),
+        undefined,
+      );
+    });
+  });
+
+  it('returns approved discovery profiles without private technician fields', async () => {
+    const db = new MemoryFirestore();
+    db.put('technicians', 'tech-1', technician());
+    db.put('technicians', 'pending', technician({
+      uid: 'pending',
+      verificationStatus: 'pending',
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/technicians/discover',
+        { serviceId: 'plumbing', pageSize: 10 },
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(body.technicians.map((profile) => profile.technicianId), [
+        'tech-1',
+      ]);
+      assert.deepEqual(Object.keys(body.technicians[0]).sort(), [
+        'completedJobs',
+        'experienceYears',
+        'isAvailable',
+        'name',
+        'rating',
+        'reviewCount',
+        'serviceIds',
+        'technicianId',
+        'verificationStatus',
+        'workType',
+      ]);
+      assert.equal(body.hasMore, false);
+      assert.equal(body.nextCursor, null);
+    });
+  });
+
+  it('returns assigned emergency contact data only to the owning customer', async () => {
+    const db = new MemoryFirestore();
+    db.put('technicians', 'tech-1', technician({
+      activeEmergencyRequestId: 'request-1',
+    }));
+    db.put('emergency_requests', 'request-1', emergencyRequest({
+      status: 'accepted',
+      assignedTechnicianId: 'tech-1',
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const denied = await post(
+        baseUrl,
+        '/api/technicians/assigned-profile',
+        { emergencyRequestId: 'request-1', technicianId: 'tech-1' },
+        'other-token',
+      );
+      assert.equal(denied.response.status, 403);
+
+      const authorized = await post(
+        baseUrl,
+        '/api/technicians/assigned-profile',
+        { emergencyRequestId: 'request-1', technicianId: 'tech-1' },
+      );
+      assert.equal(authorized.response.status, 200);
+      assert.deepEqual(authorized.body, {
+        technician: {
+          technicianId: 'tech-1',
+          name: 'Technician One',
+          phone: '+977 9810000000',
+        },
+      });
+    });
+  });
+
+  it('starts in production mode on the configured PORT and serves health', async () => {
+    const port = await getAvailablePort();
+    const keys = [
+      'NODE_ENV',
+      'PORT',
+      'FIREBASE_PROJECT_ID',
+      'CORS_ALLOWED_ORIGINS',
+    ];
+    const originalValues = new Map(
+      keys.map((key) => [key, process.env[key]]),
+    );
+    Object.assign(process.env, {
+      NODE_ENV: 'production',
+      PORT: String(port),
+      FIREBASE_PROJECT_ID: 'fixio-test',
+      CORS_ALLOWED_ORIGINS: allowedOrigins.join(','),
+    });
+    let server;
+    try {
+      server = await startServer({
+        firebaseInitializer: async ({ env }) => {
+          assert.equal(env, process.env);
+          return {
+            auth: {
+              verifyIdToken: async () => ({ uid: 'customer-1' }),
+            },
+            db: new MemoryFirestore(),
+          };
+        },
+      });
+      servers.add(server);
+      if (!server.listening) await once(server, 'listening');
+      assert.equal(server.address().port, port);
+      const response = await fetch(`http://127.0.0.1:${port}/health`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { status: 'ok' });
+    } finally {
+      if (server != null) {
+        servers.delete(server);
+        await new Promise((resolve, reject) => {
+          server.close((error) => (error == null ? resolve() : reject(error)));
+        });
+      }
+      for (const [key, value] of originalValues) {
+        if (value == null) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  it('returns generic errors without exposing internal error details', async () => {
+    const db = {
+      collection() {
+        throw new Error('sensitive database implementation detail');
+      },
+    };
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/emergency/dispatch',
+        { requestId: 'request-1' },
+      );
+      assert.equal(response.status, 500);
+      assert.deepEqual(body, {
+        error: {
+          code: 'internal',
+          message: 'An internal server error occurred.',
+        },
+      });
+      assert.equal(JSON.stringify(body).includes('sensitive'), false);
+    });
+  });
+});

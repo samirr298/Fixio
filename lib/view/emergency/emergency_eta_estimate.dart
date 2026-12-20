@@ -1,288 +1,161 @@
 import 'package:flutter/material.dart';
-import 'emergency_location.dart';
+
+import '../../model/emergency_request_model.dart';
+import 'contact_emergency_technician_screen.dart';
+import 'emergency_request_stream.dart';
+import 'receive_emergency_updates_screen.dart';
+import 'track_technician_arrival.dart';
 
 class EmergencyEtaEstimateScreen extends StatelessWidget {
-  const EmergencyEtaEstimateScreen({super.key});
+  final String requestId;
+
+  const EmergencyEtaEstimateScreen({super.key, required this.requestId});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[50],
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black87),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
-            Text(
-              'Emergency ETA & Cost Estimate',
-              style: TextStyle(
-                color: Colors.black87,
-                fontWeight: FontWeight.bold,
-                fontSize: 17,
-              ),
-            ),
-            Text(
-              'US-18 • Epic 11 (Emergency Pricing)',
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ETA Banner Card
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0066FF), Color(0xFF0040DD)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.blue.withValues(alpha: 0.3),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.access_time_filled, color: Colors.white, size: 32),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text(
-                          'Estimated Arrival: 25 - 35 mins',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 18,
-                          ),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Nearest licensed master technician dispatched within 2.4 km radius.',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12.5,
-                            height: 1.3,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Cost Estimate Breakdown Header
-            const Text(
-              'Emergency Pricing Breakdown',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Transparent upfront emergency rates with no hidden fees.',
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Pricing Items Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Column(
-                children: [
-                  _buildPriceRow('Emergency Priority Dispatch', '\$40.00'),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 10),
-                    child: Divider(height: 1, color: Colors.grey),
-                  ),
-                  _buildPriceRow('Diagnostic & Safety Triage Fee', '\$35.00'),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 10),
-                    child: Divider(height: 1, color: Colors.grey),
-                  ),
-                  _buildPriceRow('Estimated Labor (First Hour)', '\$50.00'),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 10),
-                    child: Divider(height: 1, color: Colors.grey),
-                  ),
-                  _buildPriceRow('Parts & Materials (Variable)', 'As Needed'),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Divider(height: 1.5, color: Colors.black12),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: const [
-                      Text(
-                        'Total Estimated Starting Cost',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      Text(
-                        '\$125.00*',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
-                          color: Colors.blue,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Upfront Guarantee Box
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.blue.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.blue.withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.verified_user, color: Colors.blue, size: 22),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text(
-                          'Fixio Upfront Pricing Guarantee',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            color: Colors.black87,
-                          ),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'You will receive a final confirmed quote from the technician before any physical repair work or parts replacement begins.',
-                          style: TextStyle(
-                            color: Colors.grey,
-                            fontSize: 12.5,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 100),
-          ],
-        ),
-      ),
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -4),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          child: SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const EmergencyLocationScreen()),
-                );
-              },
-              icon: const Icon(Icons.arrow_forward, size: 18),
-              label: const Text(
-                'Confirm Estimate & Track Arrival',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                ),
-              ),
-            ),
-          ),
-        ),
+      appBar: AppBar(title: const Text('Emergency estimate')),
+      body: EmergencyRequestStream(
+        requestId: requestId,
+        builder: (context, request) => _EmergencyEstimateBody(request: request),
       ),
     );
   }
+}
 
-  Widget _buildPriceRow(String title, String price) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+class _EmergencyEstimateBody extends StatelessWidget {
+  final EmergencyRequestModel request;
+
+  const _EmergencyEstimateBody({required this.request});
+
+  @override
+  Widget build(BuildContext context) {
+    final eta = request.estimatedEtaMinutes;
+    final cost = request.estimatedCostNpr;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
       children: [
         Text(
-          title,
-          style: const TextStyle(
-            color: Colors.black87,
-            fontSize: 14,
+          request.category.isEmpty ? 'Emergency request' : request.category,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          request.description.isEmpty
+              ? 'Description unavailable'
+              : request.description,
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.info_outline),
+                title: const Text('Request status'),
+                subtitle: Text(emergencyStatusLabel(request.status)),
+              ),
+              if (request.assignedAt != null)
+                ListTile(
+                  leading: const Icon(Icons.person_add_alt_1_outlined),
+                  title: const Text('Technician assigned at'),
+                  subtitle: Text(
+                    emergencyTimestampLabel(context, request.assignedAt),
+                  ),
+                ),
+              ListTile(
+                leading: const Icon(Icons.location_on_outlined),
+                title: const Text('Emergency address'),
+                subtitle: Text(
+                  request.address.isEmpty
+                      ? 'Address unavailable'
+                      : request.address,
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.access_time),
+                title: const Text('Estimated arrival'),
+                subtitle: Text(
+                  eta == null
+                      ? 'Not provided'
+                      : '~${eta.toStringAsFixed(0)} minutes',
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.payments_outlined),
+                title: const Text('Approximate service estimate'),
+                subtitle: Text(
+                  cost == null
+                      ? 'Not provided'
+                      : 'NPR ${cost.toStringAsFixed(0)}',
+                ),
+              ),
+            ],
           ),
         ),
-        Text(
-          price,
-          style: const TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 14,
-            color: Colors.black87,
+        const SizedBox(height: 8),
+        const Text(
+          'ETA and cost are shown only when provided by a trusted backend. Any cost shown is approximate, not a confirmed charge. This app does not calculate either value.',
+          style: TextStyle(color: Colors.black54),
+        ),
+        const SizedBox(height: 20),
+        _FeatureButton(
+          icon: Icons.directions,
+          label: 'Track technician arrival',
+          onPressed: () => _open(
+            context,
+            TrackTechnicianArrivalScreen(requestId: request.id),
+          ),
+        ),
+        _FeatureButton(
+          icon: Icons.phone_outlined,
+          label: 'Contact assigned technician',
+          onPressed: () => _open(
+            context,
+            ContactEmergencyTechnicianScreen(requestId: request.id),
+          ),
+        ),
+        _FeatureButton(
+          icon: Icons.notifications_outlined,
+          label: 'View emergency updates',
+          onPressed: () => _open(
+            context,
+            ReceiveEmergencyUpdatesScreen(requestId: request.id),
           ),
         ),
       ],
+    );
+  }
+
+  void _open(BuildContext context, Widget page) {
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+  }
+}
+
+class _FeatureButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  const _FeatureButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.all(16),
+        ),
+      ),
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:fixio/model/technician_model.dart';
+import 'package:fixio/model/technician_directory_profile.dart';
 import 'package:fixio/repository/technician_repository.dart';
 import 'package:fixio/repository/technician_repository_impl.dart';
 import 'package:fixio/services/technician_firestore_service.dart';
@@ -229,11 +230,25 @@ class _MemoryTechnicianRepository implements TechnicianRepository {
       const Stream.empty();
 
   @override
-  Future<List<Technician>> getTechnicians() async => [];
+  Future<TechnicianDirectoryPage> discoverTechnicians({
+    String? serviceId,
+    List<String>? technicianIds,
+    double? latitude,
+    double? longitude,
+    int pageSize = 20,
+    String? cursor,
+  }) async => const TechnicianDirectoryPage(
+    technicians: [],
+    nextCursor: null,
+    hasMore: false,
+  );
 
   @override
-  Future<List<Technician>> getTechniciansByService(String serviceId) async =>
-      [];
+  Future<AssignedTechnicianProfile> getAssignedTechnicianProfile({
+    required String technicianId,
+    String? bookingId,
+    String? emergencyRequestId,
+  }) async => throw UnimplementedError();
 
   @override
   Future<void> saveWorkingHours({

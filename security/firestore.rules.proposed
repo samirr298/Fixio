@@ -1,0 +1,702 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function ownsUser(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.get('admin', false) == true;
+    }
+
+    function isApprovedTechnician(technicianId) {
+      return signedIn()
+        && technicianId is string
+        && exists(/databases/$(database)/documents/technicians/$(technicianId))
+        && get(/databases/$(database)/documents/technicians/$(technicianId))
+          .data.verificationStatus == 'approved';
+    }
+
+    function isBookingCustomer(booking) {
+      return signedIn() && booking.customerId == request.auth.uid;
+    }
+
+    function isAssignedBookingTechnician(booking) {
+      return signedIn()
+        && booking.assignedTechnicianId is string
+        && booking.assignedTechnicianId == request.auth.uid
+        && isApprovedTechnician(request.auth.uid);
+    }
+
+    function isBookingParticipant(booking) {
+      return isBookingCustomer(booking)
+        || isAssignedBookingTechnician(booking);
+    }
+
+    function isEmergencyCustomer(emergency) {
+      return signedIn() && emergency.customerId == request.auth.uid;
+    }
+
+    function isAssignedEmergencyTechnician(emergency) {
+      return signedIn()
+        && emergency.assignedTechnicianId is string
+        && emergency.assignedTechnicianId == request.auth.uid
+        && isApprovedTechnician(request.auth.uid);
+    }
+
+    function isEmergencyParticipant(emergency) {
+      return isEmergencyCustomer(emergency)
+        || isAssignedEmergencyTechnician(emergency);
+    }
+
+    function isValidCanonicalServiceId(serviceId) {
+      return serviceId in [
+        'plumbing',
+        'electrical',
+        'heating_ac',
+        'appliances',
+        'carpentry',
+        'painting'
+      ];
+    }
+
+    function validNewBooking(data) {
+      return signedIn()
+        && data.keys().hasAll([
+          'customerId',
+          'customerName',
+          'customerPhone',
+          'serviceId',
+          'serviceName',
+          'serviceTitle',
+          'category',
+          'description',
+          'address',
+          'latitude',
+          'longitude',
+          'appointmentDate',
+          'appointmentTime',
+          'status',
+          'assignedTechnicianId',
+          'isEmergency',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'customerId',
+          'customerName',
+          'customerPhone',
+          'serviceId',
+          'serviceName',
+          'serviceTitle',
+          'category',
+          'description',
+          'address',
+          'latitude',
+          'longitude',
+          'appointmentDate',
+          'appointmentTime',
+          'status',
+          'assignedTechnicianId',
+          'isEmergency',
+          'createdAt',
+          'updatedAt',
+          'accessNotes',
+          'rescheduleReason'
+        ])
+        && data.customerId == request.auth.uid
+        && data.customerName is string
+        && data.customerName.size() > 0
+        && data.customerPhone is string
+        && data.customerPhone.size() > 0
+        && isValidCanonicalServiceId(data.serviceId)
+        && data.serviceName is string
+        && data.serviceName.size() > 0
+        && data.serviceTitle is string
+        && data.serviceTitle.size() > 0
+        && data.category is string
+        && data.category.size() > 0
+        && data.description is string
+        && data.description.size() >= 10
+        && data.address is string
+        && data.address.size() > 0
+        && data.latitude is number
+        && data.latitude >= -90
+        && data.latitude <= 90
+        && data.longitude is number
+        && data.longitude >= -180
+        && data.longitude <= 180
+        && data.appointmentDate is timestamp
+        && data.appointmentTime is string
+        && data.appointmentTime.size() > 0
+        && data.status == 'pending'
+        && data.assignedTechnicianId == null
+        && data.isEmergency == false
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && (!('accessNotes' in data) || data.accessNotes is string)
+        && (!('rescheduleReason' in data)
+          || data.rescheduleReason is string);
+    }
+
+    function bookingStatusIsMutable(status) {
+      return status in [
+        'pending',
+        'assigned',
+        'accepted',
+        'confirmed',
+        'rescheduled'
+      ];
+    }
+
+    function customerBookingCancellation() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return isBookingCustomer(resource.data)
+        && bookingStatusIsMutable(resource.data.status)
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.assignedTechnicianId
+          == resource.data.assignedTechnicianId
+        && request.resource.data.status == 'cancelled'
+        && changed.hasOnly([
+          'status',
+          'cancellationReason',
+          'cancelledAt',
+          'updatedAt'
+        ])
+        && request.resource.data.cancellationReason is string
+        && request.resource.data.cancellationReason.size() > 0
+        && request.resource.data.cancelledAt == request.time
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function assignedTechnicianBookingStatusUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return isAssignedBookingTechnician(resource.data)
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.assignedTechnicianId == request.auth.uid
+        && (
+          (resource.data.status == 'assigned'
+            && request.resource.data.status == 'accepted')
+          || (resource.data.status == 'accepted'
+            && request.resource.data.status == 'completed')
+        )
+        && changed.hasOnly(['status', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function customerBookingReschedule() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return isBookingCustomer(resource.data)
+        && resource.data.status in [
+          'pending',
+          'accepted',
+          'confirmed',
+          'rescheduled'
+        ]
+        && resource.data.assignedTechnicianId == null
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.assignedTechnicianId == null
+        && request.resource.data.status == 'rescheduled'
+        && changed.hasOnly([
+          'appointmentDate',
+          'appointmentTime',
+          'status',
+          'updatedAt',
+          'rescheduleReason'
+        ])
+        && request.resource.data.appointmentDate is timestamp
+        && request.resource.data.appointmentTime is string
+        && request.resource.data.appointmentTime.size() > 0
+        && request.resource.data.updatedAt == request.time
+        && (!('rescheduleReason' in request.resource.data)
+          || request.resource.data.rescheduleReason is string);
+    }
+
+    function validNewEmergency(data) {
+      return signedIn()
+        && data.keys().hasAll([
+          'customerId',
+          'customerName',
+          'customerPhone',
+          'category',
+          'description',
+          'latitude',
+          'longitude',
+          'address',
+          'status',
+          'assignedTechnicianId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'customerId',
+          'customerName',
+          'customerPhone',
+          'category',
+          'description',
+          'latitude',
+          'longitude',
+          'address',
+          'status',
+          'assignedTechnicianId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.customerId == request.auth.uid
+        && data.customerName is string
+        && data.customerName.size() > 0
+        && data.customerPhone is string
+        && data.customerPhone.size() > 0
+        && data.category is string
+        && data.category.size() > 0
+        && data.description is string
+        && data.description.size() > 0
+        && data.latitude is number
+        && data.latitude >= -90
+        && data.latitude <= 90
+        && data.longitude is number
+        && data.longitude >= -180
+        && data.longitude <= 180
+        && data.address is string
+        && data.address.size() > 0
+        && data.status == 'pending'
+        && data.assignedTechnicianId == null
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function validNewUser(userId) {
+      let data = request.resource.data;
+      return ownsUser(userId)
+        && data.keys().hasAll([
+          'uid',
+          'fullName',
+          'email',
+          'phone',
+          'role'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'fullName',
+          'email',
+          'phone',
+          'role',
+          'address',
+          'pushNotificationsEnabled',
+          'smsNotificationsEnabled',
+          'preferredLanguage'
+        ])
+        && data.uid == userId
+        && data.fullName is string
+        && data.fullName.size() > 0
+        && data.email is string
+        && data.email.size() > 0
+        && data.phone is string
+        && data.phone.size() > 0
+        && data.role in ['Customer', 'Technician', 'customer', 'technician']
+        && (!('address' in data) || data.address is string)
+        && (!('pushNotificationsEnabled' in data)
+          || data.pushNotificationsEnabled is bool)
+        && (!('smsNotificationsEnabled' in data)
+          || data.smsNotificationsEnabled is bool)
+        && (!('preferredLanguage' in data)
+          || (data.preferredLanguage is string
+            && data.preferredLanguage.size() > 0));
+    }
+
+    function validUserUpdate(userId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return ownsUser(userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.uid == userId
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.role == resource.data.role
+        && changed.hasOnly([
+          'fullName',
+          'phone',
+          'address',
+          'pushNotificationsEnabled',
+          'smsNotificationsEnabled',
+          'preferredLanguage'
+        ])
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() > 0
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() > 0
+        && (!('address' in request.resource.data)
+          || request.resource.data.address is string)
+        && (!('pushNotificationsEnabled' in request.resource.data)
+          || request.resource.data.pushNotificationsEnabled is bool)
+        && (!('smsNotificationsEnabled' in request.resource.data)
+          || request.resource.data.smsNotificationsEnabled is bool)
+        && (!('preferredLanguage' in request.resource.data)
+          || (request.resource.data.preferredLanguage is string
+            && request.resource.data.preferredLanguage.size() > 0));
+    }
+
+    function validNewService(serviceId) {
+      let data = request.resource.data;
+      return isAdmin()
+        && isValidCanonicalServiceId(serviceId)
+        && data.keys().hasAll(['title', 'categoryId', 'isActive'])
+        && data.keys().hasOnly(['title', 'categoryId', 'isActive'])
+        && data.title is string
+        && data.title.size() > 0
+        && data.categoryId is string
+        && data.categoryId.size() > 0
+        && exists(
+          /databases/$(database)/documents/service_categories/$(data.categoryId)
+        )
+        && data.isActive is bool;
+    }
+
+    function validNewServiceCategory(data) {
+      return isAdmin()
+        && data.keys().hasAll(['title', 'icon', 'subServices', 'isPopular'])
+        && data.keys().hasOnly(['title', 'icon', 'subServices', 'isPopular'])
+        && data.title is string
+        && data.title.size() > 0
+        && data.icon is string
+        && data.icon.size() > 0
+        && data.subServices is list
+        && data.isPopular is bool;
+    }
+
+    function customerEmergencyCancellation() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return isEmergencyCustomer(resource.data)
+        && resource.data.status == 'pending'
+        && resource.data.assignedTechnicianId == null
+        && request.resource.data.status == 'cancelled'
+        && changed.hasOnly(['status']);
+    }
+
+    function slotBookingPath(bookingId) {
+      return /databases/$(database)/documents/bookings/$(bookingId);
+    }
+
+    function slotReservationPath(slotId) {
+      return /databases/$(database)/documents/slot_reservations/$(slotId);
+    }
+
+    function slotReadAllowed(slot) {
+      return slot.bookingId is string
+        && exists(slotBookingPath(slot.bookingId))
+        && isBookingParticipant(get(slotBookingPath(slot.bookingId)).data);
+    }
+
+    function customerMayReleaseSlot(slot) {
+      let bookingPath = slotBookingPath(slot.bookingId);
+      return signedIn()
+        && slot.bookingId is string
+        && existsAfter(bookingPath)
+        && getAfter(bookingPath).data.customerId == request.auth.uid
+        && getAfter(bookingPath).data.assignedTechnicianId
+          == slot.technicianId
+        && getAfter(bookingPath).data.status in ['cancelled', 'rescheduled'];
+    }
+
+    match /users/{userId} {
+      allow get: if ownsUser(userId);
+      allow list: if false;
+      allow create: if validNewUser(userId);
+      allow update: if validUserUpdate(userId);
+
+      allow delete: if false;
+
+      match /favourites/{technicianId} {
+        function validNewFavourite() {
+          return request.resource.data.keys().hasOnly([
+              'technicianId',
+              'addedAt'
+            ])
+            && request.resource.data.technicianId == technicianId
+            && request.resource.data.addedAt is timestamp;
+        }
+
+        function validFavouriteUpdate() {
+          let changed = request.resource.data.diff(resource.data)
+            .affectedKeys();
+          return changed.hasOnly(['technicianId', 'addedAt'])
+            && request.resource.data.technicianId == technicianId
+            && request.resource.data.addedAt is timestamp;
+        }
+
+        allow read: if ownsUser(userId);
+        allow create: if ownsUser(userId) && validNewFavourite();
+        allow update: if ownsUser(userId) && validFavouriteUpdate();
+        allow delete: if ownsUser(userId);
+      }
+    }
+
+    match /service_categories/{categoryId} {
+      allow read: if signedIn();
+      allow create: if validNewServiceCategory(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    match /services/{serviceId} {
+      allow read: if signedIn();
+      allow create: if validNewService(serviceId);
+      allow update, delete: if false;
+    }
+
+    match /technicians/{techId} {
+      allow get: if signedIn() && request.auth.uid == techId;
+      allow list: if false;
+
+      allow create: if signedIn()
+        && request.auth.uid == techId
+        && request.resource.data.keys().hasAll([
+          'uid',
+          'name',
+          'phone',
+          'serviceIds',
+          'workingHours',
+          'experienceYears',
+          'verificationStatus'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'name',
+          'phone',
+          'serviceIds',
+          'workingHours',
+          'workType',
+          'location',
+          'rating',
+          'reviewCount',
+          'experienceYears',
+          'completedJobs',
+          'verificationStatus',
+          'isAvailable',
+          'latitude',
+          'longitude',
+          'serviceRadiusKm',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.phone is string
+        && request.resource.data.serviceIds is list
+        && request.resource.data.serviceIds.size() > 0
+        && request.resource.data.serviceIds.hasOnly([
+          'plumbing',
+          'electrical',
+          'heating_ac',
+          'appliances',
+          'carpentry',
+          'painting'
+        ])
+        && request.resource.data.workingHours is map
+        && request.resource.data.experienceYears is int
+        && request.resource.data.experienceYears >= 0
+        && request.resource.data.verificationStatus == 'pending'
+        && (!('isAvailable' in request.resource.data)
+          || request.resource.data.isAvailable == false)
+        && (!('rating' in request.resource.data)
+          || request.resource.data.rating == 0)
+        && (!('reviewCount' in request.resource.data)
+          || request.resource.data.reviewCount == 0)
+        && (!('completedJobs' in request.resource.data)
+          || request.resource.data.completedJobs == 0)
+        && (
+          !('latitude' in request.resource.data)
+          && !('longitude' in request.resource.data)
+          || (
+            request.resource.data.latitude is number
+            && request.resource.data.latitude >= -90
+            && request.resource.data.latitude <= 90
+            && request.resource.data.longitude is number
+            && request.resource.data.longitude >= -180
+            && request.resource.data.longitude <= 180
+          )
+        )
+        && (!('serviceRadiusKm' in request.resource.data)
+          || (request.resource.data.serviceRadiusKm is number
+            && request.resource.data.serviceRadiusKm > 0))
+        && (!('createdAt' in request.resource.data)
+          || request.resource.data.createdAt == request.time)
+        && (!('updatedAt' in request.resource.data)
+          || request.resource.data.updatedAt == request.time);
+
+      function validTechnicianProfileUpdate() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return signedIn()
+          && request.auth.uid == techId
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.verificationStatus
+            == resource.data.verificationStatus
+          && changed.hasOnly([
+            'name',
+            'phone',
+            'serviceIds',
+            'workType',
+            'location',
+            'experienceYears',
+            'workingHours',
+            'isAvailable',
+            'latitude',
+            'longitude',
+            'serviceRadiusKm',
+            'updatedAt'
+          ])
+          && (!('name' in request.resource.data)
+            || (request.resource.data.name is string
+              && request.resource.data.name.size() > 0))
+          && (!('phone' in request.resource.data)
+            || (request.resource.data.phone is string
+              && request.resource.data.phone.size() > 0))
+          && (!('workType' in request.resource.data)
+            || request.resource.data.workType is string)
+          && (!('location' in request.resource.data)
+            || request.resource.data.location is string)
+          && (!('experienceYears' in request.resource.data)
+            || (request.resource.data.experienceYears is int
+              && request.resource.data.experienceYears >= 0))
+          && (!('workingHours' in request.resource.data)
+            || request.resource.data.workingHours is map)
+          && (!('isAvailable' in request.resource.data)
+            || request.resource.data.isAvailable is bool)
+          && (
+            !('isAvailable' in request.resource.data)
+            || request.resource.data.isAvailable == false
+            || (
+              resource.data.verificationStatus == 'approved'
+              && (
+                !('activeEmergencyRequestId' in resource.data)
+                || resource.data.activeEmergencyRequestId == null
+                || resource.data.activeEmergencyRequestId == ''
+              )
+            )
+          )
+          && (!('serviceIds' in request.resource.data)
+            || (request.resource.data.serviceIds is list
+              && request.resource.data.serviceIds.size() > 0
+              && request.resource.data.serviceIds.hasOnly([
+                'plumbing',
+                'electrical',
+                'heating_ac',
+                'appliances',
+                'carpentry',
+                'painting'
+              ])))
+          && (
+            !changed.hasAny(['latitude', 'longitude'])
+            || (
+              'latitude' in request.resource.data
+              && 'longitude' in request.resource.data
+              && request.resource.data.latitude is number
+              && request.resource.data.latitude >= -90
+              && request.resource.data.latitude <= 90
+              && request.resource.data.longitude is number
+              && request.resource.data.longitude >= -180
+              && request.resource.data.longitude <= 180
+            )
+          )
+          && (
+            !changed.hasAny(['serviceRadiusKm'])
+            || !('serviceRadiusKm' in request.resource.data)
+            || (request.resource.data.serviceRadiusKm is number
+              && request.resource.data.serviceRadiusKm > 0)
+          )
+          && (!('updatedAt' in request.resource.data.diff(resource.data)
+              .affectedKeys())
+            || request.resource.data.updatedAt == request.time);
+      }
+
+      allow update: if validTechnicianProfileUpdate();
+
+      allow delete: if false;
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if signedIn()
+        && (
+          !exists(/databases/$(database)/documents/bookings/$(bookingId))
+          || isBookingParticipant(resource.data)
+        );
+      allow list: if isBookingParticipant(resource.data);
+
+      // Missing-document reads expose no data and support the client's
+      // get-before-create and not-found flows.
+      allow create: if validNewBooking(request.resource.data);
+
+      allow update: if customerBookingCancellation()
+        || customerBookingReschedule()
+        || assignedTechnicianBookingStatusUpdate();
+
+      allow delete: if false;
+    }
+
+    match /slot_reservations/{slotId} {
+      allow get: if signedIn()
+        && (
+          !exists(slotReservationPath(slotId))
+          || slotReadAllowed(resource.data)
+        );
+      allow list: if false;
+      // Assignment and new-slot conflict checks belong in the trusted backend.
+      allow create: if false;
+      allow update: if false;
+      allow delete: if customerMayReleaseSlot(resource.data);
+    }
+
+    match /emergency_requests/{requestId} {
+      allow get, list: if isEmergencyParticipant(resource.data);
+      allow create: if validNewEmergency(request.resource.data);
+      allow update: if customerEmergencyCancellation();
+      allow delete: if false;
+
+      match /tracking/{locationId} {
+        function emergencyPath() {
+          return /databases/$(database)/documents/emergency_requests/$(requestId);
+        }
+
+        function trackingPath() {
+          return /databases/$(database)/documents/emergency_requests/$(requestId)/tracking/$(locationId);
+        }
+
+        function technicianPath(technicianId) {
+          return /databases/$(database)/documents/technicians/$(technicianId);
+        }
+
+        allow get: if locationId == 'latest'
+          && signedIn()
+          && exists(emergencyPath())
+          && isEmergencyCustomer(get(emergencyPath()).data)
+          && get(emergencyPath()).data.status in [
+            'accepted',
+            'en_route',
+            'arrived'
+          ]
+          && (
+            !exists(trackingPath())
+            || (
+              resource.data.requestId == requestId
+              && resource.data.technicianId
+                == get(emergencyPath()).data.assignedTechnicianId
+              && isApprovedTechnician(resource.data.technicianId)
+              && exists(technicianPath(resource.data.technicianId))
+              && get(technicianPath(resource.data.technicianId))
+                .data.activeEmergencyRequestId == requestId
+              && resource.data.expiresAt is timestamp
+              && resource.data.expiresAt > request.time
+            )
+          );
+        allow list: if false;
+        allow write: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import '../model/emergency_request_model.dart';
+import '../model/emergency_technician_location.dart';
 import '../services/emergency_firestore_service.dart';
 import 'emergency_repository.dart';
 
@@ -20,7 +21,56 @@ class EmergencyRepositoryImpl implements EmergencyRepository {
   }
 
   @override
+  Stream<EmergencyRequestModel?> watchCustomerEmergencyRequest(
+    String requestId,
+  ) {
+    return _firestoreService.watchCustomerEmergencyRequest(requestId);
+  }
+
+  @override
+  Stream<List<EmergencyRequestModel>> watchTechnicianEmergencyRequests(
+    String technicianId,
+  ) {
+    return _firestoreService.watchTechnicianEmergencyRequests(technicianId);
+  }
+
+  @override
+  Stream<EmergencyTechnicianLocation?> watchEmergencyTechnicianLocation(
+    String requestId,
+  ) {
+    return _firestoreService.watchEmergencyTechnicianLocation(requestId);
+  }
+
+  @override
+  Future<String> retryEmergencyDispatch(String requestId) {
+    return _firestoreService.retryEmergencyDispatch(requestId);
+  }
+
+  @override
   Future<void> updateEmergencyStatus(String requestId, String status) {
     return _firestoreService.updateEmergencyStatus(requestId, status);
+  }
+
+  @override
+  Future<void> updateEmergencyJobStatus(String requestId, String status) {
+    return _firestoreService.updateEmergencyJobStatus(requestId, status);
+  }
+
+  @override
+  Future<void> updateEmergencyTechnicianLocation(
+    String requestId,
+    double latitude,
+    double longitude,
+  ) {
+    return _firestoreService.updateEmergencyTechnicianLocation(
+      requestId,
+      latitude,
+      longitude,
+    );
+  }
+
+  @override
+  Future<void> stopEmergencyTechnicianLocationSharing(String requestId) {
+    return _firestoreService.stopEmergencyTechnicianLocationSharing(requestId);
   }
 }

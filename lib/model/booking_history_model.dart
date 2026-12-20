@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'booking_model.dart';
-import 'technician_model.dart';
+import 'technician_directory_profile.dart';
 
 enum HistoryBookingStatus {
   upcoming,
@@ -86,7 +86,7 @@ class BookingHistoryModel {
 
   factory BookingHistoryModel.fromBooking(
     BookingModel booking, {
-    Technician? technician,
+    AssignedTechnicianProfile? technician,
     bool loadingTechnician = false,
   }) {
     final status = HistoryBookingStatus.fromBookingStatus(booking.status);
@@ -114,7 +114,10 @@ class BookingHistoryModel {
           : booking.category,
       specialistName: specialistName,
       specialistTitle: technician?.workType ?? '',
-      specialistRating: technician == null || technician.rating <= 0
+      specialistRating:
+          technician == null ||
+              technician.rating == null ||
+              technician.rating! <= 0
           ? null
           : technician.rating,
       isVerifiedPro: technician?.isVerified ?? false,

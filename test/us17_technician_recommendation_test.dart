@@ -141,6 +141,46 @@ void main() {
       );
     });
 
+    test('excludes technicians with an active emergency assignment', () {
+      final technician = _technician(id: 'busy');
+      final busyTechnician = Technician.fromMap('busy', {
+        ...technician.toMap(),
+        'activeEmergencyRequestId': 'emergency-1',
+      });
+
+      expect(
+        TechnicianRecommendationAlgorithm.rankTechnicians(
+          technicians: [busyTechnician],
+          serviceId: 'plumbing',
+          customerLatitude: 27.7,
+          customerLongitude: 85.3,
+        ),
+        isEmpty,
+      );
+      expect(
+        busyTechnician.toMap().containsKey('activeEmergencyRequestId'),
+        isFalse,
+      );
+    });
+
+    test('excludes technicians with an active emergency assignment', () {
+      final technician = _technician(id: 'busy');
+      final busyTechnician = Technician.fromMap('busy', {
+        ...technician.toMap(),
+        'activeEmergencyRequestId': 'emergency-1',
+      });
+
+      expect(
+        TechnicianRecommendationAlgorithm.rankTechnicians(
+          technicians: [busyTechnician],
+          serviceId: 'plumbing',
+          customerLatitude: 27.7,
+          customerLongitude: 85.3,
+        ),
+        isEmpty,
+      );
+    });
+
     test('matches equivalent skill labels through canonical IDs', () {
       final technician = _technician(
         id: 'legacy-label',

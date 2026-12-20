@@ -3,18 +3,25 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../model/favourite_technician_entry.dart';
-import '../model/technician_model.dart';
+import '../model/technician_directory_profile.dart';
+import 'technician_profile_functions_service.dart';
+
+const _maxTechnicianIdsPerLookup = 20;
 
 class FavouriteFirestoreService {
   final FirebaseFirestore _firestore;
   final String? Function() _currentUserId;
+  final TechnicianProfileFunctionsService _profileFunctionsService;
 
   FavouriteFirestoreService({
     FirebaseFirestore? firestore,
     String? Function()? currentUserId,
+    TechnicianProfileFunctionsService? profileFunctionsService,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
        _currentUserId =
-           currentUserId ?? (() => FirebaseAuth.instance.currentUser?.uid);
+           currentUserId ?? (() => FirebaseAuth.instance.currentUser?.uid),
+       _profileFunctionsService =
+           profileFunctionsService ?? TechnicianProfileFunctionsService();
 
   void _requireCustomer(String customerId) {
     if (customerId.trim().isEmpty || _currentUserId() != customerId) {
@@ -22,29 +29,24 @@ class FavouriteFirestoreService {
     }
   }
 
-  // Add only a technician reference; display fields are read from the profile.
-  Future<void> addFavourite(String customerId, Technician technician) async {
+  // Add only a technician reference; profile data is fetched through Functions.
+  Future<void> addFavourite(
+    String customerId,
+    TechnicianDirectoryProfile technician,
+  ) async {
     _requireCustomer(customerId);
-    if (technician.id.trim().isEmpty) {
+    if (technician.technicianId.trim().isEmpty) {
       throw ArgumentError('A technician ID is required.');
     }
 
     try {
-      final technicianDocument = await _firestore
-          .collection('technicians')
-          .doc(technician.id)
-          .get();
-      if (!technicianDocument.exists) {
-        throw StateError('Technician profile no longer exists.');
-      }
-
       await _firestore
           .collection('users')
           .doc(customerId)
           .collection('favourites')
-          .doc(technician.id)
+          .doc(technician.technicianId)
           .set({
-            'technicianId': technician.id,
+            'technicianId': technician.technicianId,
             'addedAt': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
     } catch (error) {
@@ -92,22 +94,37 @@ class FavouriteFirestoreService {
         .collection('favourites')
         .snapshots()
         .asyncMap((snapshot) async {
-          final documents = await Future.wait(
-            snapshot.docs.map(
-              (favourite) =>
-                  _firestore.collection('technicians').doc(favourite.id).get(),
-            ),
-          );
-          return List.generate(snapshot.docs.length, (index) {
-            final favourite = snapshot.docs[index];
-            final document = documents[index];
-            return FavouriteTechnicianEntry(
-              technicianId: favourite.id,
-              technician: document.exists && document.data() != null
-                  ? Technician.fromMap(document.id, document.data()!)
-                  : null,
+          final favourites = snapshot.docs;
+          final favouriteIds = favourites
+              .map((favourite) => favourite.id)
+              .toList(growable: false);
+          final technicians = <TechnicianDirectoryProfile>[];
+          for (
+            var start = 0;
+            start < favouriteIds.length;
+            start += _maxTechnicianIdsPerLookup
+          ) {
+            final nextStart = start + _maxTechnicianIdsPerLookup;
+            final end = nextStart < favouriteIds.length
+                ? nextStart
+                : favouriteIds.length;
+            final page = await _profileFunctionsService.discoverTechnicians(
+              technicianIds: favouriteIds.sublist(start, end),
             );
-          });
+            technicians.addAll(page.technicians);
+          }
+          final profilesById = {
+            for (final technician in technicians)
+              technician.technicianId: technician,
+          };
+          return favourites
+              .map((favourite) {
+                return FavouriteTechnicianEntry(
+                  technicianId: favourite.id,
+                  technician: profilesById[favourite.id],
+                );
+              })
+              .toList(growable: false);
         });
   }
 }

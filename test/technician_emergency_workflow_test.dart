@@ -1,0 +1,111 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fixio/model/emergency_request_model.dart';
+import 'package:fixio/model/emergency_technician_location.dart';
+import 'package:fixio/repository/emergency_repository.dart';
+import 'package:fixio/view/technician/technician_dashboard_screen.dart';
+import 'package:fixio/viewmodel/emergency_viewmodel.dart';
+import 'package:provider/provider.dart';
+
+void main() {
+  testWidgets(
+    'shows actual assigned emergency jobs and updates through backend',
+    (tester) async {
+      final repository = _TechnicianWorkflowRepository([
+        _request('emergency-real-1', 'tech-1'),
+        _request('emergency-other', 'tech-2'),
+      ]);
+      final viewModel = EmergencyViewModel(emergencyRepository: repository);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<EmergencyViewModel>.value(
+          value: viewModel,
+          child: const MaterialApp(
+            home: Scaffold(body: TechnicianRequestsTab(technicianId: 'tech-1')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Request ID: emergency-real-1'), findsOneWidget);
+      expect(find.text('A real emergency description'), findsOneWidget);
+      expect(find.text('Request ID: emergency-other'), findsNothing);
+      expect(find.text('Accept emergency'), findsOneWidget);
+
+      await tester.tap(find.text('Accept emergency'));
+      await tester.pumpAndSettle();
+
+      expect(repository.updatedStatuses, ['accepted']);
+    },
+  );
+}
+
+EmergencyRequestModel _request(String id, String technicianId) {
+  return EmergencyRequestModel(
+    id: id,
+    customerId: 'customer-1',
+    customerName: 'Customer One',
+    customerPhone: '9800000000',
+    category: 'Burst Pipe / Flooding',
+    description: 'A real emergency description',
+    latitude: 27.7,
+    longitude: 85.3,
+    address: 'Customer address',
+    status: 'assigned',
+    assignedTechnicianId: technicianId,
+    assignedAt: DateTime.utc(2026, 12, 20),
+  );
+}
+
+class _TechnicianWorkflowRepository implements EmergencyRepository {
+  final List<EmergencyRequestModel> requests;
+  final List<String> updatedStatuses = [];
+
+  _TechnicianWorkflowRepository(this.requests);
+
+  @override
+  Future<String> createEmergencyRequest(EmergencyRequestModel request) async =>
+      throw UnimplementedError();
+
+  @override
+  Stream<List<EmergencyRequestModel>> watchCustomerEmergencyRequests(
+    String customerId,
+  ) => const Stream.empty();
+
+  @override
+  Stream<EmergencyRequestModel?> watchCustomerEmergencyRequest(
+    String requestId,
+  ) => const Stream.empty();
+
+  @override
+  Stream<List<EmergencyRequestModel>> watchTechnicianEmergencyRequests(
+    String technicianId,
+  ) => Stream.value(requests);
+
+  @override
+  Stream<EmergencyTechnicianLocation?> watchEmergencyTechnicianLocation(
+    String requestId,
+  ) => const Stream.empty();
+
+  @override
+  Future<String> retryEmergencyDispatch(String requestId) async =>
+      'no_eligible_technician';
+
+  @override
+  Future<void> updateEmergencyStatus(String requestId, String status) async {}
+
+  @override
+  Future<void> updateEmergencyJobStatus(String requestId, String status) async {
+    updatedStatuses.add(status);
+  }
+
+  @override
+  Future<void> updateEmergencyTechnicianLocation(
+    String requestId,
+    double latitude,
+    double longitude,
+  ) async {}
+
+  @override
+  Future<void> stopEmergencyTechnicianLocationSharing(String requestId) async {}
+}

@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../model/booking_history_model.dart';
 import '../../model/booking_model.dart';
-import '../../model/technician_model.dart';
+import '../../model/technician_directory_profile.dart';
 import '../../viewmodel/booking_viewmodel.dart';
 import '../../viewmodel/technician_viewmodel.dart';
 import 'booking_history_detail_sheet.dart';
@@ -23,7 +23,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
   String selectedDateRange = 'All Time';
 
   String? searchError;
-  final Map<String, Future<Technician?>> _technicianFutures = {};
+  final Map<String, Future<AssignedTechnicianProfile>> _technicianFutures = {};
 
   final List<String> filterTabs = ['All', 'Upcoming', 'Completed', 'Cancelled'];
   final List<String> dateRanges = [
@@ -39,19 +39,25 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     super.dispose();
   }
 
-  Future<Technician?> _loadTechnician(String technicianId) {
+  Future<AssignedTechnicianProfile> _loadTechnician(
+    String bookingId,
+    String technicianId,
+  ) {
     return _technicianFutures.putIfAbsent(
-      technicianId,
+      bookingId,
       () => context
           .read<TechnicianViewModel>()
           .technicianRepository
-          .getTechnicianById(technicianId),
+          .getAssignedTechnicianProfile(
+            technicianId: technicianId,
+            bookingId: bookingId,
+          ),
     );
   }
 
   BookingHistoryModel _convertBookingToHistory(
     BookingModel booking,
-    Technician? technician, {
+    AssignedTechnicianProfile? technician, {
     bool loadingTechnician = false,
   }) => BookingHistoryModel.fromBooking(
     booking,
@@ -78,8 +84,8 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
       );
     }
 
-    return FutureBuilder<Technician?>(
-      future: _loadTechnician(technicianId),
+    return FutureBuilder<AssignedTechnicianProfile>(
+      future: _loadTechnician(booking.id, technicianId),
       builder: (context, snapshot) {
         return _buildBookingCard(
           context,

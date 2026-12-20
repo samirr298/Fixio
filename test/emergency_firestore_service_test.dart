@@ -4,6 +4,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixio/model/emergency_request_model.dart';
+import 'package:fixio/model/emergency_technician_location.dart';
 import 'package:fixio/repository/emergency_repository.dart';
 import 'package:fixio/services/emergency_firestore_service.dart';
 import 'package:fixio/viewmodel/emergency_viewmodel.dart';
@@ -127,6 +128,42 @@ void main() {
         expect(
           await service.watchCustomerEmergencyRequests('customer-1').first,
           isEmpty,
+        );
+      },
+    );
+
+    test(
+      'single-request stream validates owner and handles missing documents',
+      () async {
+        final firestore = FakeFirebaseFirestore();
+        await firestore.collection('emergency_requests').doc('owned').set({
+          'customerId': 'customer-1',
+          'status': 'pending',
+        });
+        final ownerService = _service(firestore, userId: 'customer-1');
+        final request = await ownerService
+            .watchCustomerEmergencyRequest('owned')
+            .first;
+
+        expect(request?.id, 'owned');
+        expect(request?.status, 'pending');
+        expect(
+          await ownerService.watchCustomerEmergencyRequest('missing').first,
+          isNull,
+        );
+        await expectLater(
+          _service(
+            firestore,
+            userId: 'customer-2',
+          ).watchCustomerEmergencyRequest('owned'),
+          emitsError(isA<StateError>()),
+        );
+        await expectLater(
+          _service(
+            firestore,
+            userId: null,
+          ).watchCustomerEmergencyRequest('owned'),
+          emitsError(isA<StateError>()),
         );
       },
     );
@@ -255,8 +292,8 @@ EmergencyRequestModel _request({
   required String customerId,
   String status = 'pending',
   String? assignedTechnicianId,
-  double estimatedEtaMinutes = 15,
-  double estimatedCostNpr = 1500,
+  double? estimatedEtaMinutes,
+  double? estimatedCostNpr,
   String customerName = 'Customer Example',
   String customerPhone = '5550100',
   String category = 'Burst Pipe / Flooding',
@@ -297,7 +334,42 @@ class _FailingEmergencyRepository implements EmergencyRepository {
   ) => const Stream.empty();
 
   @override
+  Stream<EmergencyRequestModel?> watchCustomerEmergencyRequest(
+    String requestId,
+  ) => const Stream.empty();
+
+  @override
+  Stream<List<EmergencyRequestModel>> watchTechnicianEmergencyRequests(
+    String technicianId,
+  ) => const Stream.empty();
+
+  @override
+  Stream<EmergencyTechnicianLocation?> watchEmergencyTechnicianLocation(
+    String requestId,
+  ) => const Stream.empty();
+
+  @override
+  Future<String> retryEmergencyDispatch(String requestId) async =>
+      'no_eligible_technician';
+
+  @override
   Future<void> updateEmergencyStatus(String requestId, String status) async {}
+
+  @override
+  Future<void> updateEmergencyJobStatus(
+    String requestId,
+    String status,
+  ) async {}
+
+  @override
+  Future<void> updateEmergencyTechnicianLocation(
+    String requestId,
+    double latitude,
+    double longitude,
+  ) async {}
+
+  @override
+  Future<void> stopEmergencyTechnicianLocationSharing(String requestId) async {}
 }
 
 class _BlockingEmergencyRepository implements EmergencyRepository {
@@ -316,5 +388,40 @@ class _BlockingEmergencyRepository implements EmergencyRepository {
   ) => const Stream.empty();
 
   @override
+  Stream<EmergencyRequestModel?> watchCustomerEmergencyRequest(
+    String requestId,
+  ) => const Stream.empty();
+
+  @override
+  Stream<List<EmergencyRequestModel>> watchTechnicianEmergencyRequests(
+    String technicianId,
+  ) => const Stream.empty();
+
+  @override
+  Stream<EmergencyTechnicianLocation?> watchEmergencyTechnicianLocation(
+    String requestId,
+  ) => const Stream.empty();
+
+  @override
+  Future<String> retryEmergencyDispatch(String requestId) async =>
+      'no_eligible_technician';
+
+  @override
   Future<void> updateEmergencyStatus(String requestId, String status) async {}
+
+  @override
+  Future<void> updateEmergencyJobStatus(
+    String requestId,
+    String status,
+  ) async {}
+
+  @override
+  Future<void> updateEmergencyTechnicianLocation(
+    String requestId,
+    double latitude,
+    double longitude,
+  ) async {}
+
+  @override
+  Future<void> stopEmergencyTechnicianLocationSharing(String requestId) async {}
 }
