@@ -78,9 +78,10 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
       Navigator.pop(context, true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Failed to add category. Please try again.',
+            _categoryViewModel.errorMessage ??
+                'Failed to add category. Please try again.',
           ),
         ),
       );
