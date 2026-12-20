@@ -8,6 +8,7 @@ abstract class TechnicianRepository {
     required bool isAvailable,
   });
   Future<Technician?> getTechnicianById(String uid);
+  Stream<Technician?> watchTechnicianProfile(String uid);
   Future<List<Technician>> getTechnicians();
   Future<List<Technician>> getTechniciansByService(String serviceId);
   Future<void> updateTechnicianProfile(String uid, Map<String, dynamic> data);
