@@ -73,4 +73,38 @@ class EmergencyRepositoryImpl implements EmergencyRepository {
   Future<void> stopEmergencyTechnicianLocationSharing(String requestId) {
     return _firestoreService.stopEmergencyTechnicianLocationSharing(requestId);
   }
+
+  @override
+  Future<void> escalateEmergencyRequest({
+    required String requestId,
+    required String reason,
+    required String resolution,
+    String? notes,
+  }) {
+    return _firestoreService.escalateEmergencyRequest(
+      requestId: requestId,
+      reason: reason,
+      resolution: resolution,
+      notes: notes,
+    );
+  }
+
+  @override
+  Future<void> submitEmergencyRating({
+    required String requestId,
+    required String technicianId,
+    required int stars,
+    required List<String> compliments,
+    String? reviewText,
+    int tipAmount = 0,
+  }) {
+    return _firestoreService.submitEmergencyRating(
+      requestId: requestId,
+      technicianId: technicianId,
+      stars: stars,
+      compliments: compliments,
+      reviewText: reviewText,
+      tipAmount: tipAmount,
+    );
+  }
 }

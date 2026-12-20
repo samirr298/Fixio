@@ -108,4 +108,22 @@ class _TechnicianWorkflowRepository implements EmergencyRepository {
 
   @override
   Future<void> stopEmergencyTechnicianLocationSharing(String requestId) async {}
+
+  @override
+  Future<void> escalateEmergencyRequest({
+    required String requestId,
+    required String reason,
+    required String resolution,
+    String? notes,
+  }) async {}
+
+  @override
+  Future<void> submitEmergencyRating({
+    required String requestId,
+    required String technicianId,
+    required int stars,
+    required List<String> compliments,
+    String? reviewText,
+    int tipAmount = 0,
+  }) async {}
 }

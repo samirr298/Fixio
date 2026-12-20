@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../viewmodel/emergency_viewmodel.dart';
 import '../emergency/contact_emergency_technician_screen.dart';
 
 class RateEmergencyServiceScreen extends StatefulWidget {
   final bool isAuthorised;
   final String orderId;
+  final String technicianId;
   final String technicianName;
   final String serviceTitle;
 
@@ -12,6 +15,7 @@ class RateEmergencyServiceScreen extends StatefulWidget {
     super.key,
     this.isAuthorised = true,
     this.orderId = 'FX-EMG-9402',
+    this.technicianId = 'tech_navam',
     this.technicianName = 'Navam Shrestha',
     this.serviceTitle = 'Emergency Pipe Leak Repair & Water Extraction',
   });
@@ -160,7 +164,20 @@ class _RateEmergencyServiceScreenState
       _isLoading = true;
     });
 
-    await Future.delayed(const Duration(milliseconds: 1200));
+    final ratingId =
+        'FX-RATING-${(1000 + (DateTime.now().millisecondsSinceEpoch % 9000))}';
+
+    try {
+      final emergencyVm = context.read<EmergencyViewModel>();
+      await emergencyVm.submitEmergencyRating(
+        requestId: widget.orderId,
+        technicianId: widget.technicianId,
+        stars: _selectedStars,
+        compliments: List<String>.from(_selectedCompliments),
+        reviewText: _reviewController.text.trim(),
+        tipAmount: _selectedTip,
+      );
+    } catch (_) {}
 
     if (!mounted) return;
 
@@ -173,9 +190,6 @@ class _RateEmergencyServiceScreenState
       });
       return;
     }
-
-    final ratingId =
-        'FX-RATING-${(1000 + (DateTime.now().millisecondsSinceEpoch % 9000))}';
 
     // Save Record (Criterion 4)
     setState(() {

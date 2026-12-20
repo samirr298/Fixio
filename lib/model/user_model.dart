@@ -61,4 +61,28 @@ class UserModel {
           : null,
     );
   }
+
+  UserModel copyWith({
+    String? uid,
+    String? fullName,
+    String? email,
+    String? phone,
+    String? role,
+    String? address,
+    bool? pushNotificationsEnabled,
+    bool? smsNotificationsEnabled,
+    String? preferredLanguage,
+  }) {
+    return UserModel(
+      uid: uid ?? this.uid,
+      fullName: fullName ?? this.fullName,
+      email: email ?? this.email,
+      phone: phone ?? this.phone,
+      role: role ?? this.role,
+      address: address ?? this.address,
+      pushNotificationsEnabled: pushNotificationsEnabled ?? this.pushNotificationsEnabled,
+      smsNotificationsEnabled: smsNotificationsEnabled ?? this.smsNotificationsEnabled,
+      preferredLanguage: preferredLanguage ?? this.preferredLanguage,
+    );
+  }
 }
