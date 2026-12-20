@@ -1,27 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../model/service_model.dart';
-import '../../utils/service_id_helper.dart';
+import '../../utils/service_catalogue.dart';
 
 Future<String?> showCanonicalServiceSelectionDialog(
   BuildContext context, {
   required List<Service> services,
 }) {
-  final canonicalServices = <String, Service>{};
-  for (final service in services) {
-    final id = service.canonicalId;
-    if (service.isActive &&
-        ServiceIdHelper.canonicalTradeIds.contains(id) &&
-        !canonicalServices.containsKey(id)) {
-      canonicalServices[id] = service;
-    }
-  }
-
   return showDialog<String>(
     context: context,
     builder: (dialogContext) => _ServiceSelectionDialog(
-      services: canonicalServices.values.toList()
-        ..sort((a, b) => a.title.compareTo(b.title)),
+      services: ServiceCatalogue.activeCanonicalServices(services),
     ),
   );
 }
