@@ -1,0 +1,24 @@
+import '../model/technician_model.dart';
+import '../services/favourite_firestore_service.dart';
+import 'favourite_repository.dart';
+
+class FavouriteRepositoryImpl implements FavouriteRepository {
+  final FavouriteFirestoreService _firestoreService;
+
+  FavouriteRepositoryImpl(this._firestoreService);
+
+  @override
+  Future<void> addFavourite(String customerId, Technician technician) {
+    return _firestoreService.addFavourite(customerId, technician);
+  }
+
+  @override
+  Future<void> removeFavourite(String customerId, String technicianId) {
+    return _firestoreService.removeFavourite(customerId, technicianId);
+  }
+
+  @override
+  Stream<List<String>> watchFavouriteIds(String customerId) {
+    return _firestoreService.watchFavouriteIds(customerId);
+  }
+}
