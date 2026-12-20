@@ -84,17 +84,17 @@ class AuthViewModel {
     required String fullName,
     required String phone,
   }) async {
-    final user = currentUser;
+    final user = _auth.currentUser;
 
-    if (user == null) {
+    if (user != null) {
+      await _userRepository.updateUserData(
+        uid: user.uid,
+        fullName: fullName,
+        phone: phone,
+      );
+    } else {
       throw Exception('No authenticated user found.');
     }
-
-    await _userRepository.updateUserData(
-      uid: user.uid,
-      fullName: fullName,
-      phone: phone,
-    );
   }
 
   Future<void> updateCustomerSettings({

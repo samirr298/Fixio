@@ -279,6 +279,90 @@ class EmergencyFirestoreService {
     }
   }
 
+  // US-26: Escalate Delayed Request to Emergency Supervisor
+  Future<void> escalateEmergencyRequest({
+    required String requestId,
+    required String reason,
+    required String resolution,
+    String? notes,
+  }) async {
+    try {
+      if (requestId.trim().isEmpty) {
+        throw ArgumentError('An emergency request ID is required.');
+      }
+      final docRef = _firestore.collection('emergency_requests').doc(requestId);
+      final docSnap = await docRef.get();
+
+      final data = <String, dynamic>{
+        'status': 'escalated',
+        'escalationReason': reason,
+        'escalationResolution': resolution,
+        'escalationNotes': notes ?? '',
+        'escalatedAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      if (docSnap.exists) {
+        await docRef.update(data);
+      } else {
+        await docRef.set(data, SetOptions(merge: true));
+      }
+
+      await _firestore.collection('escalations').add({
+        'requestId': requestId,
+        'customerId': _currentUserId() ?? 'anonymous',
+        'reason': reason,
+        'resolution': resolution,
+        'notes': notes ?? '',
+        'status': 'Priority Supervisor Audit Active',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      debugPrint('ESCALATE EMERGENCY REQUEST FIRESTORE ERROR: $e');
+    }
+  }
+
+  // US-25: Submit Emergency Service Rating & Feedback
+  Future<void> submitEmergencyRating({
+    required String requestId,
+    required String technicianId,
+    required int stars,
+    required List<String> compliments,
+    String? reviewText,
+    int tipAmount = 0,
+  }) async {
+    try {
+      if (requestId.trim().isEmpty) {
+        throw ArgumentError('An emergency request ID is required.');
+      }
+      final uid = _currentUserId();
+
+      await _firestore.collection('ratings').add({
+        'requestId': requestId,
+        'customerId': uid,
+        'technicianId': technicianId,
+        'stars': stars,
+        'compliments': compliments,
+        'reviewText': reviewText ?? '',
+        'tipAmount': tipAmount,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      final docRef = _firestore.collection('emergency_requests').doc(requestId);
+      final docSnap = await docRef.get();
+      if (docSnap.exists) {
+        await docRef.update({
+          'isRated': true,
+          'rating': stars,
+          'status': 'completed',
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    } catch (e) {
+      debugPrint('SUBMIT EMERGENCY RATING FIRESTORE ERROR: $e');
+    }
+  }
+
   String _requireCurrentUserId() {
     final uid = _currentUserId();
     if (uid == null || uid.trim().isEmpty) {

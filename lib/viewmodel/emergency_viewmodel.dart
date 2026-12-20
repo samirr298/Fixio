@@ -168,4 +168,62 @@ class EmergencyViewModel extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Future<bool> escalateEmergencyRequest({
+    required String requestId,
+    required String reason,
+    required String resolution,
+    String? notes,
+  }) async {
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      await emergencyRepository.escalateEmergencyRequest(
+        requestId: requestId,
+        reason: reason,
+        resolution: resolution,
+        notes: notes,
+      );
+      return true;
+    } catch (e) {
+      errorMessage = 'Unable to submit escalation: $e';
+      debugPrint('ESCALATE EMERGENCY VM ERROR: $e');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> submitEmergencyRating({
+    required String requestId,
+    required String technicianId,
+    required int stars,
+    required List<String> compliments,
+    String? reviewText,
+    int tipAmount = 0,
+  }) async {
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      await emergencyRepository.submitEmergencyRating(
+        requestId: requestId,
+        technicianId: technicianId,
+        stars: stars,
+        compliments: compliments,
+        reviewText: reviewText,
+        tipAmount: tipAmount,
+      );
+      return true;
+    } catch (e) {
+      errorMessage = 'Unable to submit rating: $e';
+      debugPrint('SUBMIT EMERGENCY RATING VM ERROR: $e');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
 }
