@@ -36,14 +36,9 @@ class _TechnicianRegistrationScreenState
   String? _tradeError;
   String? _termsError;
 
-  final List<String> _trades = [
-    'Plumbing',
-    'Electrical',
-    'Heating & AC',
-    'Appliances',
-    'Carpentry',
-    'Painting',
-  ];
+  final List<String> _trades = ServiceIdHelper.canonicalTradeNames.keys.toList(
+    growable: false,
+  );
 
   final List<String> _workTypes = [
     'Independent Contractor',
