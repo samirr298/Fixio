@@ -49,6 +49,18 @@ class TechnicianFirestoreService {
     }
   }
 
+  // Watch technician profile in real-time
+  Stream<Technician?> watchTechnicianProfile(String uid) {
+    return _firestore
+        .collection('technicians')
+        .doc(uid)
+        .snapshots()
+        .map((doc) {
+      if (!doc.exists || doc.data() == null) return null;
+      return Technician.fromMap(doc.id, doc.data()!);
+    });
+  }
+
   // Fetch technician profile by UID
   Future<Technician?> getTechnicianById(String uid) async {
     try {

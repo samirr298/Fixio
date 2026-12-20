@@ -1,6 +1,9 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:fixio/repository/booking_repository.dart';
+import 'package:fixio/repository/booking_repository_impl.dart';
 import 'package:fixio/repository/user_repository.dart';
 import 'package:fixio/repository/user_repository_impl.dart';
+import 'package:fixio/services/booking_firestore_service.dart';
 import 'package:fixio/services/firestore_service.dart';
 import 'package:fixio/view/authentication/auth_wrapper.dart';
 import 'package:fixio/view/technician/set_service_coverage_screen.dart';
@@ -11,6 +14,7 @@ import 'package:provider/provider.dart';
 import 'package:fixio/services/technician_firestore_service.dart';
 import 'package:fixio/repository/technician_repository_impl.dart';
 import 'package:fixio/viewmodel/technician_viewmodel.dart';
+import 'package:fixio/view/technician/review_job_details_screen.dart';
 import 'firebase_options.dart';
 
 void main() async {
@@ -26,6 +30,11 @@ void main() async {
         Provider<UserRepository>(
           create: (_) => UserRepositoryImpl(
             FirestoreService(),
+          ),
+        ),
+        Provider<BookingRepository>(
+          create: (_) => BookingRepositoryImpl(
+            BookingFirestoreService(),
           ),
         ),
         Provider<AuthViewModel>(
@@ -62,7 +71,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
       ),
-      home: const AuthWrapper(),
+      home: const ReviewJobDetailsScreen(),
     );
   }
 }
