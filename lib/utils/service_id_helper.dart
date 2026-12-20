@@ -53,6 +53,18 @@ class ServiceIdHelper {
     return _canonicalIdPattern.hasMatch(serviceId);
   }
 
+  static List<String> canonicalizeTradeIds(Iterable<String> serviceIds) {
+    final canonicalIds = <String>[];
+    for (final serviceId in serviceIds) {
+      final canonicalId = fromName(serviceId);
+      if (canonicalTradeIds.contains(canonicalId) &&
+          !canonicalIds.contains(canonicalId)) {
+        canonicalIds.add(canonicalId);
+      }
+    }
+    return canonicalIds;
+  }
+
   static String fromSkillLabel(
     String skillLabel, {
     required String serviceCategory,

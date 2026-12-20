@@ -68,7 +68,9 @@ class TechnicianViewModel extends ChangeNotifier {
         throw ArgumentError('At least one valid technician skill is required.');
       }
 
-      final mergedServiceIds = List<String>.from(technician.serviceIds);
+      final mergedServiceIds = ServiceIdHelper.canonicalizeTradeIds(
+        technician.serviceIds,
+      );
       for (final serviceId in addedServiceIds) {
         if (!mergedServiceIds.contains(serviceId)) {
           mergedServiceIds.add(serviceId);
