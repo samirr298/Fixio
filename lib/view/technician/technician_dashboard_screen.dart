@@ -12,6 +12,7 @@ import '../emergency/emergency_request_stream.dart';
 import 'set_service_coverage_screen.dart';
 import '../profile/profile_screen.dart';
 import '../../viewmodel/emergency_viewmodel.dart';
+import 'earnings_summary_screen.dart';
 
 class TechnicianDashboardScreen extends StatefulWidget {
   final UserModel user;
@@ -32,7 +33,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
       TechnicianHomeTab(user: widget.user),
       TechnicianRequestsTab(technicianId: widget.user.uid),
       const TechnicianJobsTab(),
-      const TechnicianEarningsTab(),
+      TechnicianEarningsTab(user: widget.user),
       ProfileScreen(user: widget.user),
     ];
 
@@ -697,15 +698,12 @@ class TechnicianJobsTab extends StatelessWidget {
 }
 
 class TechnicianEarningsTab extends StatelessWidget {
-  const TechnicianEarningsTab({super.key});
+  final UserModel? user;
+
+  const TechnicianEarningsTab({super.key, this.user});
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Text(
-        'Technician Earnings & Payout History',
-        style: TextStyle(color: Color(0xFF64748B)),
-      ),
-    );
+    return EarningsSummaryScreen(user: user);
   }
 }
