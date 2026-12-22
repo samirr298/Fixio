@@ -391,10 +391,15 @@ export async function updateEmergencyJobStatus({
 
     const request = requestSnapshot.data();
     const technician = technicianSnapshot.data();
+    const canRestoreMissingAssignmentLock =
+      status === 'accepted' &&
+      (technician.activeEmergencyRequestId == null ||
+        technician.activeEmergencyRequestId === '');
     if (
       request.assignedTechnicianId !== uid ||
       !isApprovedTechnician(technician) ||
-      technician.activeEmergencyRequestId !== requestId
+      (technician.activeEmergencyRequestId !== requestId &&
+        !canRestoreMissingAssignmentLock)
     ) {
       throw new DispatchError(
         'permission-denied',
@@ -413,6 +418,12 @@ export async function updateEmergencyJobStatus({
       status,
       updatedAt: serverTime,
     });
+    if (canRestoreMissingAssignmentLock) {
+      transaction.update(technicianRef, {
+        activeEmergencyRequestId: requestId,
+        updatedAt: serverTime,
+      });
+    }
     if (status === 'completed') {
       transaction.update(technicianRef, {
         activeEmergencyRequestId: null,

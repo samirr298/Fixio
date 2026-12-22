@@ -457,6 +457,61 @@ describe('Express API callable migrations', () => {
     });
   });
 
+  it('restores a missing active lock when the assigned technician accepts', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest({
+      status: 'assigned',
+      assignedTechnicianId: 'tech-1',
+    }));
+    db.put('technicians', 'tech-1', technician({
+      activeEmergencyRequestId: null,
+      isAvailable: false,
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/emergency/status',
+        { requestId: 'request-1', status: 'accepted' },
+        'technician-token',
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(body, { status: 'accepted' });
+      assert.equal(db.getValue('emergency_requests', 'request-1').status, 'accepted');
+      assert.equal(
+        db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
+        'request-1',
+      );
+    });
+  });
+
+  it('does not replace a different active emergency lock during acceptance', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest({
+      status: 'assigned',
+      assignedTechnicianId: 'tech-1',
+    }));
+    db.put('technicians', 'tech-1', technician({
+      activeEmergencyRequestId: 'request-2',
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/emergency/status',
+        { requestId: 'request-1', status: 'accepted' },
+        'technician-token',
+      );
+      assert.equal(response.status, 403);
+      assert.equal(body.error.code, 'permission-denied');
+      assert.equal(
+        db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
+        'request-2',
+      );
+      assert.equal(db.getValue('emergency_requests', 'request-1').status, 'assigned');
+    });
+  });
+
   it('clears the active lock after completion without changing availability', async () => {
     const db = new MemoryFirestore();
     db.put('emergency_requests', 'request-1', emergencyRequest({
