@@ -216,38 +216,7 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
         ],
       ),
       actions: [
-        Center(
-          child: Container(
-            margin: const EdgeInsets.only(right: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.blue.shade50,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade700,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  "Diagnostics",
-                  style: TextStyle(
-                    color: Colors.blue.shade700,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        const SizedBox(width: 8),
       ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(4.0),
@@ -278,8 +247,12 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            runAlignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               const Text(
                 "SERVICE REQUEST",
@@ -293,73 +266,58 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade50,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.edit_outlined,
-                  color: Colors.blue.shade700,
-                  size: 18,
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: _isLoadingServices ? null : _selectService,
+              borderRadius: BorderRadius.circular(12),
+              child: Ink(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade200),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        "Selected Service",
-                        style: TextStyle(fontSize: 10, color: Colors.black54),
-                      ),
-                      Text(
-                        _selectedServiceName ?? "No service selected",
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                TextButton(
-                  onPressed: _isLoadingServices ? null : _selectService,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Row(
-                    children: [
-                      if (_isLoadingServices)
-                        const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      else
-                        Text(
-                          _selectedServiceName == null ? "Choose" : "Change",
-                          style: TextStyle(
-                            color: Colors.blue.shade700,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.home_repair_service_outlined,
+                      color: Colors.blue.shade700,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Selected service',
+                            style: TextStyle(fontSize: 12, color: Colors.black54),
                           ),
-                        ),
-                      Icon(
-                        Icons.chevron_right,
-                        color: Colors.blue.shade700,
-                        size: 16,
+                          const SizedBox(height: 2),
+                          Text(
+                            _selectedServiceName ?? 'Choose a service',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black87,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                    if (_isLoadingServices)
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      const Icon(Icons.keyboard_arrow_down_rounded),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -371,8 +329,11 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
           children: [
             const Text.rich(
               TextSpan(
@@ -439,23 +400,29 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.auto_awesome,
-                          color: Colors.blue.shade700,
-                          size: 14,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          "AI will evaluate issue scope",
-                          style: TextStyle(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 180),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.auto_awesome,
                             color: Colors.blue.shade700,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                            size: 14,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 4),
+                          const Flexible(
+                            child: Text(
+                              "AI will evaluate issue scope",
+                              style: TextStyle(
+                                color: Color(0xFF1D4ED8),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     Text(
                       "$_charCount/500",
@@ -545,11 +512,12 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
   }
 
   Widget _buildGuaranteeFooter() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 6,
       children: [
         Icon(Icons.shield_outlined, color: Colors.blue.shade700, size: 16),
-        const SizedBox(width: 6),
         Text(
           "Fixio Guarantee: Certified Pros & Upfront Quotes",
           style: TextStyle(
@@ -564,82 +532,110 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
 
   Widget _buildBottomBar() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border(top: BorderSide(color: Colors.grey.shade200)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, -4),
+          ),
+        ],
       ),
       child: SafeArea(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "ESTIMATE",
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: Colors.grey,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  "Quote pending",
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
-                ),
-              ],
-            ),
-            ElevatedButton(
-              onPressed: _isLocating ? null : _handleContinueToSchedule,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue.shade700,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final estimate = Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5FF),
+                borderRadius: BorderRadius.circular(12),
               ),
-              child: Row(
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _isLocating
-                        ? "Getting location..."
-                        : "Continue to Schedule",
-                    style: const TextStyle(
-                      color: Colors.white,
+                    "ESTIMATE",
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Color(0xFF64748B),
                       fontWeight: FontWeight.bold,
-                      fontSize: 14,
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  if (_isLocating)
-                    const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  else
-                    const Icon(
-                      Icons.arrow_forward,
-                      color: Colors.white,
-                      size: 16,
+                  SizedBox(height: 2),
+                  Text(
+                    "Pending",
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
                     ),
+                  ),
                 ],
               ),
-            ),
-          ],
+            );
+            final button = SizedBox(
+              height: 52,
+              child: ElevatedButton(
+                onPressed: _isLocating ? null : _handleContinueToSchedule,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue.shade700,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _isLocating
+                            ? "Getting location..."
+                            : "Continue to Schedule",
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    if (_isLocating)
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    else
+                      const Icon(Icons.arrow_forward, size: 16),
+                  ],
+                ),
+              ),
+            );
+            if (constraints.maxWidth < 360) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [estimate, const SizedBox(height: 8), button],
+              );
+            }
+            return Row(
+              children: [
+                estimate,
+                const SizedBox(width: 12),
+                Expanded(child: button),
+              ],
+            );
+          },
         ),
       ),
     );
