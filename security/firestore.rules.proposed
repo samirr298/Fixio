@@ -499,6 +499,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /payments/{paymentId} {
+      allow get, list: if isApprovedTechnician(request.auth.uid)
+        && resource.data.get('technicianId', '') == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
     match /technicians/{techId} {
       allow get: if signedIn() && request.auth.uid == techId;
       allow list: if false;

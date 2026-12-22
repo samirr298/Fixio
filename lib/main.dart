@@ -23,6 +23,7 @@ import 'package:fixio/view/authentication/auth_wrapper.dart';
 import 'package:fixio/viewmodel/auth_viewmodel.dart';
 import 'package:fixio/viewmodel/booking_viewmodel.dart';
 import 'package:fixio/viewmodel/categories_viewmodel.dart';
+import 'package:fixio/viewmodel/earnings_viewmodel.dart';
 import 'package:fixio/viewmodel/emergency_viewmodel.dart';
 import 'package:fixio/viewmodel/favourite_viewmodel.dart';
 import 'package:flutter/material.dart';
@@ -140,6 +141,9 @@ void main() async {
           create: (context) => FavouriteViewModel(
             favouriteRepository: context.read<FavouriteRepository>(),
           ),
+        ),
+        ChangeNotifierProvider<EarningsViewModel>(
+          create: (_) => EarningsViewModel(),
         ),
         ],
         child: const MyApp(),
