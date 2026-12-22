@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../model/technician_directory_profile.dart';
 import '../../utils/service_id_helper.dart';
+import '../../services/location_service.dart';
 import '../../viewmodel/favourite_viewmodel.dart';
 import '../../viewmodel/technician_viewmodel.dart';
 import '../booking/booking_screen.dart';
@@ -22,6 +23,9 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
   late final TextEditingController _searchController;
   bool _availableOnly = false;
   String _sortBy = 'Rating';
+  double? _maxDistanceKm;
+  double? _minimumRating;
+  String? _filterServiceId;
   String? _customerId;
   Stream<List<String>>? _favouriteIdsStream;
 
@@ -107,6 +111,14 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
     final technicians = viewModel.technicians.where((technician) {
       if (!technician.isVerified) return false;
       if (_availableOnly && technician.isAvailable != true) return false;
+      if (_filterServiceId != null &&
+          !technician.serviceIds.contains(_filterServiceId)) return false;
+      if (_maxDistanceKm != null &&
+          (technician.distanceKm == null ||
+              technician.distanceKm! > _maxDistanceKm!)) return false;
+      if (_minimumRating != null &&
+          (technician.rating == null ||
+              technician.rating! < _minimumRating!)) return false;
       if (query.isEmpty) return true;
 
       final nameMatches = technician.name.toLowerCase().contains(query);
@@ -121,7 +133,13 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
           technician.serviceIds.contains(canonicalQuery);
     }).toList();
 
-    if (_sortBy == 'Rating') {
+    if (_sortBy == 'Distance') {
+      technicians.sort((a, b) {
+        final left = a.distanceKm ?? double.infinity;
+        final right = b.distanceKm ?? double.infinity;
+        return left.compareTo(right);
+      });
+    } else if (_sortBy == 'Rating') {
       technicians.sort((a, b) {
         final ratingOrder = (b.rating ?? 0).compareTo(a.rating ?? 0);
         return ratingOrder != 0
@@ -168,36 +186,52 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
                   border: const OutlineInputBorder(),
                 ),
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButton<String>(
-                      value: _sortBy,
-                      isExpanded: true,
-                      items: const ['Rating', 'Experience']
-                          .map(
-                            (value) => DropdownMenuItem(
-                              value: value,
-                              child: Text('Sort by $value'),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) {
-                        if (value != null) setState(() => _sortBy = value);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Available only'),
-                      value: _availableOnly,
-                      onChanged: (value) =>
-                          setState(() => _availableOnly = value),
-                    ),
-                  ),
-                ],
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  onPressed: _openFilters,
+                  icon: const Icon(Icons.tune_rounded),
+                  label: const Text('Filters'),
+                ),
+              ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final sort = DropdownButton<String>(
+                    value: _sortBy,
+                    isExpanded: true,
+                    items: const ['Rating', 'Experience']
+                        .map(
+                          (value) => DropdownMenuItem(
+                            value: value,
+                            child: Text('Sort by $value'),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) setState(() => _sortBy = value);
+                    },
+                  );
+                  final availability = SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Available only'),
+                    value: _availableOnly,
+                    onChanged: (value) =>
+                        setState(() => _availableOnly = value),
+                  );
+                  if (constraints.maxWidth < 360) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [sort, availability],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: sort),
+                      const SizedBox(width: 8),
+                      Expanded(child: availability),
+                    ],
+                  );
+                },
               ),
             ],
           ),
@@ -232,6 +266,45 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _openFilters() async {
+    final result = await showModalBottomSheet<_TechnicianFilters>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _TechnicianFiltersSheet(
+        initialServiceId: _filterServiceId,
+        initialMaxDistance: _maxDistanceKm,
+        initialMinimumRating: _minimumRating,
+        initialAvailableOnly: _availableOnly,
+        initialSortBy: _sortBy,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _filterServiceId = result.serviceId;
+      _maxDistanceKm = result.maxDistanceKm;
+      _minimumRating = result.minimumRating;
+      _availableOnly = result.availableOnly;
+      _sortBy = result.sortBy;
+    });
+    if (result.serviceId != null) {
+      try {
+        final position = await LocationService().getCurrentLocation();
+        if (!mounted) return;
+        await context.read<TechnicianViewModel>().loadRecommendedTechnicians(
+          serviceId: result.serviceId!,
+          customerLatitude: position.latitude,
+          customerLongitude: position.longitude,
+        );
+      } catch (_) {
+        await context.read<TechnicianViewModel>().loadTechniciansByService(
+          result.serviceId!,
+        );
+      }
+    }
   }
 
   Widget _loadMoreFooter(TechnicianViewModel viewModel) {
@@ -438,4 +511,159 @@ class _MessageState extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _TechnicianFilters {
+  const _TechnicianFilters({
+    this.serviceId,
+    this.maxDistanceKm,
+    this.minimumRating,
+    required this.availableOnly,
+    required this.sortBy,
+  });
+  final String? serviceId;
+  final double? maxDistanceKm;
+  final double? minimumRating;
+  final bool availableOnly;
+  final String sortBy;
+}
+
+class _TechnicianFiltersSheet extends StatefulWidget {
+  const _TechnicianFiltersSheet({
+    required this.initialServiceId,
+    required this.initialMaxDistance,
+    required this.initialMinimumRating,
+    required this.initialAvailableOnly,
+    required this.initialSortBy,
+  });
+  final String? initialServiceId;
+  final double? initialMaxDistance;
+  final double? initialMinimumRating;
+  final bool initialAvailableOnly;
+  final String initialSortBy;
+
+  @override
+  State<_TechnicianFiltersSheet> createState() =>
+      _TechnicianFiltersSheetState();
+}
+
+class _TechnicianFiltersSheetState extends State<_TechnicianFiltersSheet> {
+  late String? _serviceId = widget.initialServiceId;
+  late double _maxDistance = widget.initialMaxDistance ?? 50;
+  late double _minimumRating = widget.initialMinimumRating ?? 0;
+  late bool _availableOnly = widget.initialAvailableOnly;
+  late String _sortBy = widget.initialSortBy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 8,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Filter technicians',
+                style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: _serviceId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Service'),
+              items: [
+                const DropdownMenuItem<String>(
+                    value: null, child: Text('All services')),
+                ...ServiceIdHelper.canonicalTradeNames.entries.map(
+                  (entry) => DropdownMenuItem(
+                    value: entry.value,
+                    child: Text(entry.key),
+                  ),
+                ),
+              ],
+              onChanged: (value) => setState(() => _serviceId = value),
+            ),
+            Text('Maximum distance: ${_maxDistance.toStringAsFixed(0)} km'),
+            Slider(
+              value: _maxDistance,
+              min: 5,
+              max: 100,
+              divisions: 19,
+              onChanged: (value) => setState(() => _maxDistance = value),
+            ),
+            Text('Minimum rating: ${_minimumRating.toStringAsFixed(1)}'),
+            Slider(
+              value: _minimumRating,
+              min: 0,
+              max: 5,
+              divisions: 10,
+              onChanged: (value) => setState(() => _minimumRating = value),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Available only'),
+              value: _availableOnly,
+              onChanged: (value) => setState(() => _availableOnly = value),
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: _sortBy,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Sort by'),
+              items: const [
+                DropdownMenuItem(value: 'Rating', child: Text('Rating')),
+                DropdownMenuItem(value: 'Distance', child: Text('Distance')),
+                DropdownMenuItem(
+                    value: 'Experience', child: Text('Experience')),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _sortBy = value);
+              },
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(
+                      context,
+                      const _TechnicianFilters(
+                        availableOnly: false,
+                        sortBy: 'Rating',
+                      ),
+                    ),
+                    child: const Text('Reset'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(
+                      context,
+                      _TechnicianFilters(
+                        serviceId: _serviceId,
+                        maxDistanceKm:
+                            widget.initialMaxDistance == null &&
+                                    _maxDistance == 50
+                                ? null
+                                : _maxDistance,
+                        minimumRating:
+                            _minimumRating == 0 ? null : _minimumRating,
+                        availableOnly: _availableOnly,
+                        sortBy: _sortBy,
+                      ),
+                    ),
+                    child: const Text('Apply'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
