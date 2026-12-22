@@ -1,10 +1,27 @@
+import { sendUserNotification } from './notification_service.js';
+
 const SERVICE_ID_BY_CATEGORY = new Map([
+  ['plumbing', 'plumbing'],
+  ['pipe repair', 'plumbing'],
+  ['drain cleaning', 'plumbing'],
   ['burst pipe / flooding', 'plumbing'],
   ['plumbing & flooding', 'plumbing'],
+  ['plumbing and flooding', 'plumbing'],
   ['plumbing burst', 'plumbing'],
+  ['electrical', 'electrical'],
+  ['electrical repair', 'electrical'],
   ['electrical spark / blackout', 'electrical'],
   ['electrical & power outage', 'electrical'],
+  ['electrical and power outage', 'electrical'],
   ['electrical hazard', 'electrical'],
+  ['heating ac', 'heating_ac'],
+  ['heating and ac', 'heating_ac'],
+  ['ac repair', 'heating_ac'],
+  ['air conditioning', 'heating_ac'],
+  ['heating_ac', 'heating_ac'],
+  ['appliances', 'appliances'],
+  ['carpentry', 'carpentry'],
+  ['painting', 'painting'],
 ]);
 
 const STATUS_TRANSITIONS = new Map([
@@ -16,6 +33,13 @@ const STATUS_TRANSITIONS = new Map([
 const LOCATION_SHARING_STATUSES = new Set(['accepted', 'en_route', 'arrived']);
 const LOCATION_EXPIRY_MILLISECONDS = 2 * 60 * 1000;
 
+function isApprovedTechnician(technician) {
+  return (
+    technician?.verificationStatus === 'approved' ||
+    technician?.isVerified === true
+  );
+}
+
 export class DispatchError extends Error {
   constructor(code, message) {
     super(message);
@@ -26,7 +50,33 @@ export class DispatchError extends Error {
 
 export function serviceIdForEmergencyCategory(category) {
   if (typeof category !== 'string') return null;
-  return SERVICE_ID_BY_CATEGORY.get(category.trim().toLowerCase()) ?? null;
+  const raw = category.trim().toLowerCase();
+  const canonical = raw.replaceAll(/[_-]+/g, '_');
+  if (
+    ['plumbing', 'electrical', 'heating_ac', 'appliances', 'carpentry', 'painting']
+      .includes(canonical)
+  ) {
+    return canonical;
+  }
+  const normalized = raw
+    .trim()
+    .toLowerCase()
+    .replaceAll(/[_-]+/g, ' ')
+    .replaceAll('&', ' and ')
+    .replaceAll(/\s+/g, ' ')
+    .trim();
+  return SERVICE_ID_BY_CATEGORY.get(normalized) ?? null;
+}
+
+function technicianProvidesService(technician, requiredServiceId) {
+  return (
+    Array.isArray(technician.serviceIds) &&
+    technician.serviceIds.some(
+      (serviceId) =>
+        typeof serviceId === 'string' &&
+        serviceIdForEmergencyCategory(serviceId) === requiredServiceId,
+    )
+  );
 }
 
 export function isValidCoordinate(latitude, longitude) {
@@ -73,10 +123,9 @@ export function distanceKm(latitudeA, longitudeA, latitudeB, longitudeB) {
 
 function eligibleDistance(request, technician, requiredServiceId) {
   if (
-    technician.verificationStatus !== 'approved' ||
+    !isApprovedTechnician(technician) ||
     technician.isAvailable !== true ||
-    !Array.isArray(technician.serviceIds) ||
-    !technician.serviceIds.includes(requiredServiceId) ||
+    !technicianProvidesService(technician, requiredServiceId) ||
     (technician.activeEmergencyRequestId != null &&
       technician.activeEmergencyRequestId !== '')
   ) {
@@ -143,6 +192,7 @@ export async function dispatchEmergencyRequest({
   db,
   fieldValue,
   requestId,
+  messaging,
 }) {
   const requestRef = db.collection('emergency_requests').doc(requestId);
   const requestSnapshot = await requestRef.get();
@@ -171,11 +221,25 @@ export async function dispatchEmergencyRequest({
     .collection('technicians')
     .where('serviceIds', 'array-contains', requiredServiceId)
     .get();
-  const candidates = rankedEligibleTechnicians(
+  let technicianDocs = technicianSnapshot.docs;
+  let candidates = rankedEligibleTechnicians(
     request,
-    technicianSnapshot.docs,
+    technicianDocs,
     requiredServiceId,
   );
+
+  // Older profiles may store display labels (for example "Pipe Repair") in
+  // serviceIds. Firestore's exact array-contains query cannot find those, so
+  // check legacy values only when no canonical candidate is currently eligible.
+  if (candidates.length === 0) {
+    const allTechnicians = await db.collection('technicians').get();
+    technicianDocs = allTechnicians.docs;
+    candidates = rankedEligibleTechnicians(
+      request,
+      technicianDocs,
+      requiredServiceId,
+    );
+  }
 
   for (const candidate of candidates) {
     const technicianRef = db.collection('technicians').doc(candidate.id);
@@ -221,13 +285,28 @@ export async function dispatchEmergencyRequest({
       });
       transaction.update(technicianRef, {
         activeEmergencyRequestId: requestId,
-        isAvailable: false,
         updatedAt: serverTime,
       });
       return { status: 'assigned', technicianId: candidate.id };
     });
 
-    if (result.status !== 'skip_candidate') return result;
+    if (result.status !== 'skip_candidate') {
+      if (result.status === 'assigned' && messaging) {
+        await sendUserNotification({
+          db,
+          messaging,
+          fieldValue,
+          recipientUid: result.technicianId,
+          title: 'New Emergency Request',
+          body: 'A new emergency request is available for your service.',
+          eventType: 'emergency_assigned',
+          emergencyRequestId: requestId,
+        }).catch((error) =>
+          console.error('Notification delivery failed.', error?.code),
+        );
+      }
+      return result;
+    }
   }
 
   return setPendingDispatchState(
@@ -241,6 +320,7 @@ export async function dispatchEmergencyRequest({
 export async function requestEmergencyDispatch({
   db,
   fieldValue,
+  messaging,
   uid,
   requestId,
 }) {
@@ -273,12 +353,13 @@ export async function requestEmergencyDispatch({
     );
   }
 
-  return dispatchEmergencyRequest({ db, fieldValue, requestId });
+  return dispatchEmergencyRequest({ db, fieldValue, requestId, messaging });
 }
 
 export async function updateEmergencyJobStatus({
   db,
   fieldValue,
+  messaging,
   uid,
   requestId,
   status,
@@ -310,10 +391,15 @@ export async function updateEmergencyJobStatus({
 
     const request = requestSnapshot.data();
     const technician = technicianSnapshot.data();
+    const canRestoreMissingAssignmentLock =
+      status === 'accepted' &&
+      (technician.activeEmergencyRequestId == null ||
+        technician.activeEmergencyRequestId === '');
     if (
       request.assignedTechnicianId !== uid ||
-      technician.verificationStatus !== 'approved' ||
-      technician.activeEmergencyRequestId !== requestId
+      !isApprovedTechnician(technician) ||
+      (technician.activeEmergencyRequestId !== requestId &&
+        !canRestoreMissingAssignmentLock)
     ) {
       throw new DispatchError(
         'permission-denied',
@@ -332,6 +418,12 @@ export async function updateEmergencyJobStatus({
       status,
       updatedAt: serverTime,
     });
+    if (canRestoreMissingAssignmentLock) {
+      transaction.update(technicianRef, {
+        activeEmergencyRequestId: requestId,
+        updatedAt: serverTime,
+      });
+    }
     if (status === 'completed') {
       transaction.update(technicianRef, {
         activeEmergencyRequestId: null,
@@ -341,7 +433,32 @@ export async function updateEmergencyJobStatus({
         requestRef.collection('tracking').doc('latest'),
       );
     }
-    return { status };
+    return { status, customerId: request.customerId };
+  }).then(async (result) => {
+    if (messaging) {
+      const notifications = {
+        accepted: ['Technician Assigned', 'A technician has accepted your emergency request.', 'emergency_accepted'],
+        en_route: ['Technician on the Way', 'Your technician is travelling to your location.', 'technician_en_route'],
+        arrived: ['Technician Arrived', 'Your technician has arrived.', 'technician_arrived'],
+        completed: ['Service Completed', 'Your emergency service has been completed.', 'emergency_completed'],
+      };
+      const notification = notifications[result.status];
+      if (notification) {
+        await sendUserNotification({
+          db,
+          messaging,
+          fieldValue,
+          recipientUid: result.customerId,
+          title: notification[0],
+          body: notification[1],
+          eventType: notification[2],
+          emergencyRequestId: requestId,
+        }).catch((error) =>
+          console.error('Notification delivery failed.', error?.code),
+        );
+      }
+    }
+    return { status: result.status };
   });
 }
 
@@ -386,7 +503,7 @@ export async function updateEmergencyTechnicianLocation({
     const technician = technicianSnapshot.data();
     if (
       request.assignedTechnicianId !== uid ||
-      technician.verificationStatus !== 'approved' ||
+      !isApprovedTechnician(technician) ||
       technician.activeEmergencyRequestId !== requestId
     ) {
       throw new DispatchError(
@@ -410,6 +527,84 @@ export async function updateEmergencyTechnicianLocation({
       expiresAt: new Date(Date.now() + LOCATION_EXPIRY_MILLISECONDS),
     });
     return { updated: true };
+  });
+}
+
+export async function cancelEmergencyRequest({
+  db,
+  fieldValue,
+  messaging,
+  uid,
+  requestId,
+}) {
+  if (typeof uid !== 'string' || uid.trim().length === 0) {
+    throw new DispatchError('unauthenticated', 'Authentication is required.');
+  }
+  if (typeof requestId !== 'string' || requestId.trim().length === 0) {
+    throw new DispatchError(
+      'invalid-argument',
+      'An emergency request ID is required.',
+    );
+  }
+
+  const requestRef = db.collection('emergency_requests').doc(requestId);
+  return db.runTransaction(async (transaction) => {
+    const requestSnapshot = await transaction.get(requestRef);
+    if (!requestSnapshot.exists) {
+      throw new DispatchError('not-found', 'Emergency request was not found.');
+    }
+    const request = requestSnapshot.data();
+    if (request.customerId !== uid) {
+      throw new DispatchError(
+        'permission-denied',
+        'Only the emergency customer may cancel this request.',
+      );
+    }
+    if (request.status === 'completed' || request.status === 'cancelled') {
+      throw new DispatchError(
+        'failed-precondition',
+        'This emergency request cannot be cancelled.',
+      );
+    }
+
+    const serverTime = fieldValue.serverTimestamp();
+    transaction.update(requestRef, {
+      status: 'cancelled',
+      cancelledAt: serverTime,
+      cancelledBy: uid,
+      updatedAt: serverTime,
+    });
+
+    const technicianId = request.assignedTechnicianId;
+    if (typeof technicianId === 'string' && technicianId.length > 0) {
+      const technicianRef = db.collection('technicians').doc(technicianId);
+      transaction.update(technicianRef, {
+        activeEmergencyRequestId: null,
+        updatedAt: serverTime,
+      });
+    }
+
+    return {
+      status: 'cancelled',
+      technicianId:
+        typeof technicianId === 'string' ? technicianId : null,
+    };
+  }).then(async (result) => {
+    if (messaging && result.technicianId) {
+      await sendUserNotification({
+        db,
+        messaging,
+        fieldValue,
+        recipientUid: result.technicianId,
+        title: 'Emergency Cancelled',
+        body: 'The customer cancelled the assigned emergency.',
+        eventType: 'emergency_cancelled',
+        emergencyRequestId: requestId,
+      }).catch((error) =>
+        console.error('Notification delivery failed.', error?.code),
+      );
+    }
+    return { status: result.status };
   });
 }
 
@@ -445,7 +640,7 @@ export async function stopEmergencyTechnicianLocationSharing({
     const technician = technicianSnapshot.data();
     if (
       request.assignedTechnicianId !== uid ||
-      technician.verificationStatus !== 'approved' ||
+      !isApprovedTechnician(technician) ||
       technician.activeEmergencyRequestId !== requestId
     ) {
       throw new DispatchError(

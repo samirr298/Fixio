@@ -109,108 +109,13 @@ class EarningsViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      var records = await _earningsService.getTechnicianEarnings(technicianId);
-
-      // Seed initial sample data if Firestore collection has no entries for this technician
-      if (records.isEmpty) {
-        await _seedInitialData(technicianId);
-        records = await _earningsService.getTechnicianEarnings(technicianId);
-      }
-
-      _allRecords = records;
+      _allRecords = await _earningsService.getTechnicianEarnings(technicianId);
     } catch (e) {
       _errorMessage = 'Failed to retrieve earnings from Firestore: ${e.toString().replaceAll('Exception: ', '')}';
       debugPrint('LOAD EARNINGS ERROR: $e');
     } finally {
       _isLoading = false;
       notifyListeners();
-    }
-  }
-
-  // Seed initial realistic sample transaction records in Firestore
-  Future<void> _seedInitialData(String technicianId) async {
-    final now = DateTime.now();
-    final sampleData = [
-      EarningsRecordModel(
-        id: 'PAY-89012',
-        technicianId: technicianId,
-        bookingId: 'FX-EMG-9402',
-        serviceTitle: 'Emergency Pipe Leak Repair',
-        grossAmount: 150.0,
-        platformFee: 15.0,
-        netAmount: 135.0,
-        paymentStatus: 'completed',
-        paymentMethod: 'Credit Card',
-        completedAt: now.subtract(const Duration(hours: 3)),
-        notes: '24/7 Rapid SOS Dispatch',
-      ),
-      EarningsRecordModel(
-        id: 'PAY-89011',
-        technicianId: technicianId,
-        bookingId: 'FIX-89201',
-        serviceTitle: 'Drain Cleaning & Hydro-Jetting',
-        grossAmount: 120.0,
-        platformFee: 12.0,
-        netAmount: 108.0,
-        paymentStatus: 'completed',
-        paymentMethod: 'Digital Wallet',
-        completedAt: now.subtract(const Duration(days: 1, hours: 4)),
-        notes: 'Standard appointment',
-      ),
-      EarningsRecordModel(
-        id: 'PAY-89010',
-        technicianId: technicianId,
-        bookingId: 'FX-EMG-9388',
-        serviceTitle: 'Water Heater Valve Replacement',
-        grossAmount: 200.0,
-        platformFee: 20.0,
-        netAmount: 180.0,
-        paymentStatus: 'pending',
-        paymentMethod: 'Bank Transfer',
-        completedAt: now.subtract(const Duration(days: 2)),
-        notes: 'Pending bank settlement',
-      ),
-      EarningsRecordModel(
-        id: 'PAY-89009',
-        technicianId: technicianId,
-        bookingId: 'FIX-89145',
-        serviceTitle: 'Tap & Shower Fixture Repair',
-        grossAmount: 85.0,
-        platformFee: 8.5,
-        netAmount: 76.5,
-        paymentStatus: 'completed',
-        paymentMethod: 'Cash on Completion',
-        completedAt: now.subtract(const Duration(days: 4)),
-      ),
-      EarningsRecordModel(
-        id: 'PAY-89008',
-        technicianId: technicianId,
-        bookingId: 'FIX-89110',
-        serviceTitle: 'Bathroom Plumbing Audit',
-        grossAmount: 95.0,
-        platformFee: 9.5,
-        netAmount: 85.5,
-        paymentStatus: 'completed',
-        paymentMethod: 'Credit Card',
-        completedAt: now.subtract(const Duration(days: 8)),
-      ),
-      EarningsRecordModel(
-        id: 'PAY-89007',
-        technicianId: technicianId,
-        bookingId: 'FX-EMG-9250',
-        serviceTitle: 'Main Shut-Off Valve Fix',
-        grossAmount: 180.0,
-        platformFee: 18.0,
-        netAmount: 162.0,
-        paymentStatus: 'refunded',
-        paymentMethod: 'Credit Card',
-        completedAt: now.subtract(const Duration(days: 12)),
-        notes: 'Customer cancellation refund',
-      ),
-    ];
-
-    for (var record in sampleData) {
-      await _earningsService.saveEarningsRecord(record);
     }
   }
 }

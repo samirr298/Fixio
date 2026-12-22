@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../model/emergency_request_model.dart';
 import '../model/emergency_technician_location.dart';
 import '../repository/emergency_repository.dart';
+import '../services/fixio_api_client.dart';
 
 class EmergencyViewModel extends ChangeNotifier {
   final EmergencyRepository emergencyRepository;
@@ -112,8 +113,20 @@ class EmergencyViewModel extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
     try {
-      await emergencyRepository.retryEmergencyDispatch(requestId);
-      return true;
+      final status = await emergencyRepository.retryEmergencyDispatch(
+        requestId,
+      );
+      if (status == 'assigned') return true;
+
+      errorMessage = switch (status) {
+        'no_eligible_technician' => 'No technician currently meets the approval, availability, service, and coverage requirements. Your request is saved; try again later.',
+        'unsupported_category' =>
+          'This emergency category is not supported for technician dispatch.',
+        'invalid_request' =>
+          'The emergency request is missing a valid location or customer ID.',
+        _ => 'Dispatch did not assign a technician (status: $status).',
+      };
+      return false;
     } catch (e) {
       errorMessage = 'Unable to retry technician dispatch: ${e.toString()}';
       debugPrint('RETRY EMERGENCY DISPATCH ERROR: $e');
@@ -138,9 +151,16 @@ class EmergencyViewModel extends ChangeNotifier {
       final requestId = await emergencyRepository.createEmergencyRequest(
         request,
       );
-      errorMessage = null;
+      errorMessage = requestId == request.id ? null : 'A matching pending SOS already exists. Opening it instead of creating a duplicate.';
       return requestId;
     } catch (e) {
+      if (e is EmergencyDispatchException) {
+        errorMessage = e.message;
+        debugPrint(
+          'CREATE EMERGENCY DISPATCH ERROR: ${e.status} (${e.requestId})',
+        );
+        return e.requestId;
+      }
       errorMessage = 'Failed to submit emergency request: ${e.toString()}';
       debugPrint('CREATE EMERGENCY VM ERROR: $e');
       return null;
@@ -160,8 +180,82 @@ class EmergencyViewModel extends ChangeNotifier {
       await emergencyRepository.updateEmergencyStatus(requestId, status);
       return true;
     } catch (e) {
-      errorMessage = 'Failed to update emergency request: ${e.toString()}';
+      final apiCode = e is FixioApiException ? e.code : null;
+      if (apiCode == 'unauthenticated') {
+        errorMessage =
+            'Unable to cancel: your session is unavailable. Sign in again.';
+      } else if (apiCode == 'permission-denied') {
+        errorMessage =
+            'Unable to cancel: you are not authorized for this request.';
+      } else if (apiCode == 'failed-precondition') {
+        errorMessage =
+            'Unable to cancel: this request is already completed or cancelled.';
+      } else if (apiCode == 'network_error' ||
+          apiCode == 'timeout' ||
+          apiCode == 'service_unavailable') {
+        errorMessage = 'Unable to reach the emergency service. Check your connection and try again.';
+      } else {
+        errorMessage = 'Unable to cancel emergency: ${e.toString()}';
+      }
       debugPrint('UPDATE EMERGENCY VM ERROR: $e');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> escalateEmergencyRequest({
+    required String requestId,
+    required String reason,
+    required String resolution,
+    String? notes,
+  }) async {
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      await emergencyRepository.escalateEmergencyRequest(
+        requestId: requestId,
+        reason: reason,
+        resolution: resolution,
+        notes: notes,
+      );
+      return true;
+    } catch (e) {
+      errorMessage = 'Unable to submit escalation: $e';
+      debugPrint('ESCALATE EMERGENCY VM ERROR: $e');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> submitEmergencyRating({
+    required String requestId,
+    required String technicianId,
+    required int stars,
+    required List<String> compliments,
+    String? reviewText,
+    int tipAmount = 0,
+  }) async {
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      await emergencyRepository.submitEmergencyRating(
+        requestId: requestId,
+        technicianId: technicianId,
+        stars: stars,
+        compliments: compliments,
+        reviewText: reviewText,
+        tipAmount: tipAmount,
+      );
+      return true;
+    } catch (e) {
+      errorMessage = 'Unable to submit rating: $e';
+      debugPrint('SUBMIT EMERGENCY RATING VM ERROR: $e');
       return false;
     } finally {
       isLoading = false;

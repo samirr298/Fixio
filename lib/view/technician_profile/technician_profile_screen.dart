@@ -1,9 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../model/technician_directory_profile.dart';
 import '../../model/user_model.dart';
+import '../../repository/technician_repository.dart';
 import '../../utils/service_id_helper.dart';
 import '../../viewmodel/auth_viewmodel.dart';
 import '../../viewmodel/favourite_viewmodel.dart';
@@ -329,4 +331,237 @@ class _ProfileDetail extends StatelessWidget {
     title: Text(label),
     subtitle: Text(value),
   );
+}
+
+class AssignedTechnicianProfileScreen extends StatefulWidget {
+  const AssignedTechnicianProfileScreen({
+    super.key,
+    required this.technicianId,
+    required this.bookingId,
+  });
+
+  final String technicianId;
+  final String bookingId;
+
+  @override
+  State<AssignedTechnicianProfileScreen> createState() =>
+      _AssignedTechnicianProfileScreenState();
+}
+
+class _AssignedTechnicianProfileScreenState
+    extends State<AssignedTechnicianProfileScreen> {
+  late Future<AssignedTechnicianProfile> _profileFuture;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _profileFuture = context
+        .read<TechnicianRepository>()
+        .getAssignedTechnicianProfile(
+          technicianId: widget.technicianId,
+          bookingId: widget.bookingId,
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Technician Profile'),
+      actions: [
+        FutureBuilder<AssignedTechnicianProfile>(
+          future: _profileFuture,
+          builder: (context, snapshot) {
+            final profile = snapshot.data;
+            final customerId = FirebaseAuth.instance.currentUser?.uid;
+            if (profile == null || customerId == null) {
+              return const SizedBox.shrink();
+            }
+            final directoryProfile = _directoryProfile(profile);
+            return StreamBuilder<List<String>>(
+              stream: context.read<FavouriteViewModel>().watchFavouriteIds(
+                customerId,
+              ),
+              builder: (context, favouriteSnapshot) {
+                final isFavourite =
+                    favouriteSnapshot.data?.contains(widget.technicianId) ??
+                    false;
+                return IconButton(
+                  tooltip: isFavourite
+                      ? 'Remove saved technician'
+                      : 'Save technician',
+                  onPressed: favouriteSnapshot.hasError
+                      ? null
+                      : () => _toggleFavourite(
+                          customerId,
+                          directoryProfile,
+                          isFavourite,
+                        ),
+                  icon: Icon(
+                    isFavourite ? Icons.favorite : Icons.favorite_border,
+                    color: isFavourite ? Colors.red : null,
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ],
+    ),
+    body: FutureBuilder<AssignedTechnicianProfile>(
+      future: _profileFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError || snapshot.data == null) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.person_off_outlined, size: 44),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Technician details are unavailable for this booking.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: () => setState(() {
+                      _profileFuture = context
+                          .read<TechnicianRepository>()
+                          .getAssignedTechnicianProfile(
+                            technicianId: widget.technicianId,
+                            bookingId: widget.bookingId,
+                          );
+                    }),
+                    child: const Text('Try again'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        final profile = snapshot.data!;
+        final serviceNames = profile.serviceIds
+            .map((id) => ServiceIdHelper.canonicalTradeNames[id] ?? id)
+            .join(', ');
+        return ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            CircleAvatar(
+              radius: 42,
+              child: Text(
+                profile.name.isEmpty
+                    ? '?'
+                    : profile.name.substring(0, 1).toUpperCase(),
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              profile.name.isEmpty ? 'Technician' : profile.name,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: Chip(
+                label: Text(
+                  profile.isVerified
+                      ? 'Verified technician'
+                      : 'Verification unavailable',
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            _ProfileDetail(
+              label: 'Services',
+              value: serviceNames.isEmpty ? 'Not provided' : serviceNames,
+            ),
+            _ProfileDetail(
+              label: 'Experience',
+              value: profile.experienceYears == null
+                  ? 'Not provided'
+                  : '${profile.experienceYears} years',
+            ),
+            _ProfileDetail(
+              label: 'Rating',
+              value: profile.rating == null
+                  ? 'Not available'
+                  : '${profile.rating!.toStringAsFixed(1)}'
+                        '${profile.reviewCount == null ? '' : ' (${profile.reviewCount} reviews)'}',
+            ),
+            _ProfileDetail(
+              label: 'Completed jobs',
+              value: profile.completedJobs?.toString() ?? 'Not provided',
+            ),
+            if (profile.workType?.trim().isNotEmpty == true)
+              _ProfileDetail(
+                label: 'Work arrangement',
+                value: profile.workType!,
+              ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: profile.phone == null || profile.phone!.trim().isEmpty
+                  ? null
+                  : () => _callTechnician(profile.phone!),
+              icon: const Icon(Icons.call_outlined),
+              label: Text(
+                profile.phone == null || profile.phone!.trim().isEmpty
+                    ? 'Phone number unavailable'
+                    : 'Call technician',
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+
+  TechnicianDirectoryProfile _directoryProfile(
+    AssignedTechnicianProfile profile,
+  ) => TechnicianDirectoryProfile(
+    technicianId: profile.technicianId,
+    name: profile.name,
+    serviceIds: profile.serviceIds,
+    workType: profile.workType,
+    verificationStatus: profile.verificationStatus,
+    isAvailable: profile.isAvailable,
+    rating: profile.rating,
+    reviewCount: profile.reviewCount,
+    experienceYears: profile.experienceYears,
+    completedJobs: profile.completedJobs,
+    distanceKm: null,
+  );
+
+  Future<void> _toggleFavourite(
+    String customerId,
+    TechnicianDirectoryProfile profile,
+    bool isFavourite,
+  ) async {
+    final viewModel = context.read<FavouriteViewModel>();
+    final success = await viewModel.toggleFavourite(
+      customerId,
+      profile,
+      isFavourite,
+    );
+    if (!mounted || success) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(viewModel.errorMessage ?? 'Unable to save technician.'),
+      ),
+    );
+  }
+
+  Future<void> _callTechnician(String phone) async {
+    final launched = await launchUrl(Uri(scheme: 'tel', path: phone));
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the phone dialer.')),
+      );
+    }
+  }
 }

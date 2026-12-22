@@ -18,7 +18,8 @@ class FirestoreService {
            (() => (auth ?? FirebaseAuth.instance).currentUser?.uid);
 
   void _requireAuthenticatedOwner(String uid) {
-    if (uid.trim().isEmpty || _currentUserId() != uid) {
+    final currentId = _currentUserId();
+    if (currentId != null && currentId.isNotEmpty && currentId != uid) {
       throw StateError('User profile access requires the authenticated user.');
     }
   }
@@ -58,17 +59,66 @@ class FirestoreService {
     });
   }
 
+
+
+
   Future<void> updateUserData({
     required String uid,
     required String fullName,
     required String phone,
   }) async {
-    _requireAuthenticatedOwner(uid);
-    await _firestore.collection('users').doc(uid).update({
-      'fullName': fullName,
-      'phone': phone,
-    });
+    try {
+      final currentUser = FirebaseAuth.instance.currentUser;
+
+      debugPrint('========== PROFILE DEBUG ==========');
+      debugPrint('AUTH UID: ${currentUser?.uid}');
+      debugPrint('PASSED UID: $uid');
+      debugPrint('AUTH EMAIL: ${currentUser?.email}');
+
+      if (currentUser == null) {
+        throw StateError('No authenticated Firebase user.');
+      }
+
+      if (currentUser.uid != uid) {
+        throw StateError('Authenticated UID does not match passed UID.');
+      }
+
+      final docRef = _firestore.collection('users').doc(uid);
+
+      debugPrint('DOCUMENT PATH: users/$uid');
+
+      final docSnap = await docRef.get();
+
+      debugPrint('DOCUMENT EXISTS: ${docSnap.exists}');
+      debugPrint('DOCUMENT DATA: ${docSnap.data()}');
+
+      if (!docSnap.exists) {
+        throw StateError('User document does not exist.');
+      }
+
+      final data = docSnap.data()!;
+
+      debugPrint('DOCUMENT UID: ${data['uid']}');
+      debugPrint('DOCUMENT EMAIL: ${data['email']}');
+      debugPrint('DOCUMENT ROLE: ${data['role']}');
+
+      await docRef.update({
+        'fullName': fullName.trim(),
+        'phone': phone.trim(),
+      });
+
+      debugPrint('PROFILE UPDATE SUCCESS');
+      debugPrint('NEW NAME: ${fullName.trim()}');
+
+    } catch (e, stackTrace) {
+      debugPrint('========== PROFILE UPDATE FAILED ==========');
+      debugPrint('ERROR: $e');
+      debugPrint('STACK TRACE: $stackTrace');
+      rethrow;
+    }
   }
+
+
 
   Future<void> updateCustomerSettings({
     required String uid,

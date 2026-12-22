@@ -69,8 +69,8 @@ class _AssignedBookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final serviceTitle = booking.serviceTitle.trim().isNotEmpty
-        ? booking.serviceTitle
+    final serviceTitle = booking.serviceDisplayName.isNotEmpty
+        ? booking.serviceDisplayName
         : booking.category.trim().isNotEmpty
         ? booking.category
         : 'Service details unavailable';

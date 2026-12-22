@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../dashboard/dashboard_screen.dart';
+import '../../main.dart';
 
 class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
@@ -53,6 +54,15 @@ class AuthWrapper extends StatelessWidget {
             }
 
             final userProfile = userSnapshot.data;
+
+            if (userProfile != null &&
+                fixioPushInitializedUsers.add(userProfile.uid)) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                fixioPushNotifications.initialize(
+                  enabled: userProfile.pushNotificationsEnabled ?? true,
+                );
+              });
+            }
 
             if (userProfile == null) {
               return Scaffold(

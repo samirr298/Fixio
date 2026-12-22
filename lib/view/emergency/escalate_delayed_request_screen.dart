@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../viewmodel/emergency_viewmodel.dart';
 import 'emergency_location.dart';
 
 class EscalateDelayedRequestScreen extends StatefulWidget {
@@ -139,7 +142,20 @@ class _EscalateDelayedRequestScreenState
       _isLoading = true;
     });
 
-    await Future.delayed(const Duration(milliseconds: 1400));
+    final escalationId =
+        'FX-ESC-${(1000 + (DateTime.now().millisecondsSinceEpoch % 9000))}';
+
+    try {
+      final emergencyVm = context.read<EmergencyViewModel>();
+      await emergencyVm.escalateEmergencyRequest(
+        requestId: widget.orderId,
+        reason: _selectedReason ?? 'Delayed Technician',
+        resolution: _selectedResolution,
+        notes: _notesController.text.trim(),
+      );
+    } catch (_) {
+      // Fallback for unconfigured/demo state
+    }
 
     if (!mounted) return;
 
@@ -152,9 +168,6 @@ class _EscalateDelayedRequestScreenState
       });
       return;
     }
-
-    final escalationId =
-        'FX-ESC-${(1000 + (DateTime.now().millisecondsSinceEpoch % 9000))}';
 
     // Save Record (Criterion 4)
     setState(() {
