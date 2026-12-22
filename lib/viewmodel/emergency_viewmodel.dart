@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../model/emergency_request_model.dart';
 import '../model/emergency_technician_location.dart';
 import '../repository/emergency_repository.dart';
+import '../services/fixio_api_client.dart';
 
 class EmergencyViewModel extends ChangeNotifier {
   final EmergencyRepository emergencyRepository;
@@ -141,6 +142,13 @@ class EmergencyViewModel extends ChangeNotifier {
       errorMessage = null;
       return requestId;
     } catch (e) {
+      if (e is EmergencyDispatchException) {
+        errorMessage = e.message;
+        debugPrint(
+          'CREATE EMERGENCY DISPATCH ERROR: ${e.status} (${e.requestId})',
+        );
+        return e.requestId;
+      }
       errorMessage = 'Failed to submit emergency request: ${e.toString()}';
       debugPrint('CREATE EMERGENCY VM ERROR: $e');
       return null;
@@ -160,7 +168,23 @@ class EmergencyViewModel extends ChangeNotifier {
       await emergencyRepository.updateEmergencyStatus(requestId, status);
       return true;
     } catch (e) {
-      errorMessage = 'Failed to update emergency request: ${e.toString()}';
+      final apiCode = e is FixioApiException ? e.code : null;
+      if (apiCode == 'unauthenticated') {
+        errorMessage =
+            'Unable to cancel: your session is unavailable. Sign in again.';
+      } else if (apiCode == 'permission-denied') {
+        errorMessage =
+            'Unable to cancel: you are not authorized for this request.';
+      } else if (apiCode == 'failed-precondition') {
+        errorMessage =
+            'Unable to cancel: this request is already completed or cancelled.';
+      } else if (apiCode == 'network_error' ||
+          apiCode == 'timeout' ||
+          apiCode == 'service_unavailable') {
+        errorMessage = 'Unable to reach the emergency service. Check your connection and try again.';
+      } else {
+        errorMessage = 'Unable to cancel emergency: ${e.toString()}';
+      }
       debugPrint('UPDATE EMERGENCY VM ERROR: $e');
       return false;
     } finally {
