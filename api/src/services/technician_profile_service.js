@@ -78,7 +78,12 @@ function publicTechnicianProfile(document) {
       data.workType.length <= MAX_PUBLIC_WORK_TYPE_LENGTH
         ? data.workType
         : null,
-    verificationStatus: 'approved',
+    verificationStatus:
+      data.verificationStatus === 'approved' || data.isVerified === true
+        ? 'approved'
+        : (typeof data.verificationStatus === 'string'
+            ? data.verificationStatus
+            : 'pending'),
     isAvailable: data.isAvailable === true,
     rating: optionalNumber(data.rating),
     reviewCount:
@@ -127,7 +132,8 @@ function recommendationScore(technician, distance) {
 
 function eligibleDistance(customer, technician, serviceId) {
   if (
-    technician.verificationStatus !== 'approved' ||
+    (technician.verificationStatus !== 'approved' &&
+      technician.isVerified !== true) ||
     technician.isAvailable !== true ||
     !Array.isArray(technician.serviceIds) ||
     !technician.serviceIds.includes(serviceId) ||
@@ -323,6 +329,12 @@ export async function discoverTechnicians({
           ? null
           : eligibleDistance(customer, data, serviceId);
       if (customer != null && distance == null) continue;
+      if (
+        customer == null &&
+        (data.isAvailable !== true ||
+          (data.activeEmergencyRequestId != null &&
+            data.activeEmergencyRequestId !== ''))
+      ) continue;
 
       page.push({
         document,
@@ -346,6 +358,47 @@ export async function discoverTechnicians({
       .limit(1)
       .get();
     exhausted = nextSnapshot.empty;
+  }
+
+  // Compatibility for technicians migrated before verificationStatus was
+  // introduced. Their canonical legacy approval field is isVerified.
+  if (page.length === 0 && cursor == null) {
+    const legacySnapshot = await db
+      .collection('technicians')
+      .where('isVerified', '==', true)
+      .limit(DISCOVERY_SCAN_BATCH_SIZE)
+      .get();
+
+    for (const document of legacySnapshot.docs) {
+      const data = document.data();
+      if (
+        data.verificationStatus === 'approved' ||
+        data.isVerified !== true
+      ) continue;
+      if (
+        serviceId != null &&
+        (!Array.isArray(data.serviceIds) ||
+          !data.serviceIds.includes(serviceId))
+      ) continue;
+      const distance =
+        customer == null
+          ? null
+          : eligibleDistance(customer, data, serviceId);
+      if (customer != null && distance == null) continue;
+      if (
+        customer == null &&
+        (data.isAvailable !== true ||
+          (data.activeEmergencyRequestId != null &&
+            data.activeEmergencyRequestId !== ''))
+      ) continue;
+      page.push({
+        document,
+        distance,
+        score:
+          distance == null ? null : recommendationScore(data, distance),
+      });
+      if (page.length === resolvedPageSize) break;
+    }
   }
 
   if (customer != null) {
