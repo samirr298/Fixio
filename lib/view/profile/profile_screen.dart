@@ -1,8 +1,14 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../model/user_model.dart';
 import '../../viewmodel/auth_viewmodel.dart';
+import '../../viewmodel/appearance_viewmodel.dart';
+import '../../main.dart';
+import 'notification_centre_screen.dart';
+import '../booking/booking_history_screen.dart';
 import '../favourites/favourite_technicians_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -26,6 +32,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late bool? pushNotificationsEnabled = widget.user.pushNotificationsEnabled;
   late bool? smsNotificationsEnabled = widget.user.smsNotificationsEnabled;
   late String? preferredLanguage = widget.user.preferredLanguage;
+  String _emergencyName = '';
+  String _emergencyPhone = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadEmergencyContact();
+  }
+
+  Future<void> _loadEmergencyContact() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _emergencyName =
+          preferences.getString('fixio_emergency_name_${widget.user.uid}') ?? '';
+      _emergencyPhone =
+          preferences.getString('fixio_emergency_phone_${widget.user.uid}') ?? '';
+    });
+  }
 
   @override
   void didUpdateWidget(covariant ProfileScreen oldWidget) {
@@ -99,16 +124,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   onTap: showEditAddressDialog,
                 ),
                 settingsTile(
-                  icon: Icons.contact_phone_outlined,
-                  title: 'Emergency Contacts',
-                  subtitle: 'Not configured',
-                  showDivider: false,
+                  icon: Icons.history_rounded,
+                  title: 'Booking History',
+                  subtitle: 'View past completed & cancelled services',
                   onTap: () {
-                    showInfoDialog(
-                      'Emergency Contacts',
-                      'No emergency contact is saved to your profile.',
+                    final authUser = FirebaseAuth.instance.currentUser;
+                    final customerId = authUser?.uid ?? widget.user.uid;
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            BookingHistoryScreen(customerId: customerId),
+                      ),
                     );
                   },
+                ),
+                settingsTile(
+                  icon: Icons.contact_phone_outlined,
+                  title: 'Emergency Contacts',
+                  subtitle: _emergencyName.isEmpty
+                      ? 'Not configured'
+                      : '$_emergencyName • $_emergencyPhone',
+                  showDivider: false,
+                  onTap: showEmergencyContactSheet,
                 ),
               ]),
 
@@ -116,6 +154,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               sectionTitle('PREFERENCES'),
               sectionCard([
+                settingsTile(
+                  icon: Icons.notifications_active_outlined,
+                  title: 'Notification Centre',
+                  subtitle: 'View recent Fixio notifications',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const NotificationCentreScreen(),
+                      ),
+                    );
+                  },
+                ),
+                settingsTile(
+                  icon: Icons.text_fields_rounded,
+                  title: 'Appearance & Text Size',
+                  subtitle: 'Adjust readability across Fixio',
+                  onTap: showAppearanceSheet,
+                ),
                 settingsTile(
                   icon: Icons.notifications_none,
                   title: 'Notification Preferences',
@@ -206,36 +263,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       decoration: cardDecoration(),
       child: Column(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF1FF),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFD6E4FF)),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  userName.isNotEmpty ? userName.trim()[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                    color: blue,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 12),
-
-              Expanded(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final identity = Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       userName.trim().isEmpty ? 'Name unavailable' : userName,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
@@ -252,11 +287,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ],
                 ),
-              ),
-
-              const SizedBox(width: 6),
-
-              OutlinedButton(
+              );
+              final avatar = Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF1FF),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFD6E4FF)),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  userName.isNotEmpty ? userName.trim()[0].toUpperCase() : '?',
+                  style: const TextStyle(
+                    color: blue,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              );
+              final edit = OutlinedButton(
                 onPressed: showEditProfileDialog,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: blue,
@@ -268,12 +317,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
-                child: const Text(
-                  'Edit Profile',
-                  style: TextStyle(fontSize: 10),
-                ),
-              ),
-            ],
+                child: const Text('Edit Profile', style: TextStyle(fontSize: 10)),
+              );
+              if (constraints.maxWidth < 320) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [avatar, const SizedBox(width: 12), identity],
+                    ),
+                    const SizedBox(height: 8),
+                    Align(alignment: Alignment.centerLeft, child: edit),
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  avatar,
+                  const SizedBox(width: 12),
+                  identity,
+                  const SizedBox(width: 6),
+                  edit,
+                ],
+              );
+            },
           ),
 
           const SizedBox(height: 14),
@@ -526,18 +595,130 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> showEditAddressDialog() async {
-    final updatedAddress = await showDialog<String>(
+    final updatedAddress = await showModalBottomSheet<String>(
       context: context,
-      builder: (dialogContext) => _EditAddressDialog(
-        initialAddress: address,
-        onSave: (value) => context.read<AuthViewModel>().updateCustomerSettings(
-          address: value,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+        ),
+        child: _EditAddressDialog(
+          initialAddress: address,
+          onSave: (value) =>
+              context.read<AuthViewModel>().updateCustomerSettings(address: value),
         ),
       ),
     );
     if (updatedAddress != null && mounted) {
       setState(() => address = updatedAddress);
     }
+  }
+
+  Future<void> showAppearanceSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 8,
+            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + 24,
+          ),
+          child: Consumer<AppearanceViewModel>(
+            builder: (context, appearance, _) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Appearance & Text Size',
+                    style: Theme.of(context)
+                        .textTheme
+                        .headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 16),
+                  SegmentedButton<double>(
+                    segments: const [
+                      ButtonSegment(value: 0.9, label: Text('Small')),
+                      ButtonSegment(value: 1, label: Text('Default')),
+                      ButtonSegment(value: 1.1, label: Text('Large')),
+                    ],
+                    selected: {appearance.textScale},
+                    onSelectionChanged: (values) {
+                      appearance.setTextScale(values.first);
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF6F8FC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Preview',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        SizedBox(height: 6),
+                        Text(
+                          'Fixio text remains clear and comfortable across every screen.',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      child: const Text('Done'),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> showEmergencyContactSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+        ),
+        child: _EmergencyContactSheet(
+          userId: widget.user.uid,
+          initialName: _emergencyName,
+          initialPhone: _emergencyPhone,
+          onSaved: (name, phone) {
+            if (!mounted) return;
+            setState(() {
+              _emergencyName = name;
+              _emergencyPhone = phone;
+            });
+          },
+        ),
+      ),
+    );
   }
 
   // NOTIFICATION DIALOG
@@ -614,6 +795,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   pushNotificationsEnabled: pushEnabled,
                                   smsNotificationsEnabled: smsEnabled,
                                 );
+                            if (pushEnabled == true) {
+                              await fixioPushNotifications
+                                  .setEnabled(true);
+                            } else if (pushEnabled == false) {
+                              await fixioPushNotifications
+                                  .setEnabled(false);
+                            }
                             if (!mounted) return;
                             setState(() {
                               if (pushEnabled != null) {
@@ -928,38 +1116,172 @@ class _EditAddressDialogState extends State<_EditAddressDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Saved Address'),
-    content: Column(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+    child: Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(
+          'Saved Address',
+          style: Theme.of(context)
+              .textTheme
+              .headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 16),
         TextField(
           controller: _addressController,
           enabled: !_isSaving,
-          maxLines: 2,
-          decoration: const InputDecoration(labelText: 'Service address'),
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Service address',
+            hintText: 'Street, building, unit and locality',
+          ),
         ),
         if (_errorMessage != null) ...[
           const SizedBox(height: 8),
           Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
         ],
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _isSaving ? null : () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton(
+                onPressed: _isSaving ? null : _save,
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Save'),
+              ),
+            ),
+          ],
+        ),
       ],
     ),
-    actions: [
-      TextButton(
-        onPressed: _isSaving ? null : () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      ElevatedButton(
-        onPressed: _isSaving ? null : _save,
-        child: _isSaving
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Text('Save'),
-      ),
-    ],
   );
+}
+
+class _EmergencyContactSheet extends StatefulWidget {
+  const _EmergencyContactSheet({
+    required this.userId,
+    required this.initialName,
+    required this.initialPhone,
+    required this.onSaved,
+  });
+
+  final String userId;
+  final String initialName;
+  final String initialPhone;
+  final void Function(String name, String phone) onSaved;
+
+  @override
+  State<_EmergencyContactSheet> createState() => _EmergencyContactSheetState();
+}
+
+class _EmergencyContactSheetState extends State<_EmergencyContactSheet> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _phoneController;
+  String? _error;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.initialName);
+    _phoneController = TextEditingController(text: widget.initialPhone);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _nameController.text.trim();
+    final phone = _phoneController.text.trim();
+    if (name.isEmpty || phone.isEmpty) {
+      setState(() => _error = 'Enter both a contact name and phone number.');
+      return;
+    }
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString('fixio_emergency_name_${widget.userId}', name);
+    await preferences.setString('fixio_emergency_phone_${widget.userId}', phone);
+    if (!mounted) return;
+    widget.onSaved(name, phone);
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Emergency Contact',
+            style: Theme.of(context)
+                .textTheme
+                .headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _nameController,
+            enabled: !_isSaving,
+            decoration: const InputDecoration(
+              labelText: 'Contact name',
+              prefixIcon: Icon(Icons.person_outline),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _phoneController,
+            enabled: !_isSaving,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(
+              labelText: 'Phone number',
+              prefixIcon: Icon(Icons.phone_outlined),
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: const TextStyle(color: Colors.red)),
+          ],
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _isSaving ? null : _save,
+              child: _isSaving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Save emergency contact'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
