@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../../model/service_model.dart';
 import '../../utils/service_catalogue.dart';
+import '../../utils/service_id_helper.dart';
+
+String _canonicalServiceName(Service service) => ServiceIdHelper
+    .canonicalTradeNames
+    .entries
+    .firstWhere(
+      (entry) => entry.value == service.canonicalId,
+      orElse: () => MapEntry(service.title, service.canonicalId),
+    )
+    .key;
 
 Future<String?> showCanonicalServiceSelectionDialog(
   BuildContext context, {
@@ -27,8 +37,7 @@ class _ServiceSelectionSheet extends StatefulWidget {
   final List<Service> services;
 
   @override
-  State<_ServiceSelectionSheet> createState() =>
-      _ServiceSelectionSheetState();
+  State<_ServiceSelectionSheet> createState() => _ServiceSelectionSheetState();
 }
 
 class _ServiceSelectionSheetState extends State<_ServiceSelectionSheet> {
@@ -36,10 +45,14 @@ class _ServiceSelectionSheetState extends State<_ServiceSelectionSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final services = widget.services.where(
-      (service) =>
-          service.title.toLowerCase().contains(_query.toLowerCase()),
-    ).toList();
+    final services = widget.services
+        .where(
+          (service) =>
+              _canonicalServiceName(service)
+                  .toLowerCase()
+                  .contains(_query.toLowerCase()),
+        )
+        .toList();
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -52,23 +65,19 @@ class _ServiceSelectionSheetState extends State<_ServiceSelectionSheet> {
         children: [
           Text(
             'Select a service',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+            style: Theme.of(context).textTheme.headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
           Text(
             'Search or choose from the available services.',
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
+            style: Theme.of(context).textTheme.bodyMedium
                 ?.copyWith(color: Colors.grey.shade600),
           ),
           const SizedBox(height: 16),
           TextField(
             autofocus: false,
-            onChanged: (value) =>
-                setState(() => _query = value.trim()),
+            onChanged: (value) => setState(() => _query = value.trim()),
             decoration: const InputDecoration(
               hintText: 'Search services',
               prefixIcon: Icon(Icons.search),
@@ -82,9 +91,10 @@ class _ServiceSelectionSheetState extends State<_ServiceSelectionSheet> {
                     itemCount: services.length,
                     itemBuilder: (context, index) {
                       final service = services[index];
+                      final serviceName = _canonicalServiceName(service);
                       return ListTile(
-                        title: Text(service.title),
-                        onTap: () => Navigator.pop(context, service.title),
+                        title: Text(serviceName),
+                        onTap: () => Navigator.pop(context, serviceName),
                       );
                     },
                   ),

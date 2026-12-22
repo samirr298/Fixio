@@ -169,6 +169,20 @@ class _BookingRepository implements BookingRepository {
       Stream.value(const []);
 
   @override
+  Stream<List<BookingModel>> watchBookingOffers(String technicianId) =>
+      Stream.value(const []);
+
+  @override
+  Future<Map<String, dynamic>> dispatchBooking(String bookingId) async => {
+    'status': 'offered',
+  };
+
+  @override
+  Future<Map<String, dynamic>> acceptBookingOffer(String bookingId) async => {
+    'status': 'accepted',
+  };
+
+  @override
   Future<bool> createBooking(BookingModel booking) =>
       Future<bool>.error(UnimplementedError());
 

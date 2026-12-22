@@ -27,13 +27,14 @@ service cloud.firestore {
     }
 
     function isBookingCustomer(booking) {
-      return signedIn() && booking.customerId == request.auth.uid;
+      return signedIn()
+        && booking.get('customerId', '') == request.auth.uid;
     }
 
     function isAssignedBookingTechnician(booking) {
       return signedIn()
-        && booking.assignedTechnicianId is string
-        && booking.assignedTechnicianId == request.auth.uid
+        && booking.get('assignedTechnicianId', null) is string
+        && booking.get('assignedTechnicianId', null) == request.auth.uid
         && isApprovedTechnician(request.auth.uid);
     }
 
@@ -42,14 +43,22 @@ service cloud.firestore {
         || isAssignedBookingTechnician(booking);
     }
 
+    function isOfferedBookingTechnician(booking) {
+      return signedIn()
+        && booking.offeredTechnicianIds is list
+        && request.auth.uid in booking.offeredTechnicianIds
+        && isApprovedTechnician(request.auth.uid);
+    }
+
     function isEmergencyCustomer(emergency) {
-      return signedIn() && emergency.customerId == request.auth.uid;
+      return signedIn()
+        && emergency.get('customerId', '') == request.auth.uid;
     }
 
     function isAssignedEmergencyTechnician(emergency) {
       return signedIn()
-        && emergency.assignedTechnicianId is string
-        && emergency.assignedTechnicianId == request.auth.uid
+        && emergency.get('assignedTechnicianId', null) is string
+        && emergency.get('assignedTechnicianId', null) == request.auth.uid
         && isApprovedTechnician(request.auth.uid);
     }
 
@@ -84,6 +93,7 @@ service cloud.firestore {
           'latitude',
           'longitude',
           'appointmentDate',
+          'appointmentDateKey',
           'appointmentTime',
           'status',
           'assignedTechnicianId',
@@ -104,6 +114,7 @@ service cloud.firestore {
           'latitude',
           'longitude',
           'appointmentDate',
+          'appointmentDateKey',
           'appointmentTime',
           'status',
           'assignedTechnicianId',
@@ -136,6 +147,8 @@ service cloud.firestore {
         && data.longitude >= -180
         && data.longitude <= 180
         && data.appointmentDate is timestamp
+        && data.appointmentDateKey is string
+        && data.appointmentDateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.appointmentTime is string
         && data.appointmentTime.size() > 0
         && data.status == 'pending'
@@ -170,8 +183,11 @@ service cloud.firestore {
           'status',
           'cancellationReason',
           'cancelledAt',
-          'updatedAt'
+          'updatedAt',
+          'offeredTechnicianIds'
         ])
+        && (!('offeredTechnicianIds' in resource.data)
+          || request.resource.data.offeredTechnicianIds == [])
         && request.resource.data.cancellationReason is string
         && request.resource.data.cancellationReason.size() > 0
         && request.resource.data.cancelledAt == request.time
@@ -208,12 +224,20 @@ service cloud.firestore {
         && request.resource.data.status == 'rescheduled'
         && changed.hasOnly([
           'appointmentDate',
+          'appointmentDateKey',
           'appointmentTime',
           'status',
           'updatedAt',
-          'rescheduleReason'
+          'rescheduleReason',
+          'offeredTechnicianIds'
         ])
+        && (!('offeredTechnicianIds' in resource.data)
+          || request.resource.data.offeredTechnicianIds == [])
         && request.resource.data.appointmentDate is timestamp
+        && request.resource.data.appointmentDateKey is string
+        && request.resource.data.appointmentDateKey.matches(
+          '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        )
         && request.resource.data.appointmentTime is string
         && request.resource.data.appointmentTime.size() > 0
         && request.resource.data.updatedAt == request.time
@@ -376,6 +400,7 @@ service cloud.firestore {
       return isEmergencyCustomer(resource.data)
         && resource.data.status in ['pending', 'assigned', 'accepted']
         && request.resource.data.status == 'cancelled'
+        && changed.hasAll(['status', 'cancelledAt', 'cancelledBy', 'updatedAt'])
         && changed.hasOnly([
           'status',
           'cancelledAt',
@@ -383,6 +408,8 @@ service cloud.firestore {
           'updatedAt'
         ])
         && request.resource.data.cancelledBy == request.auth.uid
+        && request.resource.data.cancelledAt == request.time
+        && request.resource.data.updatedAt == request.time
         && (!('assignedTechnicianId' in request.resource.data)
           || request.resource.data.assignedTechnicianId
             == resource.data.assignedTechnicianId);
@@ -431,8 +458,8 @@ service cloud.firestore {
       }
 
       match /notifications/{notificationId} {
-        allow read, update: if ownsUser(userId);
-        allow create, delete: if false;
+        allow read, update, delete: if ownsUser(userId);
+        allow create: if false;
       }
 
       match /favourites/{technicianId} {
@@ -647,8 +674,10 @@ service cloud.firestore {
         && (
           !exists(/databases/$(database)/documents/bookings/$(bookingId))
           || isBookingParticipant(resource.data)
+          || isOfferedBookingTechnician(resource.data)
         );
-      allow list: if isBookingParticipant(resource.data);
+      allow list: if isBookingCustomer(resource.data)
+        || isAssignedBookingTechnician(resource.data);
 
       // Missing-document reads expose no data and support the client's
       // get-before-create and not-found flows.

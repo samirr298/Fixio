@@ -16,10 +16,12 @@ class CategoriesScreen extends StatefulWidget {
     super.key,
     this.initialCategoryTitle,
     this.initialServiceName,
+    this.onBookingCreated,
   });
 
   final String? initialCategoryTitle;
   final String? initialServiceName;
+  final VoidCallback? onBookingCreated;
 
   @override
   State<CategoriesScreen> createState() => _CategoriesScreenState();
@@ -204,6 +206,12 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: services.expand((service) {
+            final displayName = ServiceIdHelper.canonicalTradeNames.entries
+                .firstWhere(
+                  (entry) => entry.value == service.canonicalId,
+                  orElse: () => MapEntry(service.title, service.canonicalId),
+                )
+                .key;
             final category = _categoryForService(
               categories,
               service.canonicalId,
@@ -230,17 +238,22 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     getCategoryIcon(service.canonicalId),
                     color: Colors.blue,
                   ),
-                  title: Text(service.title),
+                  title: Text(displayName),
                   subtitle: const Text('Tap to start a booking'),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CreateBookingScreen(
-                        initialServiceName: service.title,
+                  onTap: () async {
+                    final bookingCreated = await Navigator.push<bool>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CreateBookingScreen(
+                          initialServiceName: displayName,
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                    if (bookingCreated == true) {
+                      widget.onBookingCreated?.call();
+                    }
+                  },
                 ),
               ),
               if (subServices.isNotEmpty)
@@ -289,9 +302,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
             children: [
               Text(
                 'Find the right service',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 4),
               const Text(
@@ -304,9 +316,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               const SizedBox(height: 6),
               Text(
                 'Choose a category, then select the exact job you need.',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
+                style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(color: const Color(0xFF64748B)),
               ),
               const SizedBox(height: 16),
@@ -320,9 +330,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               const SizedBox(height: 20),
               Text(
                 'Categories',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 10),
               LayoutBuilder(
@@ -344,7 +353,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                           category.title == _selectedCategoryTitle;
                       return InkWell(
                         onTap: () => setState(
-                            () => _selectedCategoryTitle = category.title),
+                          () => _selectedCategoryTitle = category.title,
+                        ),
                         child: Ink(
                           decoration: BoxDecoration(
                             color: isSelected
@@ -368,13 +378,15 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                               ),
                               const SizedBox(height: 8),
                               Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
                                 child: Text(
                                   category.title,
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.w700),
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ],
@@ -389,23 +401,26 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               if (selectedCategory != null) ...[
                 Text(
                   selectedCategory.title,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 10),
                 ...selectedCategory.subServices
-                    .where((service) =>
-                        searchQuery.trim().isEmpty ||
-                        service
-                            .toLowerCase()
-                            .contains(searchQuery.toLowerCase()))
+                    .where(
+                      (service) =>
+                          searchQuery.trim().isEmpty ||
+                          service.toLowerCase().contains(
+                            searchQuery.toLowerCase(),
+                          ),
+                    )
                     .map(
                       (service) => Card(
                         margin: const EdgeInsets.only(bottom: 10),
                         child: ListTile(
                           contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 8),
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
                           leading: const CircleAvatar(
                             backgroundColor: Color(0xFFEAF1FF),
                             foregroundColor: Color(0xFF2563EB),
@@ -413,14 +428,15 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                           ),
                           title: Text(
                             service,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w700),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
-                          subtitle:
-                              const Text('Find technicians or create a booking'),
+                          subtitle: const Text(
+                            'Find technicians or create a booking',
+                          ),
                           trailing: const Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              size: 18),
+                            Icons.arrow_forward_ios_rounded,
+                            size: 18,
+                          ),
                           onTap: () => searchTechnicians(service),
                         ),
                       ),
@@ -431,17 +447,18 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                 for (final category in categories)
                   for (final service in category.subServices)
                     if (searchQuery.trim().isEmpty ||
-                        service
-                            .toLowerCase()
-                            .contains(searchQuery.toLowerCase()))
+                        service.toLowerCase().contains(
+                          searchQuery.toLowerCase(),
+                        ))
                       Card(
                         margin: const EdgeInsets.only(bottom: 10),
                         child: ListTile(
                           title: Text(service),
                           subtitle: const Text('Specialist service'),
                           trailing: const Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              size: 18),
+                            Icons.arrow_forward_ios_rounded,
+                            size: 18,
+                          ),
                           onTap: () => searchTechnicians(service),
                         ),
                       ),

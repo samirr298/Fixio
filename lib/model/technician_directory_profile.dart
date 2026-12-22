@@ -141,6 +141,11 @@ class AssignedTechnicianProfile {
     required this.verificationStatus,
     required this.rating,
     required this.phone,
+    this.serviceIds = const [],
+    this.isAvailable,
+    this.reviewCount,
+    this.experienceYears,
+    this.completedJobs,
   });
 
   final String technicianId;
@@ -149,6 +154,11 @@ class AssignedTechnicianProfile {
   final String? verificationStatus;
   final double? rating;
   final String? phone;
+  final List<String> serviceIds;
+  final bool? isAvailable;
+  final int? reviewCount;
+  final int? experienceYears;
+  final int? completedJobs;
 
   bool get isVerified => verificationStatus == 'approved';
 
@@ -165,6 +175,21 @@ class AssignedTechnicianProfile {
           : null,
       rating: rating is num ? rating.toDouble() : null,
       phone: map['phone'] is String ? map['phone'] as String : null,
+      serviceIds: map['serviceIds'] is List
+          ? (map['serviceIds'] as List).whereType<String>().toList(
+              growable: false,
+            )
+          : const [],
+      isAvailable: map['isAvailable'] is bool
+          ? map['isAvailable'] as bool
+          : null,
+      reviewCount: map['reviewCount'] is int ? map['reviewCount'] as int : null,
+      experienceYears: map['experienceYears'] is int
+          ? map['experienceYears'] as int
+          : null,
+      completedJobs: map['completedJobs'] is int
+          ? map['completedJobs'] as int
+          : null,
     );
   }
 }

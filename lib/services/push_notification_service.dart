@@ -4,7 +4,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../view/booking/reschedule_cancel_booking_screen.dart';
 import '../view/emergency/emergency_eta_estimate.dart';
+import '../view/technician/technician_booking_requests_screen.dart';
 
 class PushNotificationService {
   final FirebaseMessaging _messaging;
@@ -88,14 +90,12 @@ class PushNotificationService {
           .collection('deviceTokens')
           .doc(token.hashCode.toString())
           .set({
-        'token': token,
-        'platform': defaultTargetPlatform.name,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+            'token': token,
+            'platform': defaultTargetPlatform.name,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
     } on FirebaseException catch (error) {
-      debugPrint(
-        'PUSH TOKEN FIRESTORE ERROR: ${error.code}',
-      );
+      debugPrint('PUSH TOKEN FIRESTORE ERROR: ${error.code}');
       rethrow;
     }
   }
@@ -118,6 +118,24 @@ class PushNotificationService {
   }
 
   void _openMessage(RemoteMessage message) {
+    final bookingId = message.data['bookingId'];
+    if (bookingId != null && bookingId.isNotEmpty) {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return;
+      final eventType = message.data['eventType'];
+      navigatorKey.currentState?.push(
+        MaterialPageRoute<void>(
+          builder: (_) => eventType == 'booking_offer'
+              ? Scaffold(
+                  appBar: AppBar(title: const Text('Service Booking Offers')),
+                  body: TechnicianBookingRequestsScreen(technicianId: uid),
+                )
+              : RescheduleCancelBookingScreen(bookingId: bookingId),
+        ),
+      );
+      return;
+    }
+
     final requestId = message.data['emergencyRequestId'];
     if (requestId == null || requestId.isEmpty) return;
     navigatorKey.currentState?.push(
