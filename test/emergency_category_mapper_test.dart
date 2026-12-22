@@ -19,6 +19,10 @@ void main() {
       EmergencyCategoryMapper.mapCategoryToServiceId('AC Repair'),
       'heating_ac',
     );
+    expect(
+      EmergencyCategoryMapper.mapCategoryToServiceId('Heating & AC'),
+      'heating_ac',
+    );
   });
 
   test('maps all canonical service IDs', () {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -6,6 +8,29 @@ import '../model/emergency_request_model.dart';
 import '../model/emergency_technician_location.dart';
 import '../utils/emergency_category_mapper.dart';
 import 'fixio_api_client.dart';
+
+String _normalizedEmergencyDescription(String description) =>
+    description.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' ');
+
+double _emergencyDistanceKm(
+  double latitudeA,
+  double longitudeA,
+  double latitudeB,
+  double longitudeB,
+) {
+  const earthRadiusKm = 6371.0;
+  final latitudeDifference = (latitudeB - latitudeA) * math.pi / 180;
+  final longitudeDifference = (longitudeB - longitudeA) * math.pi / 180;
+  final haversine =
+      math.pow(math.sin(latitudeDifference / 2), 2) +
+      math.cos(latitudeA * math.pi / 180) *
+          math.cos(latitudeB * math.pi / 180) *
+          math.pow(math.sin(longitudeDifference / 2), 2);
+  final boundedHaversine = haversine.clamp(0.0, 1.0);
+  return earthRadiusKm *
+      2 *
+      math.atan2(math.sqrt(boundedHaversine), math.sqrt(1 - boundedHaversine));
+}
 
 class EmergencyFirestoreService {
   final FirebaseFirestore _firestore;
@@ -57,14 +82,24 @@ class EmergencyFirestoreService {
         );
       }
 
-      final docRef = _firestore.collection('emergency_requests').doc();
+      if (request.id.trim().isEmpty || request.id.contains('/')) {
+        throw ArgumentError('A valid emergency request ID is required.');
+      }
+
+      final collection = _firestore.collection('emergency_requests');
+      final duplicateId = await _findMatchingPendingEmergency(uid, request);
+      final docRef = duplicateId == null
+          ? collection.doc(request.id)
+          : collection.doc(duplicateId);
       final data = request.toMap();
       data['customerId'] = uid;
       data['status'] = 'pending';
       data['assignedTechnicianId'] = null;
       data['createdAt'] = FieldValue.serverTimestamp();
       data['updatedAt'] = FieldValue.serverTimestamp();
-      await docRef.set(data);
+      if (duplicateId == null) {
+        await docRef.set(data);
+      }
       if (_configuredApiClient != null) {
         try {
           final dispatch = await _apiClient.post('/api/emergency/dispatch', {
@@ -73,7 +108,7 @@ class EmergencyFirestoreService {
           final status = dispatch['status'];
           if (status == 'assigned') return docRef.id;
           final message = status == 'no_eligible_technician'
-              ? 'Emergency saved, but no eligible technician is currently available nearby.'
+              ? 'Emergency saved, but no nearby technician currently meets the approval, availability, service, and coverage requirements.'
               : status == 'unsupported_category'
               ? 'Emergency saved, but this category cannot be dispatched.'
               : status == 'invalid_request'
@@ -95,6 +130,55 @@ class EmergencyFirestoreService {
       debugPrint('CREATE EMERGENCY REQUEST ERROR: $e');
       rethrow;
     }
+  }
+
+  Future<String?> _findMatchingPendingEmergency(
+    String uid,
+    EmergencyRequestModel request,
+  ) async {
+    final serviceId = EmergencyCategoryMapper.mapCategoryToServiceId(
+      request.category,
+    );
+    if (serviceId == null) return null;
+
+    final description = _normalizedEmergencyDescription(request.description);
+    final snapshot = await _firestore
+        .collection('emergency_requests')
+        .where('customerId', isEqualTo: uid)
+        .get();
+    String? matchingId;
+    for (final document in snapshot.docs) {
+      final data = document.data();
+      if (data['status'] != 'pending' ||
+          data['assignedTechnicianId'] != null ||
+          EmergencyCategoryMapper.mapCategoryToServiceId(
+                data['category'] is String ? data['category'] as String : '',
+              ) !=
+              serviceId ||
+          _normalizedEmergencyDescription(
+                data['description'] is String
+                    ? data['description'] as String
+                    : '',
+              ) !=
+              description) {
+        continue;
+      }
+
+      final latitude = data['latitude'];
+      final longitude = data['longitude'];
+      if (latitude is! num || longitude is! num) continue;
+      if (_emergencyDistanceKm(
+            request.latitude,
+            request.longitude,
+            latitude.toDouble(),
+            longitude.toDouble(),
+          ) <=
+          0.15) {
+        matchingId = document.id;
+        break;
+      }
+    }
+    return matchingId;
   }
 
   // Stream emergency requests for customer

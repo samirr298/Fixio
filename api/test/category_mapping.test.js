@@ -8,6 +8,7 @@ test('maps supported emergency categories and legacy labels', () => {
   assert.equal(serviceIdForEmergencyCategory('Burst Pipe / Flooding'), 'plumbing');
   assert.equal(serviceIdForEmergencyCategory('Electrical Repair'), 'electrical');
   assert.equal(serviceIdForEmergencyCategory('AC Repair'), 'heating_ac');
+  assert.equal(serviceIdForEmergencyCategory('Heating & AC'), 'heating_ac');
   assert.equal(serviceIdForEmergencyCategory('heating_ac'), 'heating_ac');
 });
 
