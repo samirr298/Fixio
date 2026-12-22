@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../model/emergency_request_model.dart';
 import '../model/emergency_technician_location.dart';
+import '../utils/emergency_category_mapper.dart';
 import 'fixio_api_client.dart';
 
 class EmergencyFirestoreService {
@@ -49,6 +50,12 @@ class EmergencyFirestoreService {
       if (!request.hasValidCoordinates) {
         throw ArgumentError('A valid emergency location is required.');
       }
+      if (EmergencyCategoryMapper.mapCategoryToServiceId(request.category) ==
+          null) {
+        throw ArgumentError(
+          'This emergency category is not supported for technician dispatch.',
+        );
+      }
 
       final docRef = _firestore.collection('emergency_requests').doc();
       final data = request.toMap();
@@ -58,6 +65,31 @@ class EmergencyFirestoreService {
       data['createdAt'] = FieldValue.serverTimestamp();
       data['updatedAt'] = FieldValue.serverTimestamp();
       await docRef.set(data);
+      if (_configuredApiClient != null) {
+        try {
+          final dispatch = await _apiClient.post('/api/emergency/dispatch', {
+            'requestId': docRef.id,
+          });
+          final status = dispatch['status'];
+          if (status == 'assigned') return docRef.id;
+          final message = status == 'no_eligible_technician'
+              ? 'Emergency saved, but no eligible technician is currently available nearby.'
+              : status == 'unsupported_category'
+              ? 'Emergency saved, but this category cannot be dispatched.'
+              : status == 'invalid_request'
+              ? 'Emergency saved, but the request location or details could not be used for dispatch.'
+              : 'Emergency saved, but dispatch did not confirm assignment (status: ${status ?? 'unknown'}).';
+          throw EmergencyDispatchException(
+            requestId: docRef.id,
+            status: status is String ? status : 'unknown',
+            message: message,
+          );
+        } catch (error) {
+          debugPrint('AUTOMATIC EMERGENCY DISPATCH ERROR: $error');
+          if (error is EmergencyDispatchException) rethrow;
+          rethrow;
+        }
+      }
       return docRef.id;
     } catch (e) {
       debugPrint('CREATE EMERGENCY REQUEST ERROR: $e');
@@ -247,35 +279,45 @@ class EmergencyFirestoreService {
 
   // Customers may cancel only their own pending, unassigned requests.
   Future<void> updateEmergencyStatus(String requestId, String status) async {
-    try {
-      final uid = _requireCurrentUserId();
-      if (requestId.trim().isEmpty) {
-        throw ArgumentError('An emergency request ID is required.');
+    if (status != 'cancelled') {
+      throw StateError('Customers may only cancel emergency requests.');
+    }
+    final uid = _requireCurrentUserId();
+    if (requestId.trim().isEmpty) {
+      throw ArgumentError('An emergency request ID is required.');
+    }
+    final ref = _firestore.collection('emergency_requests').doc(requestId);
+    final snapshot = await ref.get();
+    final request = snapshot.data();
+    if (!snapshot.exists || request == null) {
+      throw StateError('Emergency request was not found.');
+    }
+    if (request['customerId'] != uid) {
+      throw StateError('Only the request owner can cancel it.');
+    }
+    if (request['status'] == 'completed' || request['status'] == 'cancelled') {
+      throw StateError('This emergency request cannot be cancelled.');
+    }
+    if (request['assignedTechnicianId'] == null &&
+        request['status'] == 'pending') {
+      try {
+        await ref.update({
+          'status': 'cancelled',
+          'cancelledAt': FieldValue.serverTimestamp(),
+          'cancelledBy': uid,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        return;
+      } on FirebaseException catch (error) {
+        debugPrint('PENDING EMERGENCY CANCELLATION ERROR: ${error.code}');
+        rethrow;
       }
-      if (status != 'cancelled') {
-        throw StateError('Customers may only cancel emergency requests.');
-      }
-
-      final requestRef = _firestore
-          .collection('emergency_requests')
-          .doc(requestId);
-      final snapshot = await requestRef.get();
-      final request = snapshot.data();
-      if (!snapshot.exists || request == null) {
-        throw StateError('Emergency request was not found.');
-      }
-      if (request['customerId'] != uid ||
-          request['status'] != 'pending' ||
-          request['assignedTechnicianId'] != null) {
-        throw StateError(
-          'Only the owner may cancel a pending, unassigned emergency request.',
-        );
-      }
-
-      await requestRef.update({'status': 'cancelled'});
-    } catch (e) {
-      debugPrint('UPDATE EMERGENCY STATUS ERROR: $e');
-      rethrow;
+    }
+    final data = await _apiClient.post('/api/emergency/cancel', {
+      'requestId': requestId,
+    });
+    if (data['status'] != 'cancelled') {
+      throw StateError('The cancellation was not confirmed.');
     }
   }
 
