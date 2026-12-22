@@ -50,6 +50,36 @@ void main() {
       },
     );
 
+    test(
+      'reuses an identical pending SOS instead of creating a duplicate',
+      () async {
+        final firestore = FakeFirebaseFirestore();
+        await firestore
+            .collection('emergency_requests')
+            .doc('existing-request')
+            .set({
+              'customerId': 'customer-1',
+              'category': 'Burst Pipe / Flooding',
+              'description': 'Water is leaking from the kitchen pipe.',
+              'latitude': 40.0,
+              'longitude': -74.0,
+              'status': 'pending',
+              'assignedTechnicianId': null,
+            });
+        final service = _service(firestore, userId: 'customer-1');
+
+        final requestId = await service.createEmergencyRequest(
+          _request(customerId: 'customer-1'),
+        );
+
+        expect(requestId, 'existing-request');
+        expect(
+          (await firestore.collection('emergency_requests').get()).docs,
+          hasLength(1),
+        );
+      },
+    );
+
     test('rejects foreign ownership and non-pending creation', () async {
       final firestore = FakeFirebaseFirestore();
       final service = _service(firestore, userId: 'customer-1');

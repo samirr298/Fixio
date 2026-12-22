@@ -400,6 +400,25 @@ describe('Express API callable migrations', () => {
         db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
         'request-1',
       );
+      assert.equal(db.getValue('technicians', 'tech-1').isAvailable, true);
+    });
+  });
+
+  it('dispatches to an eligible technician with a legacy service label', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest());
+    db.put('technicians', 'tech-1', technician({
+      serviceIds: ['Pipe Repair'],
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/emergency/dispatch',
+        { requestId: 'request-1' },
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(body, { status: 'assigned', technicianId: 'tech-1' });
     });
   });
 
@@ -435,6 +454,35 @@ describe('Express API callable migrations', () => {
       );
       assert.equal(accepted.response.status, 200);
       assert.deepEqual(accepted.body, { status: 'accepted' });
+    });
+  });
+
+  it('clears the active lock after completion without changing availability', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest({
+      status: 'arrived',
+      assignedTechnicianId: 'tech-1',
+    }));
+    db.put('technicians', 'tech-1', technician({
+      activeEmergencyRequestId: 'request-1',
+      isAvailable: true,
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/emergency/status',
+        { requestId: 'request-1', status: 'completed' },
+        'technician-token',
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(body, { status: 'completed' });
+      assert.equal(
+        db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
+        null,
+      );
+      assert.equal(db.getValue('technicians', 'tech-1').isAvailable, true);
+      assert.equal(db.getValue('emergency_requests', 'request-1').status, 'completed');
     });
   });
 

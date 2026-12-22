@@ -113,8 +113,20 @@ class EmergencyViewModel extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
     try {
-      await emergencyRepository.retryEmergencyDispatch(requestId);
-      return true;
+      final status = await emergencyRepository.retryEmergencyDispatch(
+        requestId,
+      );
+      if (status == 'assigned') return true;
+
+      errorMessage = switch (status) {
+        'no_eligible_technician' => 'No technician currently meets the approval, availability, service, and coverage requirements. Your request is saved; try again later.',
+        'unsupported_category' =>
+          'This emergency category is not supported for technician dispatch.',
+        'invalid_request' =>
+          'The emergency request is missing a valid location or customer ID.',
+        _ => 'Dispatch did not assign a technician (status: $status).',
+      };
+      return false;
     } catch (e) {
       errorMessage = 'Unable to retry technician dispatch: ${e.toString()}';
       debugPrint('RETRY EMERGENCY DISPATCH ERROR: $e');
@@ -139,7 +151,7 @@ class EmergencyViewModel extends ChangeNotifier {
       final requestId = await emergencyRepository.createEmergencyRequest(
         request,
       );
-      errorMessage = null;
+      errorMessage = requestId == request.id ? null : 'A matching pending SOS already exists. Opening it instead of creating a duplicate.';
       return requestId;
     } catch (e) {
       if (e is EmergencyDispatchException) {

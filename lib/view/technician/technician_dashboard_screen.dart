@@ -191,8 +191,7 @@ class TechnicianHomeTab extends StatelessWidget {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) =>
-                                TechnicianEmergencyHistoryScreen(
+                            builder: (_) => TechnicianEmergencyHistoryScreen(
                               technicianId: user.uid,
                             ),
                           ),
@@ -336,7 +335,10 @@ class TechnicianRequestsTab extends StatelessWidget {
                 .where(
                   (request) =>
                       request.assignedTechnicianId == technicianId &&
-                      request.status != 'cancelled',
+                      !const {
+                        'completed',
+                        'cancelled',
+                      }.contains(request.status.toLowerCase()),
                 )
                 .toList()
               ..sort((left, right) {
@@ -719,9 +721,7 @@ class TechnicianJobsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TechnicianEmergencyHistoryScreen(
-      technicianId: technicianId,
-    );
+    return TechnicianEmergencyHistoryScreen(technicianId: technicianId);
   }
 }
 

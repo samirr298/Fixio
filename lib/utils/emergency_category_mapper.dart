@@ -3,6 +3,7 @@ class EmergencyCategoryMapper {
     final clean = categoryTitle
         .toLowerCase()
         .replaceAll(RegExp(r'[_-]+'), ' ')
+        .replaceAll('&', ' and ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
 
@@ -23,13 +24,13 @@ class EmergencyCategoryMapper {
 
     switch (clean) {
       case 'burst pipe / flooding':
-      case 'plumbing & flooding':
+      case 'plumbing and flooding':
       case 'plumbing burst':
       case 'pipe repair':
       case 'drain cleaning':
         return 'plumbing';
       case 'electrical spark / blackout':
-      case 'electrical & power outage':
+      case 'electrical and power outage':
       case 'electrical hazard':
       case 'electrical repair':
         return 'electrical';

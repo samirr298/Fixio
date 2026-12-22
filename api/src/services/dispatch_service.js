@@ -6,11 +6,13 @@ const SERVICE_ID_BY_CATEGORY = new Map([
   ['drain cleaning', 'plumbing'],
   ['burst pipe / flooding', 'plumbing'],
   ['plumbing & flooding', 'plumbing'],
+  ['plumbing and flooding', 'plumbing'],
   ['plumbing burst', 'plumbing'],
   ['electrical', 'electrical'],
   ['electrical repair', 'electrical'],
   ['electrical spark / blackout', 'electrical'],
   ['electrical & power outage', 'electrical'],
+  ['electrical and power outage', 'electrical'],
   ['electrical hazard', 'electrical'],
   ['heating ac', 'heating_ac'],
   ['heating and ac', 'heating_ac'],
@@ -60,9 +62,21 @@ export function serviceIdForEmergencyCategory(category) {
     .trim()
     .toLowerCase()
     .replaceAll(/[_-]+/g, ' ')
+    .replaceAll('&', ' and ')
     .replaceAll(/\s+/g, ' ')
     .trim();
   return SERVICE_ID_BY_CATEGORY.get(normalized) ?? null;
+}
+
+function technicianProvidesService(technician, requiredServiceId) {
+  return (
+    Array.isArray(technician.serviceIds) &&
+    technician.serviceIds.some(
+      (serviceId) =>
+        typeof serviceId === 'string' &&
+        serviceIdForEmergencyCategory(serviceId) === requiredServiceId,
+    )
+  );
 }
 
 export function isValidCoordinate(latitude, longitude) {
@@ -111,8 +125,7 @@ function eligibleDistance(request, technician, requiredServiceId) {
   if (
     !isApprovedTechnician(technician) ||
     technician.isAvailable !== true ||
-    !Array.isArray(technician.serviceIds) ||
-    !technician.serviceIds.includes(requiredServiceId) ||
+    !technicianProvidesService(technician, requiredServiceId) ||
     (technician.activeEmergencyRequestId != null &&
       technician.activeEmergencyRequestId !== '')
   ) {
@@ -208,11 +221,25 @@ export async function dispatchEmergencyRequest({
     .collection('technicians')
     .where('serviceIds', 'array-contains', requiredServiceId)
     .get();
-  const candidates = rankedEligibleTechnicians(
+  let technicianDocs = technicianSnapshot.docs;
+  let candidates = rankedEligibleTechnicians(
     request,
-    technicianSnapshot.docs,
+    technicianDocs,
     requiredServiceId,
   );
+
+  // Older profiles may store display labels (for example "Pipe Repair") in
+  // serviceIds. Firestore's exact array-contains query cannot find those, so
+  // check legacy values only when no canonical candidate is currently eligible.
+  if (candidates.length === 0) {
+    const allTechnicians = await db.collection('technicians').get();
+    technicianDocs = allTechnicians.docs;
+    candidates = rankedEligibleTechnicians(
+      request,
+      technicianDocs,
+      requiredServiceId,
+    );
+  }
 
   for (const candidate of candidates) {
     const technicianRef = db.collection('technicians').doc(candidate.id);
@@ -258,7 +285,6 @@ export async function dispatchEmergencyRequest({
       });
       transaction.update(technicianRef, {
         activeEmergencyRequestId: requestId,
-        isAvailable: false,
         updatedAt: serverTime,
       });
       return { status: 'assigned', technicianId: candidate.id };
