@@ -283,8 +283,10 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
 
             const Divider(height: 24),
 
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 _buildInfo(Icons.star, technician.ratingSummary, Colors.orange),
                 _buildInfo(
@@ -348,15 +350,21 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
   }
 
   Widget _buildInfo(IconData icon, String value, Color color) {
-    return Row(
-      children: [
-        Icon(icon, size: 15, color: color),
-        const SizedBox(width: 4),
-        Text(
-          value,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
-        ),
-      ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 150),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
