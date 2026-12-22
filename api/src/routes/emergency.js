@@ -5,9 +5,10 @@ import {
   stopEmergencyTechnicianLocationSharing,
   updateEmergencyJobStatus,
   updateEmergencyTechnicianLocation,
+  cancelEmergencyRequest,
 } from '../services/dispatch_service.js';
 
-export function createEmergencyRouter({ db, fieldValue }) {
+export function createEmergencyRouter({ db, fieldValue, messaging }) {
   const router = Router();
 
   router.post('/dispatch', async (req, res, next) => {
@@ -15,6 +16,7 @@ export function createEmergencyRouter({ db, fieldValue }) {
       const result = await requestEmergencyDispatch({
         db,
         fieldValue,
+        messaging,
         uid: req.auth.uid,
         requestId: req.body?.requestId,
       });
@@ -29,9 +31,25 @@ export function createEmergencyRouter({ db, fieldValue }) {
       const result = await updateEmergencyJobStatus({
         db,
         fieldValue,
+        messaging,
         uid: req.auth.uid,
         requestId: req.body?.requestId,
         status: req.body?.status,
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/cancel', async (req, res, next) => {
+    try {
+      const result = await cancelEmergencyRequest({
+        db,
+        fieldValue,
+        messaging,
+        uid: req.auth.uid,
+        requestId: req.body?.requestId,
       });
       return res.status(200).json(result);
     } catch (error) {
