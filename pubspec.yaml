@@ -42,7 +42,13 @@ dependencies:
   image_picker: ^1.2.4
   cloudinary_public: ^0.23.1
   url_launcher: ^6.3.3
-
+  shared_preferences: ^2.5.6
+  dropdown_search: ^8.1.0
+  flutter_animate: ^4.5.2
+  shimmer: ^4.0.0
+  material_ui: ^1.14.0
+  firebase_messaging: ^17.2.0
+  firebase_messaging_platform_interface: ^4.12.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
