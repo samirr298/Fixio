@@ -77,6 +77,7 @@ function baseBooking(overrides = {}) {
     latitude: 27.7,
     longitude: 85.3,
     appointmentDate: Timestamp.fromDate(new Date('2027-01-15T00:00:00Z')),
+    appointmentDateKey: '2027-01-15',
     appointmentTime: '10:00 AM',
     status: 'pending',
     assignedTechnicianId: null,
@@ -120,6 +121,67 @@ function newEmergency(overrides = {}) {
     updatedAt: serverTimestamp(),
   };
 }
+
+describe('payment records', () => {
+  it('allows approved technicians to read only their own records', async () => {
+    await seedApprovedTechnician('tech-1');
+    await seedApprovedTechnician('tech-3', ['plumbing']);
+    await seedApprovedTechnician('tech-2', ['plumbing'], {
+      verificationStatus: 'pending',
+    });
+    await seed('payments/payment-1', {
+      technicianId: 'tech-1',
+      grossAmount: 125,
+    });
+    await seed('payments/payment-2', {
+      technicianId: 'tech-2',
+      grossAmount: 200,
+    });
+    await seed('payments/payment-3', {
+      technicianId: 'tech-3',
+      grossAmount: 300,
+    });
+
+    const technician = userDb('tech-1');
+    await assertSucceeds(getDoc(doc(technician, 'payments/payment-1')));
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(technician, 'payments'),
+          where('technicianId', '==', 'tech-1'),
+        ),
+      ),
+    );
+    await assertFails(getDoc(doc(technician, 'payments/payment-2')));
+    await assertFails(getDoc(doc(technician, 'payments/payment-3')));
+    await assertFails(
+      getDocs(
+        query(
+          collection(technician, 'payments'),
+          where('technicianId', '==', 'tech-2'),
+        ),
+      ),
+    );
+    await assertFails(
+      getDoc(doc(userDb('customer-1'), 'payments/payment-1')),
+    );
+    await assertFails(
+      getDoc(doc(userDb('tech-2'), 'payments/payment-2')),
+    );
+    await assertFails(
+      setDoc(doc(technician, 'payments/fabricated'), {
+        technicianId: 'tech-1',
+        grossAmount: 9999,
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(technician, 'payments/payment-1'), {
+        grossAmount: 9999,
+      }),
+    );
+    await assertFails(deleteDoc(doc(technician, 'payments/payment-1')));
+  });
+});
 
 async function seedApprovedTechnician(
   uid = 'tech-1',
@@ -225,6 +287,28 @@ describe('customer profile and favourites', () => {
     await assertFails(
       getDocs(
         collection(anonymousDb(), 'users/customer-1/favourites'),
+      ),
+    );
+  });
+
+  it('lets users clear only their own notifications', async () => {
+    await seed('users/customer-1/notifications/notice-1', {
+      title: 'Booking update',
+      read: false,
+    });
+
+    await assertSucceeds(
+      deleteDoc(
+        doc(userDb('customer-1'), 'users/customer-1/notifications/notice-1'),
+      ),
+    );
+    await seed('users/customer-1/notifications/notice-2', {
+      title: 'Another booking update',
+      read: false,
+    });
+    await assertFails(
+      deleteDoc(
+        doc(userDb('customer-2'), 'users/customer-1/notifications/notice-2'),
       ),
     );
   });
@@ -536,6 +620,43 @@ describe('booking ownership and status rules', () => {
     );
   });
 
+  it('allows individual offer reads but keeps offer-list queries private to the API', async () => {
+    await seedApprovedTechnician('tech-1');
+    await seedApprovedTechnician('tech-2');
+    await seed(
+      'bookings/offered',
+      baseBooking({
+        offeredTechnicianIds: ['tech-1'],
+        dispatchStatus: 'offered',
+      }),
+    );
+
+    await assertSucceeds(
+      getDoc(doc(userDb('tech-1'), 'bookings/offered')),
+    );
+    await assertFails(
+      getDoc(doc(userDb('tech-2'), 'bookings/offered')),
+    );
+    await assertFails(
+      getDocs(
+        query(
+          collection(userDb('tech-1'), 'bookings'),
+          where('offeredTechnicianIds', 'array-contains', 'tech-1'),
+        ),
+      ),
+    );
+    await assertFails(
+      getDocs(collection(userDb('tech-1'), 'bookings')),
+    );
+    await assertFails(
+      updateDoc(doc(userDb('tech-1'), 'bookings/offered'), {
+        status: 'accepted',
+        assignedTechnicianId: 'tech-1',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
   it('allows approved assigned technicians only the essential status transitions', async () => {
     await seedApprovedTechnician('tech-1');
     await seedApprovedTechnician('tech-2');
@@ -605,8 +726,14 @@ describe('booking ownership and status rules', () => {
   });
 
   it('allows cancellation and only unassigned rescheduling', async () => {
-    await seed('bookings/cancel-me', baseBooking());
-    await seed('bookings/reschedule-me', baseBooking());
+    await seed(
+      'bookings/cancel-me',
+      baseBooking({ offeredTechnicianIds: ['tech-1'] }),
+    );
+    await seed(
+      'bookings/reschedule-me',
+      baseBooking({ offeredTechnicianIds: ['tech-1'] }),
+    );
     await seed(
       'bookings/assigned-reschedule',
       baseBooking({
@@ -623,6 +750,7 @@ describe('booking ownership and status rules', () => {
         cancellationReason: 'Schedule changed',
         cancelledAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+        offeredTechnicianIds: [],
       }),
     );
     await assertSucceeds(
@@ -631,8 +759,10 @@ describe('booking ownership and status rules', () => {
         appointmentDate: Timestamp.fromDate(
           new Date('2027-02-20T00:00:00Z'),
         ),
+        appointmentDateKey: '2027-02-20',
         appointmentTime: '11:00 AM',
         updatedAt: serverTimestamp(),
+        offeredTechnicianIds: [],
       }),
     );
     await assertSucceeds(
@@ -640,6 +770,7 @@ describe('booking ownership and status rules', () => {
         appointmentDate: Timestamp.fromDate(
           new Date('2027-03-20T00:00:00Z'),
         ),
+        appointmentDateKey: '2027-03-20',
         appointmentTime: '12:00 PM',
         updatedAt: serverTimestamp(),
       }),
@@ -936,7 +1067,12 @@ describe('emergency request rules', () => {
     await assertSucceeds(
       updateDoc(
         doc(userDb('customer-1'), 'emergency_requests/cancellable'),
-        { status: 'cancelled' },
+        {
+          status: 'cancelled',
+          cancelledAt: serverTimestamp(),
+          cancelledBy: 'customer-1',
+          updatedAt: serverTimestamp(),
+        },
       ),
     );
     await assertFails(

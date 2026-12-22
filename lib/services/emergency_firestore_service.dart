@@ -1,10 +1,36 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../model/emergency_request_model.dart';
 import '../model/emergency_technician_location.dart';
+import '../utils/emergency_category_mapper.dart';
 import 'fixio_api_client.dart';
+
+String _normalizedEmergencyDescription(String description) =>
+    description.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' ');
+
+double _emergencyDistanceKm(
+  double latitudeA,
+  double longitudeA,
+  double latitudeB,
+  double longitudeB,
+) {
+  const earthRadiusKm = 6371.0;
+  final latitudeDifference = (latitudeB - latitudeA) * math.pi / 180;
+  final longitudeDifference = (longitudeB - longitudeA) * math.pi / 180;
+  final haversine =
+      math.pow(math.sin(latitudeDifference / 2), 2) +
+      math.cos(latitudeA * math.pi / 180) *
+          math.cos(latitudeB * math.pi / 180) *
+          math.pow(math.sin(longitudeDifference / 2), 2);
+  final boundedHaversine = haversine.clamp(0.0, 1.0);
+  return earthRadiusKm *
+      2 *
+      math.atan2(math.sqrt(boundedHaversine), math.sqrt(1 - boundedHaversine));
+}
 
 class EmergencyFirestoreService {
   final FirebaseFirestore _firestore;
@@ -49,20 +75,110 @@ class EmergencyFirestoreService {
       if (!request.hasValidCoordinates) {
         throw ArgumentError('A valid emergency location is required.');
       }
+      if (EmergencyCategoryMapper.mapCategoryToServiceId(request.category) ==
+          null) {
+        throw ArgumentError(
+          'This emergency category is not supported for technician dispatch.',
+        );
+      }
 
-      final docRef = _firestore.collection('emergency_requests').doc();
+      if (request.id.trim().isEmpty || request.id.contains('/')) {
+        throw ArgumentError('A valid emergency request ID is required.');
+      }
+
+      final collection = _firestore.collection('emergency_requests');
+      final duplicateId = await _findMatchingPendingEmergency(uid, request);
+      final docRef = duplicateId == null
+          ? collection.doc(request.id)
+          : collection.doc(duplicateId);
       final data = request.toMap();
       data['customerId'] = uid;
       data['status'] = 'pending';
       data['assignedTechnicianId'] = null;
       data['createdAt'] = FieldValue.serverTimestamp();
       data['updatedAt'] = FieldValue.serverTimestamp();
-      await docRef.set(data);
+      if (duplicateId == null) {
+        await docRef.set(data);
+      }
+      if (_configuredApiClient != null) {
+        try {
+          final dispatch = await _apiClient.post('/api/emergency/dispatch', {
+            'requestId': docRef.id,
+          });
+          final status = dispatch['status'];
+          if (status == 'assigned') return docRef.id;
+          final message = status == 'no_eligible_technician'
+              ? 'Emergency saved, but no nearby technician currently meets the approval, availability, service, and coverage requirements.'
+              : status == 'unsupported_category'
+              ? 'Emergency saved, but this category cannot be dispatched.'
+              : status == 'invalid_request'
+              ? 'Emergency saved, but the request location or details could not be used for dispatch.'
+              : 'Emergency saved, but dispatch did not confirm assignment (status: ${status ?? 'unknown'}).';
+          throw EmergencyDispatchException(
+            requestId: docRef.id,
+            status: status is String ? status : 'unknown',
+            message: message,
+          );
+        } catch (error) {
+          debugPrint('AUTOMATIC EMERGENCY DISPATCH ERROR: $error');
+          if (error is EmergencyDispatchException) rethrow;
+          rethrow;
+        }
+      }
       return docRef.id;
     } catch (e) {
       debugPrint('CREATE EMERGENCY REQUEST ERROR: $e');
       rethrow;
     }
+  }
+
+  Future<String?> _findMatchingPendingEmergency(
+    String uid,
+    EmergencyRequestModel request,
+  ) async {
+    final serviceId = EmergencyCategoryMapper.mapCategoryToServiceId(
+      request.category,
+    );
+    if (serviceId == null) return null;
+
+    final description = _normalizedEmergencyDescription(request.description);
+    final snapshot = await _firestore
+        .collection('emergency_requests')
+        .where('customerId', isEqualTo: uid)
+        .get();
+    String? matchingId;
+    for (final document in snapshot.docs) {
+      final data = document.data();
+      if (data['status'] != 'pending' ||
+          data['assignedTechnicianId'] != null ||
+          EmergencyCategoryMapper.mapCategoryToServiceId(
+                data['category'] is String ? data['category'] as String : '',
+              ) !=
+              serviceId ||
+          _normalizedEmergencyDescription(
+                data['description'] is String
+                    ? data['description'] as String
+                    : '',
+              ) !=
+              description) {
+        continue;
+      }
+
+      final latitude = data['latitude'];
+      final longitude = data['longitude'];
+      if (latitude is! num || longitude is! num) continue;
+      if (_emergencyDistanceKm(
+            request.latitude,
+            request.longitude,
+            latitude.toDouble(),
+            longitude.toDouble(),
+          ) <=
+          0.15) {
+        matchingId = document.id;
+        break;
+      }
+    }
+    return matchingId;
   }
 
   // Stream emergency requests for customer
@@ -247,35 +363,129 @@ class EmergencyFirestoreService {
 
   // Customers may cancel only their own pending, unassigned requests.
   Future<void> updateEmergencyStatus(String requestId, String status) async {
+    if (status != 'cancelled') {
+      throw StateError('Customers may only cancel emergency requests.');
+    }
+    final uid = _requireCurrentUserId();
+    if (requestId.trim().isEmpty) {
+      throw ArgumentError('An emergency request ID is required.');
+    }
+    final ref = _firestore.collection('emergency_requests').doc(requestId);
+    final snapshot = await ref.get();
+    final request = snapshot.data();
+    if (!snapshot.exists || request == null) {
+      throw StateError('Emergency request was not found.');
+    }
+    if (request['customerId'] != uid) {
+      throw StateError('Only the request owner can cancel it.');
+    }
+    if (request['status'] == 'completed' || request['status'] == 'cancelled') {
+      throw StateError('This emergency request cannot be cancelled.');
+    }
+    if (request['assignedTechnicianId'] == null &&
+        request['status'] == 'pending') {
+      try {
+        await ref.update({
+          'status': 'cancelled',
+          'cancelledAt': FieldValue.serverTimestamp(),
+          'cancelledBy': uid,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        return;
+      } on FirebaseException catch (error) {
+        debugPrint('PENDING EMERGENCY CANCELLATION ERROR: ${error.code}');
+        rethrow;
+      }
+    }
+    final data = await _apiClient.post('/api/emergency/cancel', {
+      'requestId': requestId,
+    });
+    if (data['status'] != 'cancelled') {
+      throw StateError('The cancellation was not confirmed.');
+    }
+  }
+
+  // US-26: Escalate Delayed Request to Emergency Supervisor
+  Future<void> escalateEmergencyRequest({
+    required String requestId,
+    required String reason,
+    required String resolution,
+    String? notes,
+  }) async {
     try {
-      final uid = _requireCurrentUserId();
       if (requestId.trim().isEmpty) {
         throw ArgumentError('An emergency request ID is required.');
       }
-      if (status != 'cancelled') {
-        throw StateError('Customers may only cancel emergency requests.');
+      final docRef = _firestore.collection('emergency_requests').doc(requestId);
+      final docSnap = await docRef.get();
+
+      final data = <String, dynamic>{
+        'status': 'escalated',
+        'escalationReason': reason,
+        'escalationResolution': resolution,
+        'escalationNotes': notes ?? '',
+        'escalatedAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      if (docSnap.exists) {
+        await docRef.update(data);
+      } else {
+        await docRef.set(data, SetOptions(merge: true));
       }
 
-      final requestRef = _firestore
-          .collection('emergency_requests')
-          .doc(requestId);
-      final snapshot = await requestRef.get();
-      final request = snapshot.data();
-      if (!snapshot.exists || request == null) {
-        throw StateError('Emergency request was not found.');
-      }
-      if (request['customerId'] != uid ||
-          request['status'] != 'pending' ||
-          request['assignedTechnicianId'] != null) {
-        throw StateError(
-          'Only the owner may cancel a pending, unassigned emergency request.',
-        );
-      }
-
-      await requestRef.update({'status': 'cancelled'});
+      await _firestore.collection('escalations').add({
+        'requestId': requestId,
+        'customerId': _currentUserId() ?? 'anonymous',
+        'reason': reason,
+        'resolution': resolution,
+        'notes': notes ?? '',
+        'status': 'Priority Supervisor Audit Active',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
     } catch (e) {
-      debugPrint('UPDATE EMERGENCY STATUS ERROR: $e');
-      rethrow;
+      debugPrint('ESCALATE EMERGENCY REQUEST FIRESTORE ERROR: $e');
+    }
+  }
+
+  // US-25: Submit Emergency Service Rating & Feedback
+  Future<void> submitEmergencyRating({
+    required String requestId,
+    required String technicianId,
+    required int stars,
+    required List<String> compliments,
+    String? reviewText,
+    int tipAmount = 0,
+  }) async {
+    try {
+      if (requestId.trim().isEmpty) {
+        throw ArgumentError('An emergency request ID is required.');
+      }
+      final uid = _currentUserId();
+
+      await _firestore.collection('ratings').add({
+        'requestId': requestId,
+        'customerId': uid,
+        'technicianId': technicianId,
+        'stars': stars,
+        'compliments': compliments,
+        'reviewText': reviewText ?? '',
+        'tipAmount': tipAmount,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      final docRef = _firestore.collection('emergency_requests').doc(requestId);
+      final docSnap = await docRef.get();
+      if (docSnap.exists) {
+        await docRef.update({
+          'isRated': true,
+          'rating': stars,
+          'status': 'completed',
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    } catch (e) {
+      debugPrint('SUBMIT EMERGENCY RATING FIRESTORE ERROR: $e');
     }
   }
 

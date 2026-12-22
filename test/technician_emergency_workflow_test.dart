@@ -13,6 +13,7 @@ void main() {
     (tester) async {
       final repository = _TechnicianWorkflowRepository([
         _request('emergency-real-1', 'tech-1'),
+        _request('emergency-completed', 'tech-1', status: 'completed'),
         _request('emergency-other', 'tech-2'),
       ]);
       final viewModel = EmergencyViewModel(emergencyRepository: repository);
@@ -29,6 +30,7 @@ void main() {
 
       expect(find.text('Request ID: emergency-real-1'), findsOneWidget);
       expect(find.text('A real emergency description'), findsOneWidget);
+      expect(find.text('Request ID: emergency-completed'), findsNothing);
       expect(find.text('Request ID: emergency-other'), findsNothing);
       expect(find.text('Accept emergency'), findsOneWidget);
 
@@ -40,7 +42,11 @@ void main() {
   );
 }
 
-EmergencyRequestModel _request(String id, String technicianId) {
+EmergencyRequestModel _request(
+  String id,
+  String technicianId, {
+  String status = 'assigned',
+}) {
   return EmergencyRequestModel(
     id: id,
     customerId: 'customer-1',
@@ -51,7 +57,7 @@ EmergencyRequestModel _request(String id, String technicianId) {
     latitude: 27.7,
     longitude: 85.3,
     address: 'Customer address',
-    status: 'assigned',
+    status: status,
     assignedTechnicianId: technicianId,
     assignedAt: DateTime.utc(2026, 12, 20),
   );
@@ -108,4 +114,22 @@ class _TechnicianWorkflowRepository implements EmergencyRepository {
 
   @override
   Future<void> stopEmergencyTechnicianLocationSharing(String requestId) async {}
+
+  @override
+  Future<void> escalateEmergencyRequest({
+    required String requestId,
+    required String reason,
+    required String resolution,
+    String? notes,
+  }) async {}
+
+  @override
+  Future<void> submitEmergencyRating({
+    required String requestId,
+    required String technicianId,
+    required int stars,
+    required List<String> compliments,
+    String? reviewText,
+    int tipAmount = 0,
+  }) async {}
 }

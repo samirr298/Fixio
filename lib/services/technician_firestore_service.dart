@@ -150,18 +150,34 @@ class TechnicianFirestoreService {
     try {
       debugPrint('Updating Service Coverage for UID: $uid');
 
-      final data = <String, dynamic>{
-        'latitude': latitude,
-        'longitude': longitude,
-        'location': location,
-        'serviceRadiusKm': serviceRadiusKm,
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
+      final docRef = _firestore.collection('technicians').doc(uid);
+      final docSnap = await docRef.get();
 
-      await _firestore
-          .collection('technicians')
-          .doc(uid)
-          .set(data, SetOptions(merge: true));
+      if (docSnap.exists) {
+        await docRef.update({
+          'latitude': latitude,
+          'longitude': longitude,
+          'location': location,
+          'serviceRadiusKm': serviceRadiusKm,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        await docRef.set({
+          'uid': uid,
+          'name': 'Technician',
+          'phone': 'N/A',
+          'serviceIds': ['plumbing'],
+          'workingHours': <String, dynamic>{},
+          'experienceYears': 1,
+          'verificationStatus': 'pending',
+          'latitude': latitude,
+          'longitude': longitude,
+          'location': location,
+          'serviceRadiusKm': serviceRadiusKm,
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
 
       debugPrint('Service coverage successfully saved to technicians/$uid');
     } catch (e) {

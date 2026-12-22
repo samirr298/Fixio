@@ -18,6 +18,38 @@ class EmergencySosScreen extends StatefulWidget {
   State<EmergencySosScreen> createState() => _EmergencySosScreenState();
 }
 
+class _EmergencyStatusPill extends StatelessWidget {
+  const _EmergencyStatusPill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.red.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.fiber_manual_record, color: Colors.red, size: 10),
+          SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              '24/7 Rapid Response',
+              style: TextStyle(
+                color: Colors.red,
+                fontWeight: FontWeight.bold,
+                fontSize: 11,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _EmergencySosScreenState extends State<EmergencySosScreen> {
   int _selectedSituationIndex = 0; // 0 for Burst Pipe / Flooding by default
   final TextEditingController _audioNoteController = TextEditingController();
@@ -194,6 +226,23 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
       if (!mounted) return;
 
       if (savedId != null) {
+        final dispatchError = emergencyViewModel.errorMessage;
+        if (dispatchError != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(dispatchError),
+              backgroundColor: Colors.red,
+              duration: const Duration(seconds: 5),
+            ),
+          );
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => EmergencyEtaEstimateScreen(requestId: savedId),
+            ),
+          );
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Emergency SOS request submitted.'),
@@ -265,33 +314,6 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
             ),
           ],
         ),
-        actions: [
-          Center(
-            child: Container(
-              margin: const EdgeInsets.only(right: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.red.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: const [
-                  Icon(Icons.fiber_manual_record, color: Colors.red, size: 10),
-                  SizedBox(width: 4),
-                  Text(
-                    '24/7 Rapid Response',
-                    style: TextStyle(
-                      color: Colors.red,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -299,8 +321,11 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Select Urgent Situation Header
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
               children: const [
                 Text(
                   'Select Urgent Situation',
@@ -310,14 +335,7 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                     color: Colors.black87,
                   ),
                 ),
-                Text(
-                  'Immediate Priority',
-                  style: TextStyle(
-                    color: Colors.red,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                _EmergencyStatusPill(),
               ],
             ),
             const SizedBox(height: 4),
@@ -328,97 +346,106 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
             const SizedBox(height: 14),
 
             // Grid of 4 situations
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 1.15,
-              ),
-              itemCount: _situations.length,
-              itemBuilder: (context, index) {
-                final isSelected = _selectedSituationIndex == index;
-                final situation = _situations[index];
-                return GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _selectedSituationIndex = index;
-                    });
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isSelected ? Colors.blue : Colors.grey.shade200,
-                        width: isSelected ? 2 : 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.02),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale =
+                    MediaQuery.textScalerOf(context).scale(14) / 14;
+                final tileHeight = (170 * textScale).clamp(150.0, 240.0);
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: constraints.maxWidth < 360 ? 300 : 220,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    mainAxisExtent: tileHeight,
+                  ),
+                  itemCount: _situations.length,
+                  itemBuilder: (context, index) {
+                    final isSelected = _selectedSituationIndex == index;
+                    final situation = _situations[index];
+                    return GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _selectedSituationIndex = index;
+                        });
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isSelected
+                                ? Colors.blue
+                                : Colors.grey.shade200,
+                            width: isSelected ? 2 : 1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.02),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: Colors.blue.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                situation['icon'],
-                                color: Colors.blue,
-                                size: 22,
-                              ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.blue.withValues(alpha: 0.08),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(
+                                    situation['icon'],
+                                    color: Colors.blue,
+                                    size: 22,
+                                  ),
+                                ),
+                                if (isSelected)
+                                  const Icon(
+                                    Icons.check_circle,
+                                    color: Colors.blue,
+                                    size: 20,
+                                  ),
+                              ],
                             ),
-                            if (isSelected)
-                              const Icon(
-                                Icons.check_circle,
-                                color: Colors.blue,
-                                size: 20,
-                              ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  situation['title'],
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                    color: Colors.black87,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  situation['subtitle'],
+                                  style: const TextStyle(
+                                    color: Colors.grey,
+                                    fontSize: 11,
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
                           ],
                         ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              situation['title'],
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                                color: Colors.black87,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              situation['subtitle'],
-                              style: const TextStyle(
-                                color: Colors.grey,
-                                fontSize: 11,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+                      ),
+                    );
+                  },
                 );
               },
             ),
@@ -435,26 +462,35 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
-                      Row(
-                        children: const [
-                          Icon(
-                            Icons.near_me_outlined,
-                            color: Colors.blue,
-                            size: 16,
-                          ),
-                          SizedBox(width: 6),
-                          Text(
-                            'CURRENT GPS PINPOINT',
-                            style: TextStyle(
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 254),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(
+                              Icons.near_me_outlined,
                               color: Colors.blue,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
+                              size: 16,
                             ),
-                          ),
-                        ],
+                            SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'CURRENT GPS PINPOINT',
+                                style: TextStyle(
+                                  color: Colors.blue,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       TextButton.icon(
                         onPressed: _isSharingLocation || _isSubmitting
@@ -554,8 +590,11 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: const [
                       Text(
                         'Emergency details *',
@@ -718,8 +757,9 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   const Text(
                     'Need immediate life-safety assistance?  ',

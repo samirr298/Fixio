@@ -1,5 +1,20 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+class EmergencyDispatchException implements Exception {
+  const EmergencyDispatchException({
+    required this.requestId,
+    required this.status,
+    required this.message,
+  });
+
+  final String requestId;
+  final String status;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class EmergencyRequestModel {
   final String id;
   final String customerId;
@@ -16,6 +31,8 @@ class EmergencyRequestModel {
   final double? estimatedEtaMinutes;
   final double? estimatedCostNpr;
   final DateTime? assignedAt;
+  final DateTime? cancelledAt;
+  final String? cancelledBy;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final bool hasStoredCoordinates;
@@ -36,6 +53,8 @@ class EmergencyRequestModel {
     this.estimatedEtaMinutes,
     this.estimatedCostNpr,
     this.assignedAt,
+    this.cancelledAt,
+    this.cancelledBy,
     this.createdAt,
     this.updatedAt,
     this.hasStoredCoordinates = true,
@@ -100,6 +119,10 @@ class EmergencyRequestModel {
       estimatedEtaMinutes: _parsePositiveNumber(map['estimatedEtaMinutes']),
       estimatedCostNpr: _parseNonNegativeNumber(map['estimatedCostNpr']),
       assignedAt: _parseDate(map['assignedAt']),
+      cancelledAt: _parseDate(map['cancelledAt']),
+      cancelledBy: map['cancelledBy'] is String
+          ? map['cancelledBy'] as String
+          : null,
       createdAt: _parseDate(map['createdAt']),
       updatedAt: _parseDate(map['updatedAt']),
       hasStoredCoordinates: latitude is num && longitude is num,

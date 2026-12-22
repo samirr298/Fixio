@@ -4,9 +4,11 @@ import 'package:flutter/foundation.dart';
 import '../model/earnings_record_model.dart';
 
 class EarningsFirestoreService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore;
 
-  // Retrieve earnings & payment records belonging to a technician
+  EarningsFirestoreService({FirebaseFirestore? firestore})
+      : _firestore = firestore ?? FirebaseFirestore.instance;
+
   Future<List<EarningsRecordModel>> getTechnicianEarnings(
       String technicianId) async {
     try {
@@ -21,7 +23,6 @@ class EarningsFirestoreService {
         return EarningsRecordModel.fromMap(doc.id, doc.data());
       }).toList();
 
-      // Sort in memory by completion timestamp (newest first)
       records.sort((a, b) => b.completedAt.compareTo(a.completedAt));
 
       debugPrint('Fetched ${records.length} earnings records for technician $technicianId');
@@ -32,7 +33,6 @@ class EarningsFirestoreService {
     }
   }
 
-  // Real-time stream listener for technician earnings
   Stream<List<EarningsRecordModel>> watchTechnicianEarnings(
       String technicianId) {
     return _firestore
@@ -46,19 +46,5 @@ class EarningsFirestoreService {
       records.sort((a, b) => b.completedAt.compareTo(a.completedAt));
       return records;
     });
-  }
-
-  // Save or seed earnings record in Firestore
-  Future<void> saveEarningsRecord(EarningsRecordModel record) async {
-    try {
-      await _firestore
-          .collection('payments')
-          .doc(record.id)
-          .set(record.toMap(), SetOptions(merge: true));
-      debugPrint('Saved earnings record ${record.id} for technician ${record.technicianId}');
-    } catch (e) {
-      debugPrint('SAVE EARNINGS FIRESTORE ERROR: $e');
-      rethrow;
-    }
   }
 }

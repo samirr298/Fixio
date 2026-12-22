@@ -1,6 +1,7 @@
 import { applicationDefault, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
 
 const APP_NAME = 'fixio-external-api';
 
@@ -41,5 +42,6 @@ export async function initializeFirebase({
     app,
     auth: getAuth(app),
     db: getFirestore(app),
+    messaging: getMessaging(app),
   };
 }

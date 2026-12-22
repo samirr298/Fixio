@@ -12,7 +12,16 @@ import '../../view/technicians/technician_results_screen.dart';
 import '../../viewmodel/categories_viewmodel.dart';
 
 class CategoriesScreen extends StatefulWidget {
-  const CategoriesScreen({super.key});
+  const CategoriesScreen({
+    super.key,
+    this.initialCategoryTitle,
+    this.initialServiceName,
+    this.onBookingCreated,
+  });
+
+  final String? initialCategoryTitle;
+  final String? initialServiceName;
+  final VoidCallback? onBookingCreated;
 
   @override
   State<CategoriesScreen> createState() => _CategoriesScreenState();
@@ -20,7 +29,21 @@ class CategoriesScreen extends StatefulWidget {
 
 class _CategoriesScreenState extends State<CategoriesScreen> {
   String searchQuery = '';
+  String? _selectedCategoryTitle;
   Future<List<Service>>? _serviceCatalogueFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategoryTitle = widget.initialCategoryTitle;
+    searchQuery = widget.initialServiceName ?? '';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final viewModel = Provider.of<CategoryViewModel>(context, listen: false);
+      if (viewModel.categories.isEmpty && !viewModel.isLoading) {
+        viewModel.loadCategories();
+      }
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -28,19 +51,32 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     _serviceCatalogueFuture ??= context.read<ServiceRepository>().getServices();
   }
 
-  Future<void> searchTechnicians(String serviceName) async {
+  Future<void> searchTechnicians(
+    String serviceName, {
+    required String serviceCategory,
+  }) async {
+    final serviceId = ServiceIdHelper.fromSkillLabel(
+      serviceName,
+      serviceCategory: serviceCategory,
+    );
+    if (!ServiceIdHelper.canonicalTradeIds.contains(serviceId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This service is not available for technician search.'),
+        ),
+      );
+      return;
+    }
+
     try {
-      // Get customer's current location
       final position = await LocationService().getCurrentLocation();
-
       if (!mounted) return;
-
-      // Open technician results screen
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (context) => TechnicianResultsScreen(
             serviceName: serviceName,
+            serviceId: serviceId,
             customerLatitude: position.latitude,
             customerLongitude: position.longitude,
           ),
@@ -48,22 +84,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Unable to get your location: $e')),
       );
     }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final viewModel = Provider.of<CategoryViewModel>(context, listen: false);
-      if (viewModel.categories.isEmpty && !viewModel.isLoading) {
-        viewModel.loadCategories();
-      }
-    });
   }
 
   IconData getCategoryIcon(String iconName) {
@@ -159,7 +183,15 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         final allServices = ServiceCatalogue.activeCanonicalServices(
           snapshot.data ?? const [],
         );
-        final services = _activeCanonicalServices(allServices, categories);
+        final categoryTitles = categories
+            .map((category) => category.title.trim().toLowerCase())
+            .toSet();
+        final services = _activeCanonicalServices(allServices, categories)
+            .where(
+              (service) =>
+                  !categoryTitles.contains(service.title.trim().toLowerCase()),
+            )
+            .toList(growable: false);
         if (allServices.isEmpty) {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -191,6 +223,12 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: services.expand((service) {
+            final displayName = ServiceIdHelper.canonicalTradeNames.entries
+                .firstWhere(
+                  (entry) => entry.value == service.canonicalId,
+                  orElse: () => MapEntry(service.title, service.canonicalId),
+                )
+                .key;
             final category = _categoryForService(
               categories,
               service.canonicalId,
@@ -217,17 +255,22 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     getCategoryIcon(service.canonicalId),
                     color: Colors.blue,
                   ),
-                  title: Text(service.title),
+                  title: Text(displayName),
                   subtitle: const Text('Tap to start a booking'),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CreateBookingScreen(
-                        initialServiceName: service.title,
+                  onTap: () async {
+                    final bookingCreated = await Navigator.push<bool>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CreateBookingScreen(
+                          initialServiceName: displayName,
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                    if (bookingCreated == true) {
+                      widget.onBookingCreated?.call();
+                    }
+                  },
                 ),
               ),
               if (subServices.isNotEmpty)
@@ -240,7 +283,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                         .map(
                           (subService) => ActionChip(
                             label: Text(subService),
-                            onPressed: () => searchTechnicians(subService),
+                            onPressed: () => searchTechnicians(
+                              subService,
+                              serviceCategory: category?.title ?? displayName,
+                            ),
                           ),
                         )
                         .toList(),
@@ -257,155 +303,200 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Widget build(BuildContext context) {
     final categoryViewModel = context.watch<CategoryViewModel>();
     final categories = categoryViewModel.categories;
+    final selectedCategory = categories
+        .where((category) => category.title == _selectedCategoryTitle)
+        .firstOrNull;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF6F8FC),
       appBar: AppBar(
+        title: const Text('Services'),
         backgroundColor: Colors.white,
-        elevation: 0,
         automaticallyImplyLeading: false,
-        title: const Text(
-          'Services & Categories',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: Colors.black87,
-          ),
-        ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 14, bottom: 8),
-              child: Text(
-                'Browse services',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              onChanged: (value) {
-                setState(() {
-                  searchQuery = value;
-                });
-              },
-              decoration: InputDecoration(
-                hintText: 'Search services & categories',
-                hintStyle: const TextStyle(fontSize: 12, color: Colors.grey),
-                prefixIcon: const Icon(
-                  Icons.search,
-                  size: 18,
-                  color: Colors.grey,
-                ),
-                filled: true,
-                fillColor: const Color(0xFFF7F8FC),
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFFD6DFF0)),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFFD6DFF0)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Colors.blue),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            _buildServiceCatalogue(categories),
-            if (categoryViewModel.errorMessage != null) ...[
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                'Technician sub-services could not be loaded.',
-                style: const TextStyle(fontSize: 12, color: Colors.red),
+                'Find the right service',
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
-              TextButton(
-                onPressed: categoryViewModel.loadCategories,
-                child: const Text('Retry'),
+              const SizedBox(height: 4),
+              const Text(
+                'Browse services',
+                style: TextStyle(
+                  color: Color(0xFF64748B),
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ],
-
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEAF1FF),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFD6DFF0)),
+              const SizedBox(height: 6),
+              Text(
+                'Choose a category, then select the exact job you need.',
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: const Color(0xFF64748B)),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
+              const SizedBox(height: 16),
+              TextField(
+                onChanged: (value) => setState(() => searchQuery = value),
+                decoration: const InputDecoration(
+                  hintText: 'Search services or categories',
+                  prefixIcon: Icon(Icons.search_rounded),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Categories',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final count = constraints.maxWidth < 360 ? 2 : 3;
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: categories.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: count,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      childAspectRatio: 1.25,
                     ),
-                    child: const Icon(
-                      Icons.smart_toy_outlined,
-                      color: Colors.blue,
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Need help identifying an issue?',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                    itemBuilder: (context, index) {
+                      final category = categories[index];
+                      final isSelected =
+                          category.title == _selectedCategoryTitle;
+                      return InkWell(
+                        onTap: () => setState(
+                          () => _selectedCategoryTitle = category.title,
+                        ),
+                        child: Ink(
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? const Color(0xFFEAF1FF)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: isSelected
+                                  ? const Color(0xFF2563EB)
+                                  : const Color(0xFFDDE4EF),
+                              width: isSelected ? 1.5 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                getCategoryIcon(category.title),
+                                color: const Color(0xFF2563EB),
+                                size: 28,
+                              ),
+                              const SizedBox(height: 8),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                                child: Text(
+                                  category.title,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        Text(
-                          'Camera-based diagnosis is not available yet.',
-                          style: TextStyle(fontSize: 10, color: Colors.grey),
+                      );
+                    },
+                  );
+                },
+              ),
+              const SizedBox(height: 24),
+              if (selectedCategory != null) ...[
+                Text(
+                  selectedCategory.title,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                ...selectedCategory.subServices
+                    .where(
+                      (service) =>
+                          searchQuery.trim().isEmpty ||
+                          service.toLowerCase().contains(
+                            searchQuery.toLowerCase(),
+                          ),
+                    )
+                    .map(
+                      (service) => Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          leading: const CircleAvatar(
+                            backgroundColor: Color(0xFFEAF1FF),
+                            foregroundColor: Color(0xFF2563EB),
+                            child: Icon(Icons.handyman_outlined),
+                          ),
+                          title: Text(
+                            service,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: const Text(
+                            'Find technicians or create a booking',
+                          ),
+                          trailing: const Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 18,
+                          ),
+                          onTap: () => searchTechnicians(
+                            service,
+                            serviceCategory: selectedCategory.title,
+                          ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const Icon(
-                    Icons.arrow_forward_ios,
-                    size: 12,
-                    color: Colors.blue,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF7F8FC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFD6DFF0)),
-              ),
-              child: const Row(
-                children: [
-                  Icon(
-                    Icons.verified_user_outlined,
-                    color: Colors.blue,
-                    size: 18,
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Technician verification status is shown on each profile.',
-                      style: TextStyle(fontSize: 10, color: Colors.black54),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
+                if (selectedCategory.subServices.isEmpty)
+                  const Text('No specific services listed for this category.'),
+              ] else ...[
+                for (final category in categories)
+                  for (final service in category.subServices)
+                    if (searchQuery.trim().isEmpty ||
+                        service.toLowerCase().contains(
+                          searchQuery.toLowerCase(),
+                        ))
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: ListTile(
+                          title: Text(service),
+                          subtitle: const Text('Specialist service'),
+                          trailing: const Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 18,
+                          ),
+                          onTap: () => searchTechnicians(
+                            service,
+                            serviceCategory: category.title,
+                          ),
+                        ),
+                      ),
+                _buildServiceCatalogue(categories),
+              ],
+              if (categoryViewModel.errorMessage != null)
+                TextButton(
+                  onPressed: categoryViewModel.loadCategories,
+                  child: const Text('Retry categories'),
+                ),
+            ],
+          ),
         ),
       ),
     );

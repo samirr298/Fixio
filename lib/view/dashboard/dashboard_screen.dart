@@ -1,15 +1,20 @@
 import '../../model/user_model.dart';
+import '../../model/emergency_request_model.dart';
 import '../booking/customer_bookings_screen.dart';
 import '../categories/service_categories.dart';
 
 import 'package:flutter/material.dart';
 
-import '../emergency/escalate_delayed_request_screen.dart';
+import '../emergency/emergency_sos.dart';
+import '../emergency/customer_emergency_history_screen.dart';
+import '../emergency/emergency_eta_estimate.dart';
+import '../emergency/emergency_request_stream.dart';
 import '../profile/profile_screen.dart';
-import '../rating/rate_emergency_service_screen.dart';
-import '../technicians/technician_list_screen.dart';
-import '../technician/set_service_coverage_screen.dart';
+import '../profile/notification_centre_action.dart';
 import '../../viewmodel/auth_viewmodel.dart';
+import '../../viewmodel/emergency_viewmodel.dart';
+
+import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:provider/provider.dart';
 
@@ -25,6 +30,7 @@ class CustomerDashboardScreen extends StatefulWidget {
 
 class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
   int _selectedIndex = 0;
+  String? _categoryTitleForNextTab;
 
   late final Stream<UserModel?> _userStream;
 
@@ -64,6 +70,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
           ],
         ),
         actions: [
+          NotificationCentreAction(userId: widget.user.uid),
           GestureDetector(
             onTap: () {
               setState(() {
@@ -71,6 +78,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
               });
             },
             child: const Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   'Profile',
@@ -85,7 +93,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
                   color: Colors.blue,
                   size: 28,
                 ),
-                SizedBox(width: 16),
+                SizedBox(width: 8),
               ],
             ),
           ),
@@ -99,11 +107,22 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
 
           switch (_selectedIndex) {
             case 0:
-              return HomeContent(user: currentUser);
+              return HomeContent(
+                user: currentUser,
+                onOpenCategories: (categoryTitle) {
+                  setState(() {
+                    _selectedIndex = 2;
+                    _categoryTitleForNextTab = categoryTitle;
+                  });
+                },
+              );
             case 1:
               return CustomerBookingsScreen(customerId: currentUser.uid);
             case 2:
-              return const CategoriesScreen();
+              return CategoriesScreen(
+                initialCategoryTitle: _categoryTitleForNextTab,
+                onBookingCreated: () => setState(() => _selectedIndex = 1),
+              );
             case 3:
               return const MessagesScreen();
             case 4:
@@ -142,31 +161,31 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
 // Home Dashboard Content
 class HomeContent extends StatelessWidget {
   final UserModel user;
+  final void Function(String categoryTitle)? onOpenCategories;
 
-  const HomeContent({super.key, required this.user});
+  const HomeContent({super.key, required this.user, this.onOpenCategories});
 
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20.0),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Welcome Banner
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF0066FF), Color(0xFF0044BB)],
+                colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(24),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x330066FF),
-                  blurRadius: 16,
-                  offset: Offset(0, 6),
+                  color: Color(0x332563EB),
+                  blurRadius: 18,
+                  offset: Offset(0, 8),
                 ),
               ],
             ),
@@ -174,247 +193,332 @@ class HomeContent extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Welcome, ${user.fullName}!',
+                  'Good day, ${user.fullName}',
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 const Text(
-                  'Connect with verified technicians for routine & 24/7 emergency repair.',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                  'What do you need help with today?',
+                  style: TextStyle(color: Colors.white, fontSize: 15),
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  const SetServiceCoverageScreen(
-                                    isAuthorised: true,
-                                  ),
+                Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => onOpenCategories?.call(''),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 13,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.search_rounded, color: Color(0xFF2563EB)),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Search services',
+                              style: TextStyle(
+                                color: Color(0xFF64748B),
+                                fontSize: 15,
+                              ),
                             ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.map_rounded,
-                          color: Color(0xFF0066FF),
-                          size: 18,
-                        ),
-                        label: const Text(
-                          'Coverage (US-30)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                            color: Color(0xFF0F172A),
                           ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            color: Color(0xFF2563EB),
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  const EscalateDelayedRequestScreen(
-                                    isAuthorised: true,
-                                  ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.report_problem_rounded,
-                          color: Color(0xFFDC2626),
-                          size: 18,
-                        ),
-                        label: const Text(
-                          'Escalate (US-26)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),
           ),
-
           const SizedBox(height: 24),
-
-          const Text(
-            'Emergency & Services',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
-            ),
+          _EmergencyActionCard(),
+          const SizedBox(height: 16),
+          _OngoingEmergencyCard(customerId: user.uid),
+          const SizedBox(height: 24),
+          Text(
+            'Popular services',
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w800),
           ),
-
           const SizedBox(height: 12),
-
-          GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.35,
-            children: [
-              _buildMenuTile(
-                context,
-                title: 'Set Coverage (US-30)',
-                subtitle: 'Radius & travel zones',
-                icon: Icons.map_outlined,
-                color: const Color(0xFF0066FF),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) =>
-                          const SetServiceCoverageScreen(isAuthorised: true),
-                    ),
-                  );
-                },
-              ),
-              _buildMenuTile(
-                context,
-                title: 'Escalate Delay (US-26)',
-                subtitle: 'Unresponsive request help',
-                icon: Icons.report_problem_outlined,
-                color: const Color(0xFFDC2626),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const EscalateDelayedRequestScreen(
-                        isAuthorised: true,
-                      ),
-                    ),
-                  );
-                },
-              ),
-              _buildMenuTile(
-                context,
-                title: 'Rate Service (US-25)',
-                subtitle: 'Feedback & star rating',
-                icon: Icons.star_rate_rounded,
-                color: const Color(0xFFEAB308),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) =>
-                          const RateEmergencyServiceScreen(isAuthorised: true),
-                    ),
-                  );
-                },
-              ),
-              _buildMenuTile(
-                context,
-                title: 'Nearby Technicians',
-                subtitle: 'Search & filter pros',
-                icon: Icons.person_search_outlined,
-                color: const Color(0xFF0066FF),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const TechnicianListScreen(),
-                    ),
-                  );
-                },
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final crossAxisCount = constraints.maxWidth < 360 ? 2 : 3;
+              return GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: crossAxisCount,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 1.05,
+                children: [
+                  _DashboardCategory(
+                    icon: Icons.plumbing,
+                    label: 'Plumbing',
+                    categoryTitle: 'Plumbing',
+                    onTap: onOpenCategories,
+                  ),
+                  _DashboardCategory(
+                    icon: Icons.bolt_rounded,
+                    label: 'Electrical',
+                    categoryTitle: 'Electrical',
+                    onTap: onOpenCategories,
+                  ),
+                  _DashboardCategory(
+                    icon: Icons.kitchen_outlined,
+                    label: 'Appliances',
+                    categoryTitle: 'Appliances',
+                    onTap: onOpenCategories,
+                  ),
+                  _DashboardCategory(
+                    icon: Icons.handyman_outlined,
+                    label: 'Repair',
+                    categoryTitle: 'Repair',
+                    onTap: onOpenCategories,
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildMenuTile(
-    BuildContext context, {
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
+class _EmergencyActionCard extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const EmergencySosScreen()),
+      ),
+      child: Ink(
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x0A000000),
-              blurRadius: 8,
-              offset: Offset(0, 2),
+          color: const Color(0xFFFFF1F2),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFFECACA)),
+        ),
+        child: const Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+              child: Icon(Icons.emergency_share_rounded),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Emergency assistance',
+                    style: TextStyle(
+                      color: Color(0xFF991B1B),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'Request urgent help from a technician',
+                    style: TextStyle(color: Color(0xFF7F1D1D)),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.arrow_forward_ios_rounded,
+              color: Color(0xFFDC2626),
+              size: 18,
             ),
           ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
+      ),
+    ),
+  );
+}
+
+class _OngoingEmergencyCard extends StatelessWidget {
+  const _OngoingEmergencyCard({required this.customerId});
+
+  final String customerId;
+
+  @override
+  Widget build(BuildContext context) {
+    String? currentUid;
+    try {
+      currentUid = FirebaseAuth.instance.currentUser?.uid;
+    } on FirebaseException {
+      return const SizedBox.shrink();
+    }
+    if (currentUid != customerId) return const SizedBox.shrink();
+    return StreamBuilder<List<EmergencyRequestModel>>(
+      stream: context.read<EmergencyViewModel>().watchCustomerEmergencyRequests(
+        customerId,
+      ),
+      builder: (context, snapshot) {
+        if (snapshot.hasError ||
+            snapshot.connectionState == ConnectionState.waiting) {
+          return const SizedBox.shrink();
+        }
+        final terminal = {'completed', 'cancelled'};
+        final active =
+            [...?snapshot.data]
+                .where(
+                  (request) => !terminal.contains(request.status.toLowerCase()),
+                )
+                .toList()
+              ..sort((a, b) {
+                final aTime =
+                    a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+                final bTime =
+                    b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+                return bTime.compareTo(aTime);
+              });
+        if (active.isEmpty) {
+          return Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const CustomerEmergencyHistoryScreen(),
+                ),
+              ),
+              icon: const Icon(Icons.history),
+              label: const Text('Emergency history'),
+            ),
+          );
+        }
+        final request = active.first;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
+                color: const Color(0xFFFFF7ED),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFFED7AA)),
               ),
-              child: Icon(icon, color: color, size: 22),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: Color(0xFF0F172A),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Ongoing Emergency',
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    request.category.isEmpty
+                        ? 'Emergency request'
+                        : request.category,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(emergencyStatusLabel(request.status)),
+                  if (request.createdAt != null)
+                    Text(
+                      emergencyTimestampLabel(context, request.createdAt),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  if (request.assignedTechnicianId != null)
+                    const Text('Technician assigned'),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            EmergencyEtaEstimateScreen(requestId: request.id),
+                      ),
+                    ),
+                    child: const Text('View Emergency'),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const CustomerEmergencyHistoryScreen(),
+                  ),
+                ),
+                child: const Text('Emergency history'),
+              ),
             ),
           ],
+        );
+      },
+    );
+  }
+}
+
+class _DashboardCategory extends StatelessWidget {
+  const _DashboardCategory({
+    required this.icon,
+    required this.label,
+    required this.categoryTitle,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String categoryTitle;
+  final void Function(String categoryTitle)? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => onTap?.call(categoryTitle),
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFDDE4EF)),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: const Color(0xFFEAF1FF),
+                foregroundColor: const Color(0xFF2563EB),
+                child: Icon(icon),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
         ),
       ),
     );

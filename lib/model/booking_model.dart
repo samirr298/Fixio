@@ -16,11 +16,14 @@ class BookingModel {
   final double? latitude;
   final double? longitude;
   final DateTime? appointmentDate;
+  final String? appointmentDateKey;
   final String appointmentTime;
   final String
   status; // 'pending', 'assigned', 'accepted', 'completed', 'cancelled'
   final bool hasStatusData;
   final String? assignedTechnicianId;
+  final String? dispatchStatus;
+  final List<String> offeredTechnicianIds;
   final bool isEmergency;
   final bool hasEmergencyData;
   final String? payoutRate;
@@ -43,10 +46,13 @@ class BookingModel {
     this.latitude,
     this.longitude,
     required this.appointmentDate,
+    this.appointmentDateKey,
     required this.appointmentTime,
     this.status = 'pending',
     this.hasStatusData = true,
     this.assignedTechnicianId,
+    this.dispatchStatus,
+    this.offeredTechnicianIds = const [],
     this.isEmergency = false,
     this.hasEmergencyData = true,
     this.payoutRate,
@@ -65,6 +71,24 @@ class BookingModel {
       latitude! <= 90 &&
       longitude! >= -180 &&
       longitude! <= 180;
+
+  String get serviceDisplayName {
+    final canonicalName = ServiceIdHelper.canonicalTradeNames[serviceId];
+    if (canonicalName != null) return canonicalName;
+    if (serviceTitle.trim().isNotEmpty) return serviceTitle.trim();
+    return serviceName.trim();
+  }
+
+  String? get stableAppointmentDateKey {
+    if (appointmentDateKey != null && appointmentDateKey!.isNotEmpty) {
+      return appointmentDateKey;
+    }
+    final date = appointmentDate;
+    if (date == null) return null;
+    return '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+  }
 
   void validateForCreation() {
     if (customerId.trim().isEmpty ||
@@ -130,6 +154,7 @@ class BookingModel {
     if (longitude != null) map['longitude'] = longitude;
     if (appointmentDate != null) {
       map['appointmentDate'] = Timestamp.fromDate(appointmentDate!);
+      map['appointmentDateKey'] = stableAppointmentDateKey;
     }
     if (appointmentTime.trim().isNotEmpty) {
       map['appointmentTime'] = appointmentTime;
@@ -188,12 +213,23 @@ class BookingModel {
           ? (map['longitude'] as num).toDouble()
           : null,
       appointmentDate: parseDate(map['appointmentDate']),
+      appointmentDateKey: map['appointmentDateKey'] is String
+          ? map['appointmentDateKey'] as String
+          : null,
       appointmentTime: map['appointmentTime'] is String
           ? map['appointmentTime'] as String
           : '',
       status: status is String ? status : '',
       hasStatusData: status is String && status.trim().isNotEmpty,
       assignedTechnicianId: map['assignedTechnicianId'],
+      dispatchStatus: map['dispatchStatus'] is String
+          ? map['dispatchStatus'] as String
+          : null,
+      offeredTechnicianIds: map['offeredTechnicianIds'] is List
+          ? (map['offeredTechnicianIds'] as List).whereType<String>().toList(
+              growable: false,
+            )
+          : const [],
       isEmergency: isEmergency is bool ? isEmergency : false,
       hasEmergencyData: isEmergency is bool,
       payoutRate: map['payoutRate'] is String

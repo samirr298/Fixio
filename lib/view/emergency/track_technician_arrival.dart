@@ -111,7 +111,7 @@ class _TrackingBody extends StatelessWidget {
   String _dispatchWaitingMessage(String? dispatchStatus) {
     switch (dispatchStatus) {
       case 'no_eligible_technician':
-        return 'No approved, available technician with matching skills and coverage was found.';
+        return 'No nearby technician currently meets the approval, availability, service, and coverage requirements. Your request is saved; retry later.';
       case 'unsupported_category':
         return 'This emergency category is not supported by technician dispatch.';
       case 'invalid_request':

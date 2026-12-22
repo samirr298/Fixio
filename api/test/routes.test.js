@@ -56,6 +56,12 @@ class Query {
     return new DocumentReference(this.db, this.collectionName, id);
   }
 
+  add(value) {
+    const id = `auto-${this.db.nextId++}`;
+    this.db.put(this.collectionName, id, value);
+    return Promise.resolve(new DocumentReference(this.db, this.collectionName, id));
+  }
+
   where(field, operator, value) {
     return new Query(
       this.db,
@@ -121,6 +127,7 @@ class Query {
 class MemoryFirestore {
   constructor() {
     this.collections = new Map();
+    this.nextId = 1;
   }
 
   collection(collectionName) {
@@ -189,6 +196,20 @@ function technician(overrides = {}) {
     longitude: 85.3,
     serviceRadiusKm: 5,
     activeEmergencyRequestId: null,
+    workingHours: Object.fromEntries(
+      [
+        'monday',
+        'tuesday',
+        'wednesday',
+        'thursday',
+        'friday',
+        'saturday',
+        'sunday',
+      ].map((day) => [
+        day,
+        { enabled: true, start: '09:00', end: '17:00' },
+      ]),
+    ),
     ...overrides,
   };
 }
@@ -205,11 +226,32 @@ function emergencyRequest(overrides = {}) {
   };
 }
 
+function regularBooking(overrides = {}) {
+  return {
+    customerId: 'customer-1',
+    customerName: 'Customer One',
+    serviceId: 'plumbing',
+    serviceName: 'Plumbing',
+    serviceTitle: 'Plumbing',
+    category: 'Plumbing',
+    latitude: 27.7,
+    longitude: 85.3,
+    appointmentDate: new Date('2027-01-15T00:00:00Z'),
+    appointmentDateKey: '2027-01-15',
+    appointmentTime: '10:00 AM',
+    status: 'pending',
+    assignedTechnicianId: null,
+    offeredTechnicianIds: [],
+    ...overrides,
+  };
+}
+
 function createTestApp(db) {
   const uidByToken = new Map([
     ['customer-token', 'customer-1'],
     ['technician-token', 'tech-1'],
     ['other-technician-token', 'tech-2'],
+    ['unapproved-technician-token', 'tech-unapproved'],
     ['other-token', 'customer-2'],
   ]);
   return createApp({
@@ -289,7 +331,222 @@ afterEach(async () => {
 });
 
 describe('Express API callable migrations', () => {
-  it('requires Firebase authentication on all six endpoints', async () => {
+  it('lists only the authenticated approved technician active booking offers', async () => {
+    const db = new MemoryFirestore();
+    db.put('technicians', 'tech-1', technician());
+    db.put('technicians', 'tech-2', technician({ uid: 'tech-2' }));
+    db.put(
+      'technicians',
+      'tech-unapproved',
+      technician({
+        uid: 'tech-unapproved',
+        verificationStatus: 'pending',
+        isVerified: false,
+      }),
+    );
+    db.put(
+      'bookings',
+      'offered-to-tech-1',
+      regularBooking({
+        offeredTechnicianIds: ['tech-1'],
+        createdAt: new Date('2027-01-01T00:00:00Z'),
+      }),
+    );
+    db.put(
+      'bookings',
+      'offered-to-tech-2',
+      regularBooking({ offeredTechnicianIds: ['tech-2'] }),
+    );
+    db.put(
+      'bookings',
+      'already-assigned',
+      regularBooking({
+        assignedTechnicianId: 'tech-1',
+        offeredTechnicianIds: ['tech-1'],
+      }),
+    );
+    db.put(
+      'bookings',
+      'accepted',
+      regularBooking({
+        status: 'accepted',
+        offeredTechnicianIds: ['tech-1'],
+      }),
+    );
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const offers = await post(
+        baseUrl,
+        '/api/bookings/offers',
+        {},
+        'technician-token',
+      );
+      assert.equal(offers.response.status, 200);
+      assert.deepEqual(
+        offers.body.bookings.map((booking) => booking.id),
+        ['offered-to-tech-1'],
+      );
+      assert.equal(
+        offers.body.bookings[0].appointmentDate,
+        '2027-01-15T00:00:00.000Z',
+      );
+      assert.equal(
+        offers.body.bookings[0].createdAt,
+        '2027-01-01T00:00:00.000Z',
+      );
+
+      const unapproved = await post(
+        baseUrl,
+        '/api/bookings/offers',
+        {},
+        'unapproved-technician-token',
+      );
+      assert.equal(unapproved.response.status, 403);
+      assert.equal(unapproved.body.error.code, 'permission-denied');
+    });
+  });
+
+  it('offers a future booking to eligible technicians and atomically assigns the first acceptor', async () => {
+    const db = new MemoryFirestore();
+    db.put('bookings', 'booking-1', regularBooking());
+    db.put('technicians', 'tech-1', technician());
+    db.put(
+      'technicians',
+      'tech-2',
+      technician({ uid: 'tech-2', name: 'Technician Two' }),
+    );
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const offered = await post(
+        baseUrl,
+        '/api/bookings/dispatch',
+        { bookingId: 'booking-1' },
+      );
+      assert.equal(offered.response.status, 200);
+      assert.deepEqual(offered.body, { status: 'offered', offeredCount: 2 });
+      assert.deepEqual(
+        db.getValue('bookings', 'booking-1').offeredTechnicianIds,
+        ['tech-1', 'tech-2'],
+      );
+
+      const accepted = await post(
+        baseUrl,
+        '/api/bookings/accept',
+        { bookingId: 'booking-1' },
+        'technician-token',
+      );
+      assert.equal(accepted.response.status, 200);
+      assert.equal(accepted.body.status, 'accepted');
+      assert.equal(
+        db.getValue('bookings', 'booking-1').assignedTechnicianId,
+        'tech-1',
+      );
+      assert.equal(
+        db.getValue('bookings', 'booking-1').status,
+        'accepted',
+      );
+      assert.equal(
+        db.getValue(
+          'slot_reservations',
+          'tech-1_2027-01-15_10_00_am',
+        ).bookingId,
+        'booking-1',
+      );
+
+      const repeatedAccept = await post(
+        baseUrl,
+        '/api/bookings/accept',
+        { bookingId: 'booking-1' },
+        'technician-token',
+      );
+      assert.equal(repeatedAccept.response.status, 200);
+      assert.equal(repeatedAccept.body.alreadyAccepted, true);
+
+      const alreadyClaimed = await post(
+        baseUrl,
+        '/api/bookings/accept',
+        { bookingId: 'booking-1' },
+        'other-technician-token',
+      );
+      assert.equal(alreadyClaimed.response.status, 409);
+      assert.equal(
+        db.getValue('bookings', 'booking-1').assignedTechnicianId,
+        'tech-1',
+      );
+
+      const unauthorizedComplete = await post(
+        baseUrl,
+        '/api/bookings/complete',
+        { bookingId: 'booking-1' },
+        'other-technician-token',
+      );
+      assert.equal(unauthorizedComplete.response.status, 403);
+
+      const completed = await post(
+        baseUrl,
+        '/api/bookings/complete',
+        { bookingId: 'booking-1' },
+        'technician-token',
+      );
+      assert.equal(completed.response.status, 200);
+      assert.equal(completed.body.status, 'completed');
+      assert.equal(db.getValue('bookings', 'booking-1').status, 'completed');
+      assert.equal(
+        db.getValue(
+          'slot_reservations',
+          'tech-1_2027-01-15_10_00_am',
+        ),
+        undefined,
+      );
+    });
+  });
+
+  it('keeps unmatched bookings pending and denies technicians outside the offer list', async () => {
+    const db = new MemoryFirestore();
+    db.put('bookings', 'booking-1', regularBooking());
+    db.put(
+      'technicians',
+      'tech-1',
+      technician({ serviceIds: ['electrical'] }),
+    );
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const noMatch = await post(
+        baseUrl,
+        '/api/bookings/dispatch',
+        { bookingId: 'booking-1' },
+      );
+      assert.equal(noMatch.response.status, 200);
+      assert.equal(noMatch.body.status, 'no_eligible_technician');
+      assert.equal(db.getValue('bookings', 'booking-1').status, 'pending');
+      assert.equal(
+        db.getValue('bookings', 'booking-1').assignedTechnicianId,
+        null,
+      );
+
+      db.put('bookings', 'booking-2', regularBooking({
+        offeredTechnicianIds: ['tech-1'],
+      }));
+      const notOffered = await post(
+        baseUrl,
+        '/api/bookings/accept',
+        { bookingId: 'booking-2' },
+        'other-technician-token',
+      );
+      assert.equal(notOffered.response.status, 403);
+      assert.equal(db.getValue('bookings', 'booking-2').status, 'pending');
+
+      const wrongCustomer = await post(
+        baseUrl,
+        '/api/bookings/dispatch',
+        { bookingId: 'booking-1' },
+        'other-token',
+      );
+      assert.equal(wrongCustomer.response.status, 403);
+    });
+  });
+
+  it('requires Firebase authentication on all ten endpoints', async () => {
     const endpoints = [
       ['/api/emergency/dispatch', { requestId: 'request-1' }],
       ['/api/emergency/status', { requestId: 'request-1', status: 'accepted' }],
@@ -299,6 +556,10 @@ describe('Express API callable migrations', () => {
         longitude: 85.3,
       }],
       ['/api/emergency/location/stop', { requestId: 'request-1' }],
+      ['/api/bookings/dispatch', { bookingId: 'booking-1' }],
+      ['/api/bookings/offers', {}],
+      ['/api/bookings/accept', { bookingId: 'booking-1' }],
+      ['/api/bookings/complete', { bookingId: 'booking-1' }],
       ['/api/technicians/discover', {}],
       ['/api/technicians/assigned-profile', {
         emergencyRequestId: 'request-1',
@@ -315,7 +576,7 @@ describe('Express API callable migrations', () => {
     });
   });
 
-  it('rejects invalid and expired Firebase tokens on all six endpoints', async () => {
+  it('rejects invalid and expired Firebase tokens on all ten endpoints', async () => {
     const endpoints = [
       ['/api/emergency/dispatch', { requestId: 'request-1' }],
       ['/api/emergency/status', { requestId: 'request-1', status: 'accepted' }],
@@ -325,6 +586,10 @@ describe('Express API callable migrations', () => {
         longitude: 85.3,
       }],
       ['/api/emergency/location/stop', { requestId: 'request-1' }],
+      ['/api/bookings/dispatch', { bookingId: 'booking-1' }],
+      ['/api/bookings/offers', {}],
+      ['/api/bookings/accept', { bookingId: 'booking-1' }],
+      ['/api/bookings/complete', { bookingId: 'booking-1' }],
       ['/api/technicians/discover', {}],
       ['/api/technicians/assigned-profile', {
         emergencyRequestId: 'request-1',
@@ -348,7 +613,7 @@ describe('Express API callable migrations', () => {
     });
   });
 
-  it('rejects invalid input on all six endpoints', async () => {
+  it('rejects invalid input on endpoints with validated request fields', async () => {
     const endpoints = [
       ['/api/emergency/dispatch', { requestId: '' }],
       ['/api/emergency/status', { requestId: '', status: 'accepted' }],
@@ -358,6 +623,9 @@ describe('Express API callable migrations', () => {
         longitude: 0,
       }],
       ['/api/emergency/location/stop', {}],
+      ['/api/bookings/dispatch', { bookingId: '' }],
+      ['/api/bookings/accept', { bookingId: '' }],
+      ['/api/bookings/complete', { bookingId: '' }],
       ['/api/technicians/discover', { pageSize: 21 }],
       ['/api/technicians/assigned-profile', { technicianId: 'tech-1' }],
     ];
@@ -400,6 +668,25 @@ describe('Express API callable migrations', () => {
         db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
         'request-1',
       );
+      assert.equal(db.getValue('technicians', 'tech-1').isAvailable, true);
+    });
+  });
+
+  it('dispatches to an eligible technician with a legacy service label', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest());
+    db.put('technicians', 'tech-1', technician({
+      serviceIds: ['Pipe Repair'],
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/emergency/dispatch',
+        { requestId: 'request-1' },
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(body, { status: 'assigned', technicianId: 'tech-1' });
     });
   });
 
@@ -435,6 +722,90 @@ describe('Express API callable migrations', () => {
       );
       assert.equal(accepted.response.status, 200);
       assert.deepEqual(accepted.body, { status: 'accepted' });
+    });
+  });
+
+  it('restores a missing active lock when the assigned technician accepts', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest({
+      status: 'assigned',
+      assignedTechnicianId: 'tech-1',
+    }));
+    db.put('technicians', 'tech-1', technician({
+      activeEmergencyRequestId: null,
+      isAvailable: false,
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/emergency/status',
+        { requestId: 'request-1', status: 'accepted' },
+        'technician-token',
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(body, { status: 'accepted' });
+      assert.equal(db.getValue('emergency_requests', 'request-1').status, 'accepted');
+      assert.equal(
+        db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
+        'request-1',
+      );
+    });
+  });
+
+  it('does not replace a different active emergency lock during acceptance', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest({
+      status: 'assigned',
+      assignedTechnicianId: 'tech-1',
+    }));
+    db.put('technicians', 'tech-1', technician({
+      activeEmergencyRequestId: 'request-2',
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/emergency/status',
+        { requestId: 'request-1', status: 'accepted' },
+        'technician-token',
+      );
+      assert.equal(response.status, 403);
+      assert.equal(body.error.code, 'permission-denied');
+      assert.equal(
+        db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
+        'request-2',
+      );
+      assert.equal(db.getValue('emergency_requests', 'request-1').status, 'assigned');
+    });
+  });
+
+  it('clears the active lock after completion without changing availability', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest({
+      status: 'arrived',
+      assignedTechnicianId: 'tech-1',
+    }));
+    db.put('technicians', 'tech-1', technician({
+      activeEmergencyRequestId: 'request-1',
+      isAvailable: true,
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/emergency/status',
+        { requestId: 'request-1', status: 'completed' },
+        'technician-token',
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(body, { status: 'completed' });
+      assert.equal(
+        db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
+        null,
+      );
+      assert.equal(db.getValue('technicians', 'tech-1').isAvailable, true);
+      assert.equal(db.getValue('emergency_requests', 'request-1').status, 'completed');
     });
   });
 
@@ -589,6 +960,45 @@ describe('Express API callable migrations', () => {
           name: 'Technician One',
           phone: '+977 9810000000',
         },
+      });
+    });
+  });
+
+  it('returns assigned booking profile and phone only to the owning customer', async () => {
+    const db = new MemoryFirestore();
+    db.put('technicians', 'tech-1', technician());
+    db.put('bookings', 'booking-1', regularBooking({
+      status: 'accepted',
+      assignedTechnicianId: 'tech-1',
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const denied = await post(
+        baseUrl,
+        '/api/technicians/assigned-profile',
+        { bookingId: 'booking-1', technicianId: 'tech-1' },
+        'other-token',
+      );
+      assert.equal(denied.response.status, 403);
+
+      const authorized = await post(
+        baseUrl,
+        '/api/technicians/assigned-profile',
+        { bookingId: 'booking-1', technicianId: 'tech-1' },
+      );
+      assert.equal(authorized.response.status, 200);
+      assert.deepEqual(authorized.body.technician, {
+        technicianId: 'tech-1',
+        name: 'Technician One',
+        workType: 'Independent Contractor',
+        verificationStatus: 'approved',
+        rating: 4.5,
+        reviewCount: 12,
+        serviceIds: ['plumbing'],
+        isAvailable: true,
+        experienceYears: 5,
+        completedJobs: 20,
+        phone: '+977 9810000000',
       });
     });
   });

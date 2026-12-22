@@ -163,10 +163,8 @@ class _BookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final serviceName = booking.serviceName.trim().isNotEmpty
-        ? booking.serviceName
-        : booking.serviceTitle.trim().isNotEmpty
-        ? booking.serviceTitle
+    final serviceName = booking.serviceDisplayName.isNotEmpty
+        ? booking.serviceDisplayName
         : 'Service unavailable';
     final statusLabel = activeBookingStatusLabel(booking.status)!;
     final dateLabel = booking.appointmentDate == null
@@ -216,6 +214,11 @@ class _BookingCard extends StatelessWidget {
             const SizedBox(height: 8),
             _BookingMetaRow(icon: Icons.access_time, text: timeLabel),
             const SizedBox(height: 14),
+            if (booking.status == 'pending' &&
+                booking.assignedTechnicianId == null) ...[
+              _DispatchStatusPanel(booking: booking),
+              const SizedBox(height: 8),
+            ],
             Align(
               alignment: Alignment.centerRight,
               child: OutlinedButton(
@@ -235,6 +238,84 @@ class _BookingCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DispatchStatusPanel extends StatefulWidget {
+  const _DispatchStatusPanel({required this.booking});
+
+  final BookingModel booking;
+
+  @override
+  State<_DispatchStatusPanel> createState() => _DispatchStatusPanelState();
+}
+
+class _DispatchStatusPanelState extends State<_DispatchStatusPanel> {
+  bool _isRetrying = false;
+
+  String get _statusMessage => switch (widget.booking.dispatchStatus) {
+    'offered' =>
+      'Sent to eligible technicians. Waiting for the first acceptance.',
+    'no_eligible_technician' => 'No technician currently matches this service, location, and appointment time.',
+    'invalid_request' =>
+      'The booking location or schedule needs to be updated.',
+    _ => 'Technician matching has not been confirmed yet.',
+  };
+
+  Future<void> _retryDispatch() async {
+    setState(() => _isRetrying = true);
+    final viewModel = context.read<BookingViewModel>();
+    final status = await viewModel.dispatchBooking(widget.booking.id);
+    if (!mounted) return;
+    setState(() => _isRetrying = false);
+    final message = status == 'offered'
+        ? 'Booking sent to eligible technicians.'
+        : status == 'no_eligible_technician'
+        ? 'No eligible technician is available for this appointment yet.'
+        : status == null
+        ? viewModel.errorMessage ?? 'Unable to retry technician matching.'
+        : 'Dispatch status: $status.';
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: widget.booking.dispatchStatus == 'offered'
+          ? const Color(0xFFEFF6FF)
+          : const Color(0xFFFFFBEB),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(
+        color: widget.booking.dispatchStatus == 'offered'
+            ? const Color(0xFFBFDBFE)
+            : const Color(0xFFFDE68A),
+      ),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _statusMessage,
+          style: const TextStyle(color: Color(0xFF475569), fontSize: 13),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _isRetrying ? null : _retryDispatch,
+            icon: _isRetrying
+                ? const SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded, size: 18),
+            label: Text(_isRetrying ? 'Retrying' : 'Retry dispatch'),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _StatusBadge extends StatelessWidget {

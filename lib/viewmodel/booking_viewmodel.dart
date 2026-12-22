@@ -1,7 +1,9 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../model/booking_model.dart';
 import '../repository/booking_repository.dart';
+import '../services/fixio_api_client.dart';
 
 class BookingViewModel extends ChangeNotifier {
   final BookingRepository bookingRepository;
@@ -22,6 +24,52 @@ class BookingViewModel extends ChangeNotifier {
     return bookingRepository.getBookingById(bookingId);
   }
 
+  Stream<List<BookingModel>> watchBookingOffers(String technicianId) {
+    return bookingRepository.watchBookingOffers(technicianId);
+  }
+
+  Stream<List<BookingModel>> watchAssignedBookings(String technicianId) {
+    return bookingRepository.watchAssignedBookings(technicianId);
+  }
+
+  Future<String?> dispatchBooking(String bookingId) async {
+    errorMessage = null;
+    isLoading = true;
+    notifyListeners();
+    try {
+      final result = await bookingRepository.dispatchBooking(bookingId);
+      return result['status'] is String ? result['status'] as String : null;
+    } catch (error) {
+      errorMessage = error is FixioApiException
+          ? error.message
+          : error.toString();
+      debugPrint('DISPATCH BOOKING VM ERROR: $error');
+      return null;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> acceptBookingOffer(String bookingId) async {
+    errorMessage = null;
+    isLoading = true;
+    notifyListeners();
+    try {
+      final result = await bookingRepository.acceptBookingOffer(bookingId);
+      return result['status'] == 'accepted';
+    } catch (error) {
+      errorMessage = error is FixioApiException
+          ? error.message
+          : error.toString();
+      debugPrint('ACCEPT BOOKING OFFER VM ERROR: $error');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> createBooking(BookingModel booking) async {
     isLoading = true;
     errorMessage = null;
@@ -34,8 +82,15 @@ class BookingViewModel extends ChangeNotifier {
       }
       return success;
     } catch (e) {
-      final errorStr = e.toString().replaceAll('Exception: ', '');
-      errorMessage = 'Failed to create booking: $errorStr';
+      if (e is FirebaseException && e.code == 'permission-denied') {
+        errorMessage =
+            'Firebase denied this booking. The latest Fixio Firestore rules '
+            'must be deployed by the project administrator. Your booking was '
+            'not saved.';
+      } else {
+        final errorStr = e.toString().replaceAll('Exception: ', '');
+        errorMessage = 'Failed to create booking: $errorStr';
+      }
       debugPrint('CREATE BOOKING VM ERROR: $e');
       return false;
     } finally {

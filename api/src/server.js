@@ -7,6 +7,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 
 import { initializeFirebase } from './firebase.js';
 import { createAuthenticate } from './middleware/authenticate.js';
+import { createBookingsRouter } from './routes/bookings.js';
 import { createEmergencyRouter } from './routes/emergency.js';
 import { createTechniciansRouter } from './routes/technicians.js';
 
@@ -19,6 +20,8 @@ const HTTP_STATUS_BY_CODE = new Map([
   ['cors_origin_denied', 403],
   ['not-found', 404],
   ['invalid-argument', 400],
+  ['service_unavailable', 503],
+  ['network_error', 503],
   ['failed-precondition', 409],
   ['resource-exhausted', 429],
   ['unavailable', 503],
@@ -116,6 +119,7 @@ export function createApp({
   verifyIdToken,
   db,
   fieldValue = FieldValue,
+  messaging,
 } = {}) {
   if (!Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
     throw new Error('An explicit CORS origin allowlist is required.');
@@ -149,7 +153,12 @@ export function createApp({
   app.use(
     '/api/emergency',
     authenticate,
-    createEmergencyRouter({ db, fieldValue }),
+    createEmergencyRouter({ db, fieldValue, messaging }),
+  );
+  app.use(
+    '/api/bookings',
+    authenticate,
+    createBookingsRouter({ db, fieldValue, messaging }),
   );
   app.use(
     '/api/technicians',
@@ -185,10 +194,11 @@ export async function startServer({
   firebaseInitializer = initializeFirebase,
 } = {}) {
   const allowedOrigins = parseAllowedOrigins(env.CORS_ALLOWED_ORIGINS);
-  const { auth, db } = await firebaseInitializer({ env });
+  const { auth, db, messaging } = await firebaseInitializer({ env });
   const app = createApp({
     allowedOrigins,
     db,
+    messaging,
     verifyIdToken: (token, checkRevoked) =>
       auth.verifyIdToken(token, checkRevoked),
   });

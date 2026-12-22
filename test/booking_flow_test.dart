@@ -40,6 +40,7 @@ void main() {
       expect(data['latitude'], 40.7128);
       expect(data['longitude'], -74.0060);
       expect((data['appointmentDate'] as Timestamp).toDate(), appointmentDate);
+      expect(data['appointmentDateKey'], '2026-08-19');
       expect(data['appointmentTime'], '11:30 AM');
       expect(data.containsKey('estimatedTotalNpr'), isFalse);
       expect(data.containsKey('payoutRate'), isFalse);
@@ -162,15 +163,53 @@ void main() {
     expect(await viewModel.createBooking(booking), isFalse);
     expect(viewModel.errorMessage, contains('database unavailable'));
   });
+
+  test(
+    'booking permission errors explain that Firestore rules need updating',
+    () async {
+      final viewModel = BookingViewModel(
+        bookingRepository: _FailingBookingRepository(
+          error: FirebaseException(
+            plugin: 'cloud_firestore',
+            code: 'permission-denied',
+          ),
+        ),
+      );
+      final booking =
+          BookingDraft(
+            serviceName: 'Plumbing',
+            description: 'A sufficiently long issue description.',
+            address: '12 Example Street',
+            accessNotes: '',
+            latitude: 40,
+            longitude: -74,
+          ).toBooking(
+            id: 'booking-id',
+            customerId: 'customer-id',
+            customerName: 'Customer Example',
+            customerPhone: '+1 555 0100',
+            appointmentDate: DateTime(2026, 8, 19),
+            appointmentTime: '11:30 AM',
+          );
+
+      expect(await viewModel.createBooking(booking), isFalse);
+      expect(viewModel.errorMessage, contains('Firestore rules'));
+      expect(viewModel.errorMessage, contains('not saved'));
+    },
+  );
 }
 
 class _FailingBookingRepository implements BookingRepository {
+  _FailingBookingRepository({this.error});
+
+  final Object? error;
+
   @override
   Future<BookingModel?> getBookingById(String bookingId) async => null;
 
   @override
   Future<bool> createBooking(BookingModel booking) {
-    throw StateError('database unavailable');
+    throw error ?? StateError('database unavailable');
   }
 
   @override
@@ -180,6 +219,20 @@ class _FailingBookingRepository implements BookingRepository {
   @override
   Stream<List<BookingModel>> watchAssignedBookings(String technicianId) =>
       const Stream.empty();
+
+  @override
+  Stream<List<BookingModel>> watchBookingOffers(String technicianId) =>
+      const Stream.empty();
+
+  @override
+  Future<Map<String, dynamic>> dispatchBooking(String bookingId) async => {
+    'status': 'offered',
+  };
+
+  @override
+  Future<Map<String, dynamic>> acceptBookingOffer(String bookingId) async => {
+    'status': 'accepted',
+  };
 
   @override
   Future<void> cancelBooking(String bookingId, String reason) async {}

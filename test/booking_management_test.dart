@@ -1,11 +1,16 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:fixio/model/booking_model.dart';
 import 'package:fixio/repository/booking_repository.dart';
 import 'package:fixio/services/booking_firestore_service.dart';
+import 'package:fixio/services/fixio_api_client.dart';
 import 'package:fixio/view/booking/reschedule_cancel_booking_screen.dart';
 import 'package:fixio/viewmodel/booking_viewmodel.dart';
 
@@ -583,6 +588,38 @@ BookingFirestoreService _service(
 }) {
   return BookingFirestoreService(
     firestore: firestore,
+    apiClient: FixioApiClient(
+      idTokenProvider: () async => 'test-token',
+      baseUri: Uri.parse('https://api.test/'),
+      httpClient: MockClient((request) async {
+        final payload = jsonDecode(request.body) as Map<String, dynamic>;
+        if (request.url.path == '/api/bookings/complete') {
+          await firestore
+              .collection('bookings')
+              .doc(payload['bookingId'] as String)
+              .update({'status': 'completed', 'updatedAt': Timestamp.now()});
+          return http.Response(
+            jsonEncode({'status': 'completed'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/bookings/dispatch') {
+          return http.Response(
+            jsonEncode({'status': 'offered'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'error': {'code': 'not-found', 'message': 'Not found.'},
+          }),
+          404,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    ),
     currentUserId: () => userId,
   );
 }
@@ -632,6 +669,20 @@ class _FailingCancellationRepository implements BookingRepository {
   @override
   Stream<List<BookingModel>> watchAssignedBookings(String technicianId) =>
       const Stream.empty();
+
+  @override
+  Stream<List<BookingModel>> watchBookingOffers(String technicianId) =>
+      const Stream.empty();
+
+  @override
+  Future<Map<String, dynamic>> dispatchBooking(String bookingId) async => {
+    'status': 'offered',
+  };
+
+  @override
+  Future<Map<String, dynamic>> acceptBookingOffer(String bookingId) async => {
+    'status': 'accepted',
+  };
 
   @override
   Future<bool> rescheduleBooking(

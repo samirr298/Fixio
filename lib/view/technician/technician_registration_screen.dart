@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:dropdown_search/dropdown_search.dart';
+import 'package:material_ui/material_ui.dart' as modern;
 
 import '../../model/technician_model.dart';
 import '../../utils/service_id_helper.dart';
@@ -448,17 +450,20 @@ class _TechnicianRegistrationScreenState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildLabel('Primary Trade Specialization *'),
-                  _buildDropdownContainer(
-                    value: _selectedTrade,
-                    items: _trades,
-                    onChanged: (val) {
-                      if (val != null) {
-                        setState(() {
-                          _selectedTrade = val;
-                          _tradeError = null;
-                        });
-                      }
-                    },
+                  modern.Material(
+                    child: DropdownSearch<String>(
+                      items: (filter, loadProps) => _trades,
+                      selectedItem: _selectedTrade,
+                      onSelected: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _selectedTrade = val;
+                            _tradeError = null;
+                          });
+                        }
+                      },
+                      popupProps: const PopupProps.menu(showSearchBox: true),
+                    ),
                   ),
                   if (_tradeError != null) ...[
                     const SizedBox(height: 6),
@@ -589,8 +594,10 @@ class _TechnicianRegistrationScreenState
                           strokeWidth: 2,
                         ),
                       )
-                    : const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                    : const Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
                         children: [
                           Text(
                             'Save & Complete Onboarding',
@@ -600,7 +607,6 @@ class _TechnicianRegistrationScreenState
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          SizedBox(width: 8),
                           Icon(
                             Icons.arrow_forward,
                             color: Colors.white,

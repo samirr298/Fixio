@@ -17,6 +17,35 @@ import 'package:fixio/viewmodel/emergency_viewmodel.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  test(
+    'retry dispatch reports no eligible technician as unsuccessful',
+    () async {
+      final viewModel = EmergencyViewModel(
+        emergencyRepository: _DispatchResponseEmergencyRepository(
+          'no_eligible_technician',
+        ),
+      );
+
+      expect(await viewModel.retryEmergencyDispatch('request-1'), isFalse);
+      expect(
+        viewModel.errorMessage,
+        contains('approval, availability, service, and coverage requirements'),
+      );
+    },
+  );
+
+  test(
+    'retry dispatch succeeds only after an assignment is confirmed',
+    () async {
+      final viewModel = EmergencyViewModel(
+        emergencyRepository: _DispatchResponseEmergencyRepository('assigned'),
+      );
+
+      expect(await viewModel.retryEmergencyDispatch('request-1'), isTrue);
+      expect(viewModel.errorMessage, isNull);
+    },
+  );
+
   group('EmergencyRequestModel trusted estimates', () {
     test(
       'reads stored values and leaves absent or invalid values unavailable',
@@ -153,7 +182,7 @@ void main() {
 
     expect(find.text('Waiting for technician assignment'), findsOneWidget);
     expect(
-      find.textContaining('No approved, available technician'),
+      find.textContaining('approval, availability, service, and coverage'),
       findsOneWidget,
     );
     expect(find.text('Retry technician search'), findsOneWidget);
@@ -450,4 +479,32 @@ class _ErrorEmergencyRepository implements EmergencyRepository {
 
   @override
   Future<void> stopEmergencyTechnicianLocationSharing(String requestId) async {}
+
+  @override
+  Future<void> escalateEmergencyRequest({
+    required String requestId,
+    required String reason,
+    required String resolution,
+    String? notes,
+  }) async {}
+
+  @override
+  Future<void> submitEmergencyRating({
+    required String requestId,
+    required String technicianId,
+    required int stars,
+    required List<String> compliments,
+    String? reviewText,
+    int tipAmount = 0,
+  }) async {}
+}
+
+class _DispatchResponseEmergencyRepository extends _ErrorEmergencyRepository {
+  _DispatchResponseEmergencyRepository(this.dispatchStatus);
+
+  final String dispatchStatus;
+
+  @override
+  Future<String> retryEmergencyDispatch(String requestId) async =>
+      dispatchStatus;
 }
