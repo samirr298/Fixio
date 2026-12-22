@@ -9,6 +9,7 @@ import '../../services/location_service.dart';
 import '../technician/manage_skills_services_screen.dart';
 import '../technician/manage_working_hours_screen.dart';
 import '../emergency/emergency_request_stream.dart';
+import 'technician_emergency_history_screen.dart';
 import 'set_service_coverage_screen.dart';
 import '../profile/profile_screen.dart';
 import '../../viewmodel/emergency_viewmodel.dart';
@@ -31,7 +32,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
     final List<Widget> technicianScreens = [
       TechnicianHomeTab(user: widget.user),
       TechnicianRequestsTab(technicianId: widget.user.uid),
-      const TechnicianJobsTab(),
+      TechnicianJobsTab(technicianId: widget.user.uid),
       const TechnicianEarningsTab(),
       ProfileScreen(user: widget.user),
     ];
@@ -97,7 +98,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
           BottomNavigationBarItem(
             icon: Icon(Icons.work_outline),
             activeIcon: Icon(Icons.work),
-            label: 'My Jobs',
+            label: 'Work History',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.account_balance_wallet_outlined),
@@ -175,6 +176,35 @@ class TechnicianHomeTab extends StatelessWidget {
                       ),
                       label: const Text(
                         'Skills & Services (US-29)',
+                        style: TextStyle(
+                          color: Color(0xFF0F172A),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                TechnicianEmergencyHistoryScreen(
+                              technicianId: user.uid,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(
+                        Icons.history_rounded,
+                        color: Color(0xFF0066FF),
+                        size: 18,
+                      ),
+                      label: const Text(
+                        'My Job History',
                         style: TextStyle(
                           color: Color(0xFF0F172A),
                           fontWeight: FontWeight.bold,
@@ -683,15 +713,14 @@ class _EmergencyJobCardState extends State<_EmergencyJobCard>
 }
 
 class TechnicianJobsTab extends StatelessWidget {
-  const TechnicianJobsTab({super.key});
+  const TechnicianJobsTab({super.key, required this.technicianId});
+
+  final String technicianId;
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Text(
-        'My Active & Completed Jobs (Technician Mode)',
-        style: TextStyle(color: Color(0xFF64748B)),
-      ),
+    return TechnicianEmergencyHistoryScreen(
+      technicianId: technicianId,
     );
   }
 }
