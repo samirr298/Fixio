@@ -122,6 +122,67 @@ function newEmergency(overrides = {}) {
   };
 }
 
+describe('payment records', () => {
+  it('allows approved technicians to read only their own records', async () => {
+    await seedApprovedTechnician('tech-1');
+    await seedApprovedTechnician('tech-3', ['plumbing']);
+    await seedApprovedTechnician('tech-2', ['plumbing'], {
+      verificationStatus: 'pending',
+    });
+    await seed('payments/payment-1', {
+      technicianId: 'tech-1',
+      grossAmount: 125,
+    });
+    await seed('payments/payment-2', {
+      technicianId: 'tech-2',
+      grossAmount: 200,
+    });
+    await seed('payments/payment-3', {
+      technicianId: 'tech-3',
+      grossAmount: 300,
+    });
+
+    const technician = userDb('tech-1');
+    await assertSucceeds(getDoc(doc(technician, 'payments/payment-1')));
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(technician, 'payments'),
+          where('technicianId', '==', 'tech-1'),
+        ),
+      ),
+    );
+    await assertFails(getDoc(doc(technician, 'payments/payment-2')));
+    await assertFails(getDoc(doc(technician, 'payments/payment-3')));
+    await assertFails(
+      getDocs(
+        query(
+          collection(technician, 'payments'),
+          where('technicianId', '==', 'tech-2'),
+        ),
+      ),
+    );
+    await assertFails(
+      getDoc(doc(userDb('customer-1'), 'payments/payment-1')),
+    );
+    await assertFails(
+      getDoc(doc(userDb('tech-2'), 'payments/payment-2')),
+    );
+    await assertFails(
+      setDoc(doc(technician, 'payments/fabricated'), {
+        technicianId: 'tech-1',
+        grossAmount: 9999,
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(technician, 'payments/payment-1'), {
+        grossAmount: 9999,
+      }),
+    );
+    await assertFails(deleteDoc(doc(technician, 'payments/payment-1')));
+  });
+});
+
 async function seedApprovedTechnician(
   uid = 'tech-1',
   serviceIds = ['plumbing'],
