@@ -73,6 +73,15 @@ void main() {
         );
       }
     });
+
+    test('plumbing sub-service labels search using the parent trade ID', () {
+      for (final label in ['Tap Repair', 'Basin Repair', 'Pipe']) {
+        expect(
+          ServiceIdHelper.fromSkillLabel(label, serviceCategory: 'Plumbing'),
+          'plumbing',
+        );
+      }
+    });
   });
 
   test('active catalogue exposes one service for each canonical trade', () {
