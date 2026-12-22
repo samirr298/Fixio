@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../model/emergency_request_model.dart';
+import '../../viewmodel/emergency_viewmodel.dart';
 import 'contact_emergency_technician_screen.dart';
 import 'emergency_request_stream.dart';
 import 'receive_emergency_updates_screen.dart';
@@ -55,6 +57,19 @@ class _EmergencyEstimateBody extends StatelessWidget {
                 title: const Text('Request status'),
                 subtitle: Text(emergencyStatusLabel(request.status)),
               ),
+              if (request.dispatchStatus != null &&
+                  request.dispatchStatus != 'assigned')
+                ListTile(
+                  leading: const Icon(Icons.person_search_outlined),
+                  title: const Text('Dispatch status'),
+                  subtitle: Text(
+                    request.dispatchStatus == 'no_eligible_technician'
+                        ? 'No eligible technician is currently available nearby.'
+                        : request.dispatchStatus == 'unsupported_category'
+                        ? 'This category is not supported for dispatch.'
+                        : request.dispatchStatus!,
+                  ),
+                ),
               if (request.assignedAt != null)
                 ListTile(
                   leading: const Icon(Icons.person_add_alt_1_outlined),
@@ -99,6 +114,28 @@ class _EmergencyEstimateBody extends StatelessWidget {
           style: TextStyle(color: Colors.black54),
         ),
         const SizedBox(height: 20),
+        if (!const {
+          'completed',
+          'cancelled',
+        }.contains(request.status.toLowerCase()))
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            icon: const Icon(Icons.cancel_outlined),
+            label: const Text('Cancel Emergency'),
+            onPressed: () => _confirmCancellation(context, request),
+          ),
+        if (request.status.toLowerCase() == 'pending')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: OutlinedButton.icon(
+              onPressed: () => _retryDispatch(context, request),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry Dispatch'),
+            ),
+          ),
+        const SizedBox(height: 8),
         _FeatureButton(
           icon: Icons.directions,
           label: 'Track technician arrival',
@@ -129,6 +166,64 @@ class _EmergencyEstimateBody extends StatelessWidget {
 
   void _open(BuildContext context, Widget page) {
     Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+  }
+
+  Future<void> _confirmCancellation(
+    BuildContext context,
+    EmergencyRequestModel request,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cancel emergency?'),
+        content: const Text(
+          'This will change the request status to cancelled and retain it in emergency history.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Keep Request'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Cancel Emergency'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final success = await context
+        .read<EmergencyViewModel>()
+        .updateEmergencyStatus(request.id, 'cancelled');
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? 'Emergency cancelled.'
+              : context.read<EmergencyViewModel>().errorMessage ??
+                    'Unable to cancel emergency.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _retryDispatch(
+    BuildContext context,
+    EmergencyRequestModel request,
+  ) async {
+    final viewModel = context.read<EmergencyViewModel>();
+    final success = await viewModel.retryEmergencyDispatch(request.id);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? 'Dispatch retry completed.'
+              : viewModel.errorMessage ?? 'Unable to retry dispatch.',
+        ),
+      ),
+    );
   }
 }
 
