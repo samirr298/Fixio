@@ -51,7 +51,23 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     _serviceCatalogueFuture ??= context.read<ServiceRepository>().getServices();
   }
 
-  Future<void> searchTechnicians(String serviceName) async {
+  Future<void> searchTechnicians(
+    String serviceName, {
+    required String serviceCategory,
+  }) async {
+    final serviceId = ServiceIdHelper.fromSkillLabel(
+      serviceName,
+      serviceCategory: serviceCategory,
+    );
+    if (!ServiceIdHelper.canonicalTradeIds.contains(serviceId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This service is not available for technician search.'),
+        ),
+      );
+      return;
+    }
+
     try {
       final position = await LocationService().getCurrentLocation();
       if (!mounted) return;
@@ -60,6 +76,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         MaterialPageRoute(
           builder: (context) => TechnicianResultsScreen(
             serviceName: serviceName,
+            serviceId: serviceId,
             customerLatitude: position.latitude,
             customerLongitude: position.longitude,
           ),
@@ -266,7 +283,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                         .map(
                           (subService) => ActionChip(
                             label: Text(subService),
-                            onPressed: () => searchTechnicians(subService),
+                            onPressed: () => searchTechnicians(
+                              subService,
+                              serviceCategory: category?.title ?? displayName,
+                            ),
                           ),
                         )
                         .toList(),
@@ -437,7 +457,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                             Icons.arrow_forward_ios_rounded,
                             size: 18,
                           ),
-                          onTap: () => searchTechnicians(service),
+                          onTap: () => searchTechnicians(
+                            service,
+                            serviceCategory: selectedCategory.title,
+                          ),
                         ),
                       ),
                     ),
@@ -459,7 +482,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                             Icons.arrow_forward_ios_rounded,
                             size: 18,
                           ),
-                          onTap: () => searchTechnicians(service),
+                          onTap: () => searchTechnicians(
+                            service,
+                            serviceCategory: category.title,
+                          ),
                         ),
                       ),
                 _buildServiceCatalogue(categories),

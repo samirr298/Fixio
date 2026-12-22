@@ -10,12 +10,14 @@ import '../technician_profile/technician_profile_screen.dart';
 
 class TechnicianResultsScreen extends StatefulWidget {
   final String serviceName;
+  final String? serviceId;
   final double customerLatitude;
   final double customerLongitude;
 
   const TechnicianResultsScreen({
     super.key,
     required this.serviceName,
+    this.serviceId,
     required this.customerLatitude,
     required this.customerLongitude,
   });
@@ -49,7 +51,8 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
       if (!mounted) return;
 
       context.read<TechnicianViewModel>().loadRecommendedTechnicians(
-        serviceId: ServiceIdHelper.fromName(widget.serviceName),
+        serviceId:
+            widget.serviceId ?? ServiceIdHelper.fromName(widget.serviceName),
         customerLatitude: widget.customerLatitude,
         customerLongitude: widget.customerLongitude,
       );
@@ -112,7 +115,9 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
             ElevatedButton(
               onPressed: () {
                 context.read<TechnicianViewModel>().loadRecommendedTechnicians(
-                  serviceId: ServiceIdHelper.fromName(widget.serviceName),
+                  serviceId:
+                      widget.serviceId ??
+                      ServiceIdHelper.fromName(widget.serviceName),
                   customerLatitude: widget.customerLatitude,
                   customerLongitude: widget.customerLongitude,
                 );
