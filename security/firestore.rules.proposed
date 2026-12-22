@@ -18,8 +18,12 @@ service cloud.firestore {
       return signedIn()
         && technicianId is string
         && exists(/databases/$(database)/documents/technicians/$(technicianId))
-        && get(/databases/$(database)/documents/technicians/$(technicianId))
-          .data.verificationStatus == 'approved';
+        && (
+          get(/databases/$(database)/documents/technicians/$(technicianId))
+            .data.verificationStatus == 'approved'
+          || get(/databases/$(database)/documents/technicians/$(technicianId))
+            .data.isVerified == true
+        );
     }
 
     function isBookingCustomer(booking) {
@@ -370,10 +374,18 @@ service cloud.firestore {
     function customerEmergencyCancellation() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return isEmergencyCustomer(resource.data)
-        && resource.data.status == 'pending'
-        && resource.data.assignedTechnicianId == null
+        && resource.data.status in ['pending', 'assigned', 'accepted']
         && request.resource.data.status == 'cancelled'
-        && changed.hasOnly(['status']);
+        && changed.hasOnly([
+          'status',
+          'cancelledAt',
+          'cancelledBy',
+          'updatedAt'
+        ])
+        && request.resource.data.cancelledBy == request.auth.uid
+        && (!('assignedTechnicianId' in request.resource.data)
+          || request.resource.data.assignedTechnicianId
+            == resource.data.assignedTechnicianId);
     }
 
     function slotBookingPath(bookingId) {
@@ -408,6 +420,20 @@ service cloud.firestore {
       allow update: if validUserUpdate(userId);
 
       allow delete: if false;
+
+      match /deviceTokens/{tokenId} {
+        allow read, delete: if ownsUser(userId);
+        allow create, update: if ownsUser(userId)
+          && request.resource.data.token is string
+          && request.resource.data.token.size() > 0
+          && request.resource.data.platform is string
+          && request.resource.data.updatedAt is timestamp;
+      }
+
+      match /notifications/{notificationId} {
+        allow read, update: if ownsUser(userId);
+        allow create, delete: if false;
+      }
 
       match /favourites/{technicianId} {
         function validNewFavourite() {
@@ -649,7 +675,8 @@ service cloud.firestore {
     }
 
     match /emergency_requests/{requestId} {
-      allow get, list: if isEmergencyParticipant(resource.data);
+      allow get: if isEmergencyParticipant(resource.data);
+      allow list: if isEmergencyParticipant(resource.data);
       allow create: if validNewEmergency(request.resource.data);
       allow update: if customerEmergencyCancellation();
       allow delete: if false;
