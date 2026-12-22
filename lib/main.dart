@@ -1,4 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fixio/repository/booking_repository.dart';
 import 'package:fixio/repository/booking_repository_impl.dart';
 import 'package:fixio/repository/emergency_repository.dart';
@@ -25,20 +27,56 @@ import 'package:fixio/viewmodel/emergency_viewmodel.dart';
 import 'package:fixio/viewmodel/favourite_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:fixio/services/technician_firestore_service.dart';
 import 'package:fixio/repository/technician_repository_impl.dart';
 import 'package:fixio/viewmodel/technician_viewmodel.dart';
+import 'theme/app_theme.dart';
+import 'viewmodel/appearance_viewmodel.dart';
 
 import 'firebase_options.dart';
+import 'services/push_notification_service.dart';
+
+final fixioNavigatorKey = GlobalKey<NavigatorState>();
+late final PushNotificationService fixioPushNotifications;
+final Set<String> fixioPushInitializedUsers = {};
+
+@pragma('vm:entry-point')
+Future<void> fixioFirebaseMessagingBackgroundHandler(
+  RemoteMessage message,
+) async {}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  final preferences = await SharedPreferences.getInstance();
+  final appearance = AppearanceViewModel(preferences)..load();
+  FirebaseMessaging.onBackgroundMessage(fixioFirebaseMessagingBackgroundHandler);
+  fixioPushNotifications = PushNotificationService.withNavigator(
+    navigatorKey: fixioNavigatorKey,
+  );
+  final currentUid = FirebaseAuth.instance.currentUser?.uid;
+  if (currentUid != null) {
+    try {
+      final userSnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUid)
+          .get();
+      final enabled =
+          userSnapshot.data()?['pushNotificationsEnabled'] as bool? ?? true;
+      await fixioPushNotifications.initialize(enabled: enabled);
+    } catch (error) {
+      debugPrint('PUSH STARTUP SETUP ERROR: $error');
+    }
+  }
 
   runApp(
-    MultiProvider(
-      providers: [
+    ChangeNotifierProvider.value(
+      value: appearance,
+      child: MultiProvider(
+        providers: [
         Provider<FixioApiClient>(
           create: (_) => FixioApiClient(),
           dispose: (_, apiClient) => apiClient.close(),
@@ -103,8 +141,9 @@ void main() async {
             favouriteRepository: context.read<FavouriteRepository>(),
           ),
         ),
-      ],
-      child: const MyApp(),
+        ],
+        child: const MyApp(),
+      ),
     ),
   );
 }
@@ -114,15 +153,25 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Fixio',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0066FF)),
-        useMaterial3: true,
-        scaffoldBackgroundColor: Colors.white,
-      ),
-      home: const AuthWrapper(),
+    return Consumer<AppearanceViewModel>(
+      builder: (context, appearance, _) {
+        return MaterialApp(
+          title: 'Fixio',
+          debugShowCheckedModeBanner: false,
+          navigatorKey: fixioNavigatorKey,
+          builder: (context, child) {
+            final mediaQuery = MediaQuery.of(context);
+            return MediaQuery(
+              data: mediaQuery.copyWith(
+                textScaler: TextScaler.linear(appearance.textScale),
+              ),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
+          theme: AppTheme.light(),
+          home: const AuthWrapper(),
+        );
+      },
     );
   }
 }
