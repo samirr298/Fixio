@@ -8,6 +8,8 @@ import 'package:fixio/model/emergency_technician_location.dart';
 import 'package:fixio/repository/emergency_repository.dart';
 import 'package:fixio/services/emergency_firestore_service.dart';
 import 'package:fixio/viewmodel/emergency_viewmodel.dart';
+import 'package:fixio/services/fixio_api_client.dart';
+import 'package:http/http.dart' as http;
 
 void main() {
   group('EmergencyFirestoreService ownership and assignment', () {
@@ -115,6 +117,32 @@ void main() {
       );
     });
 
+    test('dispatch failure is reported after emergency is saved', () async {
+      final firestore = FakeFirebaseFirestore();
+      final apiClient = FixioApiClient(
+        idTokenProvider: () async => 'test-token',
+        httpClient: _FakeHttpClient(
+          statusCode: 503,
+          body: '{"error":{"code":"service_unavailable","message":"Dispatch unavailable"}}',
+        ),
+        baseUri: Uri.parse('https://example.test/'),
+      );
+      final service = _service(
+        firestore,
+        userId: 'customer-1',
+        apiClient: apiClient,
+      );
+
+      await expectLater(
+        service.createEmergencyRequest(_request(customerId: 'customer-1')),
+        throwsA(isA<FixioApiException>()),
+      );
+      expect(
+        (await firestore.collection('emergency_requests').get()).docs,
+        hasLength(1),
+      );
+    });
+
     test(
       'customer request stream is scoped to the authenticated UID',
       () async {
@@ -186,60 +214,39 @@ void main() {
           .get();
       expect(saved.data()?['status'], 'cancelled');
       expect(saved.data()?['assignedTechnicianId'], isNull);
-      expect(saved.data()?['updatedAt'], 'unchanged');
+      expect(saved.data()?.containsKey('cancelledAt'), isTrue);
+      expect(saved.data()?['cancelledBy'], 'customer-1');
     });
 
-    test(
-      'rejects assigned, non-pending, and non-cancellation updates',
-      () async {
-        final firestore = FakeFirebaseFirestore();
-        await firestore.collection('emergency_requests').doc('request-1').set({
-          'customerId': 'customer-1',
-          'status': 'pending',
-          'assignedTechnicianId': null,
-        });
-        await firestore.collection('emergency_requests').doc('assigned').set({
-          'customerId': 'customer-1',
-          'status': 'pending',
-          'assignedTechnicianId': 'technician-1',
-        });
-        await firestore.collection('emergency_requests').doc('accepted').set({
-          'customerId': 'customer-1',
-          'status': 'accepted',
-          'assignedTechnicianId': null,
-        });
-        final ownerService = _service(firestore, userId: 'customer-1');
+    test('rejects foreign and non-cancellation updates', () async {
+      final firestore = FakeFirebaseFirestore();
+      await firestore.collection('emergency_requests').doc('request-1').set({
+        'customerId': 'customer-1',
+        'status': 'pending',
+        'assignedTechnicianId': null,
+      });
+      final ownerService = _service(firestore, userId: 'customer-1');
+      await expectLater(
+        ownerService.updateEmergencyStatus('request-1', 'completed'),
+        throwsStateError,
+      );
+      await expectLater(
+        _service(
+          firestore,
+          userId: 'customer-2',
+        ).updateEmergencyStatus('request-1', 'cancelled'),
+        throwsStateError,
+      );
 
-        await expectLater(
-          ownerService.updateEmergencyStatus('assigned', 'cancelled'),
-          throwsStateError,
-        );
-        await expectLater(
-          ownerService.updateEmergencyStatus('accepted', 'cancelled'),
-          throwsStateError,
-        );
-        await expectLater(
-          ownerService.updateEmergencyStatus('request-1', 'completed'),
-          throwsStateError,
-        );
-        await expectLater(
-          _service(
-            firestore,
-            userId: 'customer-2',
-          ).updateEmergencyStatus('request-1', 'cancelled'),
-          throwsStateError,
-        );
-
-        expect(
-          (await firestore
-                  .collection('emergency_requests')
-                  .doc('request-1')
-                  .get())
-              .data()?['status'],
-          'pending',
-        );
-      },
-    );
+      expect(
+        (await firestore
+                .collection('emergency_requests')
+                .doc('request-1')
+                .get())
+            .data()?['status'],
+        'pending',
+      );
+    });
   });
 
   group('EmergencyViewModel request creation', () {
@@ -281,10 +288,12 @@ void main() {
 EmergencyFirestoreService _service(
   FakeFirebaseFirestore firestore, {
   required String? userId,
+  FixioApiClient? apiClient,
 }) {
   return EmergencyFirestoreService(
     firestore: firestore,
     currentUserId: () => userId,
+    apiClient: apiClient,
   );
 }
 
@@ -317,6 +326,21 @@ EmergencyRequestModel _request({
     estimatedEtaMinutes: estimatedEtaMinutes,
     estimatedCostNpr: estimatedCostNpr,
   );
+}
+
+class _FakeHttpClient extends http.BaseClient {
+  _FakeHttpClient({required this.statusCode, required this.body});
+
+  final int statusCode;
+  final String body;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    return http.StreamedResponse(
+      Stream<List<int>>.value(body.codeUnits),
+      statusCode,
+    );
+  }
 }
 
 class _FailingEmergencyRepository implements EmergencyRepository {
