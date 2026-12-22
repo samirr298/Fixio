@@ -543,6 +543,34 @@ export async function getAssignedTechnicianProfile({
             ? technician.verificationStatus
             : null,
         rating: optionalNumber(technician.rating),
+        reviewCount:
+          Number.isInteger(technician.reviewCount) && technician.reviewCount >= 0
+            ? technician.reviewCount
+            : null,
+        serviceIds: Array.isArray(technician.serviceIds)
+          ? technician.serviceIds.filter((serviceId) =>
+              VALID_SERVICE_IDS.has(serviceId),
+            )
+          : [],
+        isAvailable:
+          typeof technician.isAvailable === 'boolean'
+            ? technician.isAvailable
+            : null,
+        experienceYears:
+          Number.isInteger(technician.experienceYears) &&
+          technician.experienceYears >= 0
+            ? technician.experienceYears
+            : null,
+        completedJobs:
+          Number.isInteger(technician.completedJobs) &&
+          technician.completedJobs >= 0
+            ? technician.completedJobs
+            : null,
+        phone:
+          technician.verificationStatus === 'approved' &&
+          typeof technician.phone === 'string' && technician.phone !== 'N/A'
+            ? technician.phone
+            : null,
       },
     };
   }

@@ -106,12 +106,15 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
         longitude: position.longitude,
       );
       draft.validate();
-      await Navigator.push(
+      final bookingCreated = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (context) => ScheduleEstimateScreen(draft: draft),
         ),
       );
+      if (bookingCreated == true && mounted) {
+        Navigator.pop(context, true);
+      }
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -215,9 +218,7 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
           ),
         ],
       ),
-      actions: [
-        const SizedBox(width: 8),
-      ],
+      actions: [const SizedBox(width: 8)],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(4.0),
         child: LinearProgressIndicator(
@@ -272,8 +273,10 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
               onTap: _isLoadingServices ? null : _selectService,
               borderRadius: BorderRadius.circular(12),
               child: Ink(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.grey.shade50,
                   borderRadius: BorderRadius.circular(12),
@@ -293,7 +296,10 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
                         children: [
                           const Text(
                             'Selected service',
-                            style: TextStyle(fontSize: 12, color: Colors.black54),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.black54,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(

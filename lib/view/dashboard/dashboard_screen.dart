@@ -10,8 +10,10 @@ import '../emergency/customer_emergency_history_screen.dart';
 import '../emergency/emergency_eta_estimate.dart';
 import '../emergency/emergency_request_stream.dart';
 import '../profile/profile_screen.dart';
+import '../profile/notification_centre_action.dart';
 import '../../viewmodel/auth_viewmodel.dart';
 import '../../viewmodel/emergency_viewmodel.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:provider/provider.dart';
@@ -68,6 +70,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
           ],
         ),
         actions: [
+          NotificationCentreAction(userId: widget.user.uid),
           GestureDetector(
             onTap: () {
               setState(() {
@@ -118,6 +121,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
             case 2:
               return CategoriesScreen(
                 initialCategoryTitle: _categoryTitleForNextTab,
+                onBookingCreated: () => setState(() => _selectedIndex = 1),
               );
             case 3:
               return const MessagesScreen();
@@ -159,11 +163,7 @@ class HomeContent extends StatelessWidget {
   final UserModel user;
   final void Function(String categoryTitle)? onOpenCategories;
 
-  const HomeContent({
-    super.key,
-    required this.user,
-    this.onOpenCategories,
-  });
+  const HomeContent({super.key, required this.user, this.onOpenCategories});
 
   @override
   Widget build(BuildContext context) {
@@ -211,10 +211,12 @@ class HomeContent extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(14),
-                    onTap: () =>
-                        onOpenCategories?.call(''),
+                    onTap: () => onOpenCategories?.call(''),
                     child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 13,
+                      ),
                       child: Row(
                         children: [
                           Icon(Icons.search_rounded, color: Color(0xFF2563EB)),
@@ -228,8 +230,10 @@ class HomeContent extends StatelessWidget {
                               ),
                             ),
                           ),
-                          Icon(Icons.arrow_forward_rounded,
-                              color: Color(0xFF2563EB)),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            color: Color(0xFF2563EB),
+                          ),
                         ],
                       ),
                     ),
@@ -239,13 +243,14 @@ class HomeContent extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
+          _EmergencyActionCard(),
+          const SizedBox(height: 16),
           _OngoingEmergencyCard(customerId: user.uid),
           const SizedBox(height: 24),
           Text(
             'Popular services',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 12),
           LayoutBuilder(
@@ -287,61 +292,67 @@ class HomeContent extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(height: 24),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const EmergencySosScreen()),
-              ),
-              child: Ink(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF1F2),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFFECACA)),
-              ),
-              child: const Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: Color(0xFFDC2626),
-                    foregroundColor: Colors.white,
-                    child: Icon(Icons.emergency_share_rounded),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Emergency assistance',
-                          style: TextStyle(
-                            color: Color(0xFF991B1B),
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16,
-                          ),
-                        ),
-                        SizedBox(height: 3),
-                        Text(
-                          'Request urgent help from a technician',
-                          style: TextStyle(color: Color(0xFF7F1D1D)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.arrow_forward_ios_rounded,
-                      color: Color(0xFFDC2626), size: 18),
-                ],
-              ),
-            ),
-          ),
-          ),
         ],
       ),
     );
   }
+}
+
+class _EmergencyActionCard extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const EmergencySosScreen()),
+      ),
+      child: Ink(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF1F2),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFFECACA)),
+        ),
+        child: const Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+              child: Icon(Icons.emergency_share_rounded),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Emergency assistance',
+                    style: TextStyle(
+                      color: Color(0xFF991B1B),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'Request urgent help from a technician',
+                    style: TextStyle(color: Color(0xFF7F1D1D)),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.arrow_forward_ios_rounded,
+              color: Color(0xFFDC2626),
+              size: 18,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _OngoingEmergencyCard extends StatelessWidget {
@@ -359,25 +370,28 @@ class _OngoingEmergencyCard extends StatelessWidget {
     }
     if (currentUid != customerId) return const SizedBox.shrink();
     return StreamBuilder<List<EmergencyRequestModel>>(
-      stream: context
-          .read<EmergencyViewModel>()
-          .watchCustomerEmergencyRequests(customerId),
+      stream: context.read<EmergencyViewModel>().watchCustomerEmergencyRequests(
+        customerId,
+      ),
       builder: (context, snapshot) {
         if (snapshot.hasError ||
             snapshot.connectionState == ConnectionState.waiting) {
           return const SizedBox.shrink();
         }
         final terminal = {'completed', 'cancelled'};
-        final active = [...?snapshot.data]
-            .where(
-              (request) => !terminal.contains(request.status.toLowerCase()),
-            )
-            .toList()
-          ..sort((a, b) {
-            final aTime = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-            final bTime = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-            return bTime.compareTo(aTime);
-          });
+        final active =
+            [...?snapshot.data]
+                .where(
+                  (request) => !terminal.contains(request.status.toLowerCase()),
+                )
+                .toList()
+              ..sort((a, b) {
+                final aTime =
+                    a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+                final bTime =
+                    b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+                return bTime.compareTo(aTime);
+              });
         if (active.isEmpty) {
           return Align(
             alignment: Alignment.centerRight,
@@ -409,9 +423,8 @@ class _OngoingEmergencyCard extends StatelessWidget {
                 children: [
                   Text(
                     'Ongoing Emergency',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 8),
                   Text(

@@ -155,6 +155,18 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
         return;
       }
 
+      final dispatchStatus = await bookingViewModel.dispatchBooking(bookingId);
+      final dispatchError = bookingViewModel.errorMessage;
+      if (!mounted) return;
+      final dispatchMessage = switch (dispatchStatus) {
+        'offered' => 'Your booking is saved and has been offered to eligible technicians. The first technician to accept will be assigned.',
+        'no_eligible_technician' => 'Your booking is saved, but no eligible technician matched the service, location, and selected working hours. You can retry from My Bookings.',
+        null =>
+          'Your booking is saved, but technicians could not be contacted${dispatchError == null ? '' : ': $dispatchError'}. You can retry from My Bookings.',
+        _ =>
+          'Your booking is saved. Dispatch status: $dispatchStatus. You can retry from My Bookings if needed.',
+      };
+
       showDialog(
         context: context,
         barrierDismissible: false,
@@ -183,9 +195,9 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Your booking request was saved. The selected date and time are preferences; availability and the final quote still need confirmation.',
-                  style: TextStyle(color: Colors.black54, fontSize: 13),
+                Text(
+                  '$dispatchMessage The selected date and time are preferences; availability and the final quote still need confirmation.',
+                  style: const TextStyle(color: Colors.black54, fontSize: 13),
                 ),
                 const SizedBox(height: 16),
                 Container(
@@ -238,8 +250,8 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
                   ),
                 ),
                 onPressed: () {
-                  Navigator.pop(context);
-                  Navigator.pop(context);
+                  Navigator.of(context).pop();
+                  Navigator.of(this.context).pop(true);
                 },
                 child: const Text(
                   'Done',

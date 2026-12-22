@@ -5,6 +5,7 @@ import '../../model/booking_model.dart';
 import '../../viewmodel/booking_viewmodel.dart';
 import 'cancel_booking_sheet.dart';
 import 'reschedule_appointment_screen.dart';
+import '../technician_profile/technician_profile_screen.dart';
 
 class RescheduleCancelBookingScreen extends StatefulWidget {
   const RescheduleCancelBookingScreen({super.key, required this.bookingId});
@@ -115,11 +116,25 @@ class _RescheduleCancelBookingScreenState
             label: 'Estimate',
             value: booking.estimatedTotalNpr!.toString(),
           ),
-        if (booking.assignedTechnicianId?.trim().isNotEmpty == true)
+        if (booking.assignedTechnicianId?.trim().isNotEmpty == true) ...[
           _BookingDetail(
             label: 'Technician ID',
             value: booking.assignedTechnicianId!,
           ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => AssignedTechnicianProfileScreen(
+                  technicianId: booking.assignedTechnicianId!,
+                  bookingId: booking.id,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.person_outline),
+            label: const Text('View technician profile'),
+          ),
+        ],
         if (booking.rescheduleReason?.trim().isNotEmpty == true)
           _BookingDetail(
             label: 'Reschedule reason',

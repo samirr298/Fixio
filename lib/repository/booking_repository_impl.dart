@@ -13,6 +13,11 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
+  Stream<List<BookingModel>> watchBookingOffers(String technicianId) {
+    return _firestoreService.watchBookingOffers(technicianId);
+  }
+
+  @override
   Stream<List<BookingModel>> watchCustomerBookings(String customerId) {
     return _firestoreService.watchCustomerBookings(customerId);
   }
@@ -55,5 +60,15 @@ class BookingRepositoryImpl implements BookingRepository {
   @override
   Future<void> updateAssignedBookingStatus(String bookingId, String status) {
     return _firestoreService.updateAssignedBookingStatus(bookingId, status);
+  }
+
+  @override
+  Future<Map<String, dynamic>> dispatchBooking(String bookingId) {
+    return _firestoreService.dispatchBooking(bookingId);
+  }
+
+  @override
+  Future<Map<String, dynamic>> acceptBookingOffer(String bookingId) {
+    return _firestoreService.acceptBookingOffer(bookingId);
   }
 }

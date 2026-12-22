@@ -7,6 +7,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 
 import { initializeFirebase } from './firebase.js';
 import { createAuthenticate } from './middleware/authenticate.js';
+import { createBookingsRouter } from './routes/bookings.js';
 import { createEmergencyRouter } from './routes/emergency.js';
 import { createTechniciansRouter } from './routes/technicians.js';
 
@@ -153,6 +154,11 @@ export function createApp({
     '/api/emergency',
     authenticate,
     createEmergencyRouter({ db, fieldValue, messaging }),
+  );
+  app.use(
+    '/api/bookings',
+    authenticate,
+    createBookingsRouter({ db, fieldValue, messaging }),
   );
   app.use(
     '/api/technicians',
