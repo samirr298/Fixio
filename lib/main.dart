@@ -17,6 +17,7 @@ import 'package:fixio/services/emergency_firestore_service.dart';
 import 'package:fixio/services/favourite_firestore_service.dart';
 import 'package:fixio/services/fixio_api_client.dart';
 import 'package:fixio/services/firestore_service.dart';
+import 'package:fixio/services/galli_maps_startup.dart';
 import 'package:fixio/services/service_firestore_service.dart';
 import 'package:fixio/services/technician_profile_functions_service.dart';
 import 'package:fixio/view/authentication/auth_wrapper.dart';
@@ -38,6 +39,8 @@ import 'viewmodel/appearance_viewmodel.dart';
 
 import 'firebase_options.dart';
 import 'services/push_notification_service.dart';
+import 'constants/app_config.dart';
+import 'package:galli_maps_package/galli_maps_package.dart';
 
 final fixioNavigatorKey = GlobalKey<NavigatorState>();
 late final PushNotificationService fixioPushNotifications;
@@ -51,6 +54,11 @@ Future<void> fixioFirebaseMessagingBackgroundHandler(
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  await GalliMapsStartup(
+    accessToken: AppConfig.galliMapsAccessToken,
+    initializeSdk: (accessToken) =>
+        GalliMaps.initialize(accessToken: accessToken),
+  ).initialize();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   final preferences = await SharedPreferences.getInstance();
   final appearance = AppearanceViewModel(preferences)..load();
