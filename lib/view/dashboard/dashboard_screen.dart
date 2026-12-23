@@ -2,8 +2,11 @@ import '../../model/user_model.dart';
 import '../../model/emergency_request_model.dart';
 import '../booking/customer_bookings_screen.dart';
 import '../categories/service_categories.dart';
+import '../favourites/favourite_technicians_screen.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
+import 'package:glassmorphism/glassmorphism.dart';
 
 import '../emergency/emergency_sos.dart';
 import '../emergency/customer_emergency_history_screen.dart';
@@ -13,6 +16,8 @@ import '../profile/profile_screen.dart';
 import '../profile/notification_centre_action.dart';
 import '../../viewmodel/auth_viewmodel.dart';
 import '../../viewmodel/emergency_viewmodel.dart';
+import '../../viewmodel/categories_viewmodel.dart';
+import '../../widgets/common/fixio_components.dart';
 
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -35,8 +40,8 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
   late final Stream<UserModel?> _userStream;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
     _userStream = context.read<AuthViewModel>().watchUserProfile(
       widget.user.uid,
     );
@@ -44,6 +49,14 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.user.isCustomer) {
+      return const Scaffold(
+        body: Center(
+          child: Text('This dashboard is only available to customer accounts.'),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -71,31 +84,14 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
         ),
         actions: [
           NotificationCentreAction(userId: widget.user.uid),
-          GestureDetector(
-            onTap: () {
+          IconButton(
+            tooltip: 'Profile',
+            onPressed: () {
               setState(() {
                 _selectedIndex = 4;
               });
             },
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Profile',
-                  style: TextStyle(
-                    color: Colors.black87,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                SizedBox(width: 6),
-                Icon(
-                  Icons.account_circle_outlined,
-                  color: Colors.blue,
-                  size: 28,
-                ),
-                SizedBox(width: 8),
-              ],
-            ),
+            icon: const Icon(Icons.account_circle_outlined),
           ),
         ],
       ),
@@ -111,20 +107,20 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
                 user: currentUser,
                 onOpenCategories: (categoryTitle) {
                   setState(() {
-                    _selectedIndex = 2;
+                    _selectedIndex = 1;
                     _categoryTitleForNextTab = categoryTitle;
                   });
                 },
               );
             case 1:
-              return CustomerBookingsScreen(customerId: currentUser.uid);
-            case 2:
               return CategoriesScreen(
                 initialCategoryTitle: _categoryTitleForNextTab,
-                onBookingCreated: () => setState(() => _selectedIndex = 1),
+                onBookingCreated: () => setState(() => _selectedIndex = 2),
               );
+            case 2:
+              return CustomerBookingsScreen(customerId: currentUser.uid);
             case 3:
-              return const MessagesScreen();
+              return const FavouriteTechniciansScreen();
             case 4:
               return ProfileScreen(user: currentUser);
             default:
@@ -132,26 +128,39 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen> {
           }
         },
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        type: BottomNavigationBarType.fixed,
-        onTap: (index) {
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) {
           setState(() {
             _selectedIndex = index;
           });
         },
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.calendar_month),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.explore_outlined),
+            selectedIcon: Icon(Icons.explore_rounded),
+            label: 'Explore',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.calendar_month_outlined),
+            selectedIcon: Icon(Icons.calendar_month_rounded),
             label: 'Bookings',
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.category),
-            label: 'Categories',
+          NavigationDestination(
+            icon: Icon(Icons.favorite_border_rounded),
+            selectedIcon: Icon(Icons.favorite_rounded),
+            label: 'Saved',
           ),
-          BottomNavigationBarItem(icon: Icon(Icons.auto_awesome), label: 'AI'),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: 'Profile',
+          ),
         ],
       ),
     );
@@ -167,13 +176,21 @@ class HomeContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final categoryViewModel = context.watch<CategoryViewModel?>();
+    final categories = (categoryViewModel?.categories ?? const []).toList()
+      ..sort((left, right) {
+        if (left.isPopular == right.isPopular) return 0;
+        return left.isPopular ? -1 : 1;
+      });
+    final visibleCategories = categories.take(4).toList();
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.all(18),
+            width: double.infinity,
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
@@ -189,57 +206,74 @@ class HomeContent extends StatelessWidget {
                 ),
               ],
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Good day, ${user.fullName}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
+            child: GlassmorphicContainer(
+              borderRadius: 24,
+              blur: 10,
+              border: 1,
+              linearGradient: const LinearGradient(
+                colors: [Color(0x33FFFFFF), Color(0x14FFFFFF)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderGradient: const LinearGradient(
+                colors: [Color(0x66FFFFFF), Color(0x22FFFFFF)],
+              ),
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Good day, ${user.fullName}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'What do you need help with today?',
-                  style: TextStyle(color: Colors.white, fontSize: 15),
-                ),
-                const SizedBox(height: 16),
-                Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
+                  const SizedBox(height: 8),
+                  const Text(
+                    'What do you need help with today?',
+                    style: TextStyle(color: Colors.white, fontSize: 15),
+                  ),
+                  const SizedBox(height: 16),
+                  Material(
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(14),
-                    onTap: () => onOpenCategories?.call(''),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 13,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.search_rounded, color: Color(0xFF2563EB)),
-                          SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Search services',
-                              style: TextStyle(
-                                color: Color(0xFF64748B),
-                                fontSize: 15,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => onOpenCategories?.call(''),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 13,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.search_rounded,
+                              color: Color(0xFF2563EB),
+                            ),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Search services',
+                                style: TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 15,
+                                ),
                               ),
                             ),
-                          ),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            color: Color(0xFF2563EB),
-                          ),
-                        ],
+                            Icon(
+                              Icons.arrow_forward_rounded,
+                              color: Color(0xFF2563EB),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 24),
@@ -248,50 +282,76 @@ class HomeContent extends StatelessWidget {
           _OngoingEmergencyCard(customerId: user.uid),
           const SizedBox(height: 24),
           Text(
-            'Popular services',
+            'Browse services',
             style: Theme.of(context).textTheme.titleLarge
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final crossAxisCount = constraints.maxWidth < 360 ? 2 : 3;
-              return GridView.count(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: crossAxisCount,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: 1.05,
-                children: [
-                  _DashboardCategory(
-                    icon: Icons.plumbing,
-                    label: 'Plumbing',
-                    categoryTitle: 'Plumbing',
-                    onTap: onOpenCategories,
+          if (visibleCategories.isEmpty && categoryViewModel?.isLoading == true)
+            const Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                SizedBox(width: 150, child: FixioSkeletonCard(height: 110)),
+                SizedBox(width: 150, child: FixioSkeletonCard(height: 110)),
+              ],
+            )
+          else if (visibleCategories.isEmpty &&
+              categoryViewModel?.errorMessage != null)
+            FixioEmptyState(
+              icon: Icons.error_outline,
+              title: 'Services unavailable',
+              message:
+                  categoryViewModel?.errorMessage ?? 'Unable to load services.',
+              actionLabel: 'Try again',
+              onAction: categoryViewModel?.loadCategories,
+            )
+          else if (visibleCategories.isEmpty)
+            const FixioEmptyState(
+              icon: Icons.category_outlined,
+              title: 'No services available',
+              message: 'Service categories will appear here when they are available.',
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final crossAxisCount = constraints.maxWidth < 360 ? 2 : 3;
+                final categoryTiles = visibleCategories
+                    .map(
+                      (category) => _DashboardCategory(
+                        icon: _dashboardCategoryIcon(
+                          category.icon,
+                          category.title,
+                        ),
+                        label: category.title,
+                        categoryTitle: category.title,
+                        onTap: onOpenCategories,
+                      ),
+                    )
+                    .toList();
+                return AnimationLimiter(
+                  child: GridView.count(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisCount: crossAxisCount,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    childAspectRatio: 1.05,
+                    children: List.generate(
+                      categoryTiles.length,
+                      (index) => AnimationConfiguration.staggeredGrid(
+                        position: index,
+                        columnCount: crossAxisCount,
+                        duration: const Duration(milliseconds: 350),
+                        child: ScaleAnimation(
+                          child: FadeInAnimation(child: categoryTiles[index]),
+                        ),
+                      ),
+                    ),
                   ),
-                  _DashboardCategory(
-                    icon: Icons.bolt_rounded,
-                    label: 'Electrical',
-                    categoryTitle: 'Electrical',
-                    onTap: onOpenCategories,
-                  ),
-                  _DashboardCategory(
-                    icon: Icons.kitchen_outlined,
-                    label: 'Appliances',
-                    categoryTitle: 'Appliances',
-                    onTap: onOpenCategories,
-                  ),
-                  _DashboardCategory(
-                    icon: Icons.handyman_outlined,
-                    label: 'Repair',
-                    categoryTitle: 'Repair',
-                    onTap: onOpenCategories,
-                  ),
-                ],
-              );
-            },
-          ),
+                );
+              },
+            ),
         ],
       ),
     );
@@ -525,12 +585,29 @@ class _DashboardCategory extends StatelessWidget {
   }
 }
 
-// Temporary placeholders
-class MessagesScreen extends StatelessWidget {
-  const MessagesScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(child: Text('Messages'));
+IconData _dashboardCategoryIcon(String icon, String title) {
+  switch (icon.trim().toLowerCase()) {
+    case 'plumbing':
+      return Icons.plumbing;
+    case 'electrical':
+    case 'bolt':
+      return Icons.bolt_rounded;
+    case 'appliances':
+    case 'kitchen':
+      return Icons.kitchen_outlined;
+    case 'heating':
+    case 'heating_ac':
+    case 'ac_unit':
+      return Icons.ac_unit;
+    case 'carpentry':
+    case 'handyman':
+      return Icons.handyman_outlined;
+    case 'painting':
+    case 'paint':
+      return Icons.format_paint_outlined;
+    default:
+      return title.toLowerCase().contains('repair')
+          ? Icons.home_repair_service_outlined
+          : Icons.category_outlined;
   }
 }

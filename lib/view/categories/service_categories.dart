@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:provider/provider.dart';
+import 'package:smart_shimmer_ui/smart_shimmer_ui.dart';
 
 import '../../model/service_model.dart';
 import '../../model/service_category_model.dart';
@@ -10,6 +12,7 @@ import '../../utils/service_id_helper.dart';
 import '../booking/booking_screen.dart';
 import '../../view/technicians/technician_results_screen.dart';
 import '../../viewmodel/categories_viewmodel.dart';
+import '../../widgets/common/fixio_components.dart';
 
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({
@@ -163,8 +166,14 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Padding(
-            padding: EdgeInsets.all(20),
-            child: Center(child: CircularProgressIndicator()),
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              children: [
+                SmartShimmerListTile(),
+                SmartShimmerListTile(),
+                SmartShimmerListTile(),
+              ],
+            ),
           );
         }
         if (snapshot.hasError) {
@@ -354,69 +363,106 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 10),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final count = constraints.maxWidth < 360 ? 2 : 3;
-                  return GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: categories.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: count,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
-                      childAspectRatio: 1.25,
-                    ),
-                    itemBuilder: (context, index) {
-                      final category = categories[index];
-                      final isSelected =
-                          category.title == _selectedCategoryTitle;
-                      return InkWell(
-                        onTap: () => setState(
-                          () => _selectedCategoryTitle = category.title,
+              if (categories.isEmpty && categoryViewModel.isLoading)
+                const Column(
+                  children: [
+                    SmartShimmerListTile(),
+                    SmartShimmerListTile(),
+                    SmartShimmerListTile(),
+                  ],
+                )
+              else if (categories.isEmpty &&
+                  categoryViewModel.errorMessage != null)
+                FixioEmptyState(
+                  icon: Icons.error_outline,
+                  title: 'Categories unavailable',
+                  message: categoryViewModel.errorMessage!,
+                  actionLabel: 'Try again',
+                  onAction: categoryViewModel.loadCategories,
+                )
+              else if (categories.isEmpty)
+                const FixioEmptyState(
+                  icon: Icons.category_outlined,
+                  title: 'No categories yet',
+                  message: 'Available service categories will appear here when added.',
+                )
+              else
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final count = constraints.maxWidth < 360 ? 2 : 3;
+                    return AnimationLimiter(
+                      child: GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: categories.length,
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: count,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          childAspectRatio: 1.25,
                         ),
-                        child: Ink(
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? const Color(0xFFEAF1FF)
-                                : Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: isSelected
-                                  ? const Color(0xFF2563EB)
-                                  : const Color(0xFFDDE4EF),
-                              width: isSelected ? 1.5 : 1,
-                            ),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                getCategoryIcon(category.title),
-                                color: const Color(0xFF2563EB),
-                                size: 28,
-                              ),
-                              const SizedBox(height: 8),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                ),
-                                child: Text(
-                                  category.title,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
+                        itemBuilder: (context, index) {
+                          final category = categories[index];
+                          final isSelected =
+                              category.title == _selectedCategoryTitle;
+                          return AnimationConfiguration.staggeredGrid(
+                            position: index,
+                            columnCount: count,
+                            duration: const Duration(milliseconds: 350),
+                            child: ScaleAnimation(
+                              child: FadeInAnimation(
+                                child: InkWell(
+                                  onTap: () => setState(
+                                    () =>
+                                        _selectedCategoryTitle = category.title,
+                                  ),
+                                  child: Ink(
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? const Color(0xFFEAF1FF)
+                                          : Colors.white,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? const Color(0xFF2563EB)
+                                            : const Color(0xFFDDE4EF),
+                                        width: isSelected ? 1.5 : 1,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          getCategoryIcon(category.title),
+                                          color: const Color(0xFF2563EB),
+                                          size: 28,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                          ),
+                                          child: Text(
+                                            category.title,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
+                            ),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
               const SizedBox(height: 24),
               if (selectedCategory != null) ...[
                 Text(
