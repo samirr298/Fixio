@@ -10,6 +10,7 @@ import '../../main.dart';
 import 'notification_centre_screen.dart';
 import '../booking/booking_history_screen.dart';
 import '../favourites/favourite_technicians_screen.dart';
+import '../technician_profile/technician_profile_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final UserModel user;
@@ -46,9 +47,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!mounted) return;
     setState(() {
       _emergencyName =
-          preferences.getString('fixio_emergency_name_${widget.user.uid}') ?? '';
+          preferences.getString('fixio_emergency_name_${widget.user.uid}') ??
+          '';
       _emergencyPhone =
-          preferences.getString('fixio_emergency_phone_${widget.user.uid}') ?? '';
+          preferences.getString('fixio_emergency_phone_${widget.user.uid}') ??
+          '';
     });
   }
 
@@ -85,6 +88,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.user.isTechnician) {
+      return TechnicianAccountProfileScreen(user: widget.user);
+    }
+    if (!widget.user.isCustomer) {
+      return const Scaffold(
+        body: Center(
+          child: Text('Profile settings are unavailable for this account.'),
+        ),
+      );
+    }
+
     final authViewModel = context.read<AuthViewModel>();
     final accountCreationDate = authViewModel.accountCreationDate;
 
@@ -242,7 +256,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               const Center(
                 child: Text(
-                  'Fixio Mobile Service Client v2.4.1 (Build 118)',
+                  'Fixio customer account',
                   style: TextStyle(fontSize: 10, color: muted),
                 ),
               ),
@@ -297,12 +311,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   border: Border.all(color: const Color(0xFFD6E4FF)),
                 ),
                 alignment: Alignment.center,
-                child: Text(
-                  userName.isNotEmpty ? userName.trim()[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                    color: blue,
-                    fontWeight: FontWeight.bold,
-                  ),
+                child: ClipOval(
+                  child:
+                      FirebaseAuth.instance.currentUser?.photoURL?.isNotEmpty ==
+                          true
+                      ? Image.network(
+                          FirebaseAuth.instance.currentUser!.photoURL!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              _avatarInitial(),
+                        )
+                      : _avatarInitial(),
                 ),
               );
               final edit = OutlinedButton(
@@ -317,7 +336,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
-                child: const Text('Edit Profile', style: TextStyle(fontSize: 10)),
+                child: const Text(
+                  'Edit Profile',
+                  style: TextStyle(fontSize: 10),
+                ),
               );
               if (constraints.maxWidth < 320) {
                 return Column(
@@ -370,6 +392,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _avatarInitial() => Center(
+    child: Text(
+      userName.isNotEmpty ? userName.trim()[0].toUpperCase() : '?',
+      style: const TextStyle(color: blue, fontWeight: FontWeight.bold),
+    ),
+  );
+
   Widget _buildRoleBadge() {
     final role = widget.user.role.trim();
     final isTechnician = role.toLowerCase() == 'technician';
@@ -390,63 +419,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           fontSize: 10,
           fontWeight: FontWeight.w600,
         ),
-      ),
-    );
-  }
-
-  // TECHNICIAN CARD
-
-  Widget technicianCard() {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: cardDecoration(),
-      child: Row(
-        children: [
-          Container(
-            height: 38,
-            width: 38,
-            decoration: BoxDecoration(
-              color: const Color(0xFFEAF1FF),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(Icons.handyman_outlined, color: blue, size: 20),
-          ),
-
-          const SizedBox(width: 12),
-
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Technician Dashboard',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
-                ),
-                SizedBox(height: 3),
-                Text(
-                  'Switch to work profile and incoming jobs',
-                  style: TextStyle(fontSize: 10, color: muted),
-                ),
-              ],
-            ),
-          ),
-
-          TextButton(
-            onPressed: () {
-              showInfoDialog(
-                'Technician Dashboard',
-                'Technician dashboard switching is not available yet.',
-              );
-            },
-            style: TextButton.styleFrom(
-              backgroundColor: const Color(0xFFEAF1FF),
-              foregroundColor: blue,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              minimumSize: const Size(0, 30),
-            ),
-            child: const Text('Switch', style: TextStyle(fontSize: 10)),
-          ),
-        ],
       ),
     );
   }
@@ -606,8 +578,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         child: _EditAddressDialog(
           initialAddress: address,
-          onSave: (value) =>
-              context.read<AuthViewModel>().updateCustomerSettings(address: value),
+          onSave: (value) => context
+              .read<AuthViewModel>()
+              .updateCustomerSettings(address: value),
         ),
       ),
     );
@@ -638,9 +611,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 children: [
                   Text(
                     'Appearance & Text Size',
-                    style: Theme.of(context)
-                        .textTheme
-                        .headlineSmall
+                    style: Theme.of(context).textTheme.headlineSmall
                         ?.copyWith(fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 16),
@@ -796,11 +767,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   smsNotificationsEnabled: smsEnabled,
                                 );
                             if (pushEnabled == true) {
-                              await fixioPushNotifications
-                                  .setEnabled(true);
+                              await fixioPushNotifications.setEnabled(true);
                             } else if (pushEnabled == false) {
-                              await fixioPushNotifications
-                                  .setEnabled(false);
+                              await fixioPushNotifications.setEnabled(false);
                             }
                             if (!mounted) return;
                             setState(() {
@@ -1124,9 +1093,7 @@ class _EditAddressDialogState extends State<_EditAddressDialog> {
       children: [
         Text(
           'Saved Address',
-          style: Theme.of(context)
-              .textTheme
-              .headlineSmall
+          style: Theme.of(context).textTheme.headlineSmall
               ?.copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 16),
@@ -1222,7 +1189,10 @@ class _EmergencyContactSheetState extends State<_EmergencyContactSheet> {
     });
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString('fixio_emergency_name_${widget.userId}', name);
-    await preferences.setString('fixio_emergency_phone_${widget.userId}', phone);
+    await preferences.setString(
+      'fixio_emergency_phone_${widget.userId}',
+      phone,
+    );
     if (!mounted) return;
     widget.onSaved(name, phone);
     Navigator.pop(context);
@@ -1238,9 +1208,7 @@ class _EmergencyContactSheetState extends State<_EmergencyContactSheet> {
         children: [
           Text(
             'Emergency Contact',
-            style: Theme.of(context)
-                .textTheme
-                .headlineSmall
+            style: Theme.of(context).textTheme.headlineSmall
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 16),

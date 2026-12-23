@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-import 'package:shimmer/shimmer.dart';
+import 'package:lottie/lottie.dart';
+import 'package:smart_shimmer_ui/smart_shimmer_ui.dart';
 
 import '../../theme/app_theme.dart';
 
@@ -31,7 +31,7 @@ class FixioCard extends StatelessWidget {
         ],
       ),
       child: child,
-    ).animate().fadeIn(duration: 240.ms).moveY(begin: 8, end: 0);
+    );
   }
 }
 
@@ -98,6 +98,7 @@ class FixioEmptyState extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.animationAsset,
   });
 
   final IconData icon;
@@ -105,6 +106,7 @@ class FixioEmptyState extends StatelessWidget {
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final String? animationAsset;
 
   @override
   Widget build(BuildContext context) {
@@ -113,27 +115,26 @@ class FixioEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CircleAvatar(
-            radius: 30,
-            backgroundColor: AppTheme.primary.withValues(alpha: 0.1),
-            child: Icon(icon, color: AppTheme.primary, size: 30),
-          ),
+          if (animationAsset == null)
+            CircleAvatar(
+              radius: 30,
+              backgroundColor: AppTheme.primary.withValues(alpha: 0.1),
+              child: Icon(icon, color: AppTheme.primary, size: 30),
+            )
+          else
+            Lottie.asset(animationAsset!, width: 96, height: 96, repeat: true),
           const SizedBox(height: 16),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .titleLarge
+            style: Theme.of(context).textTheme.titleLarge
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
+            style: Theme.of(context).textTheme.bodyMedium
                 ?.copyWith(color: AppTheme.muted),
           ),
           if (actionLabel != null) ...[
@@ -153,7 +154,7 @@ class FixioSkeletonCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Shimmer.fromColors(
+    return SmartShimmer(
       baseColor: const Color(0xFFE8EDF5),
       highlightColor: const Color(0xFFF8FAFC),
       child: Container(
