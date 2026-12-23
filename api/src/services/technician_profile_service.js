@@ -418,10 +418,17 @@ export async function discoverTechnicians({
   // be excluded by service, availability, lock, or coverage checks.
   const hasMore = !exhausted;
   return {
-    technicians: page.map(({ document, distance }) => ({
-      ...publicTechnicianProfile(document),
-      ...(distance == null ? {} : { distanceKm: distance }),
-    })),
+    technicians: page.map(({ document, distance }) => {
+      const profile = publicTechnicianProfile(document);
+      if (distance == null) return profile;
+      const data = document.data();
+      return {
+        ...profile,
+        distanceKm: distance,
+        latitude: data.latitude,
+        longitude: data.longitude,
+      };
+    }),
     nextCursor: hasMore ? lastScannedId : null,
     hasMore,
   };
