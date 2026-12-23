@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../model/technician_directory_profile.dart';
+import '../../model/user_model.dart';
 import '../../utils/service_id_helper.dart';
 import '../../services/location_service.dart';
+import '../../viewmodel/auth_viewmodel.dart';
 import '../../viewmodel/favourite_viewmodel.dart';
 import '../../viewmodel/technician_viewmodel.dart';
+import '../../widgets/common/fixio_components.dart';
 import '../booking/booking_screen.dart';
 import '../technician_profile/technician_profile_screen.dart';
 
@@ -28,26 +31,18 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
   String? _filterServiceId;
   String? _customerId;
   Stream<List<String>>? _favouriteIdsStream;
+  late final Future<UserModel?> _accountFuture;
+  bool _hasStartedLoading = false;
 
   @override
   void initState() {
     super.initState();
     _searchController = TextEditingController(text: widget.initialQuery);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<TechnicianViewModel>().loadTechnicians();
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != _customerId) {
-      _customerId = uid;
-      _favouriteIdsStream = uid == null
-          ? null
-          : context.read<FavouriteViewModel>().watchFavouriteIds(uid);
-    }
+    _customerId = uid;
+    _accountFuture = uid == null
+        ? Future<UserModel?>.value()
+        : context.read<AuthViewModel>().getUserProfile(uid);
   }
 
   @override
@@ -63,28 +58,60 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Find Technicians')),
-      body: customerId == null
-          ? const _MessageState(
+      body: FutureBuilder<UserModel?>(
+        future: _accountFuture,
+        builder: (context, accountSnapshot) {
+          if (accountSnapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (accountSnapshot.hasError) {
+            return const _MessageState(
+              icon: Icons.error_outline,
+              message: 'Unable to verify this account.',
+            );
+          }
+          if (customerId == null) {
+            return const _MessageState(
               icon: Icons.lock_outline,
               message: 'Log in to browse technicians.',
-            )
-          : StreamBuilder<List<String>>(
-              stream: _favouriteIdsStream,
-              builder: (context, favouriteSnapshot) {
-                if (favouriteSnapshot.hasError) {
-                  return _MessageState(
-                    icon: Icons.error_outline,
-                    message: 'Unable to load favourites.',
-                    details: favouriteSnapshot.error.toString(),
-                  );
-                }
-                return _buildResults(
-                  technicianViewModel,
-                  customerId,
-                  favouriteSnapshot.data ?? const [],
+            );
+          }
+          if (accountSnapshot.data?.isCustomer != true) {
+            return const _MessageState(
+              icon: Icons.lock_outline,
+              message: 'Technician discovery is available to customers.',
+            );
+          }
+          _favouriteIdsStream ??= context
+              .read<FavouriteViewModel>()
+              .watchFavouriteIds(customerId);
+          if (!_hasStartedLoading) {
+            _hasStartedLoading = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                context.read<TechnicianViewModel>().loadTechnicians();
+              }
+            });
+          }
+          return StreamBuilder<List<String>>(
+            stream: _favouriteIdsStream,
+            builder: (context, favouriteSnapshot) {
+              if (favouriteSnapshot.hasError) {
+                return _MessageState(
+                  icon: Icons.error_outline,
+                  message: 'Unable to load favourites.',
+                  details: favouriteSnapshot.error.toString(),
                 );
-              },
-            ),
+              }
+              return _buildResults(
+                technicianViewModel,
+                customerId,
+                favouriteSnapshot.data ?? const [],
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
@@ -109,16 +136,25 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
     final query = _searchController.text.trim().toLowerCase();
     final canonicalQuery = ServiceIdHelper.fromName(query);
     final technicians = viewModel.technicians.where((technician) {
-      if (!technician.isVerified) return false;
-      if (_availableOnly && technician.isAvailable != true) return false;
+      if (!technician.isVerified) {
+        return false;
+      }
+      if (_availableOnly && technician.isAvailable != true) {
+        return false;
+      }
       if (_filterServiceId != null &&
-          !technician.serviceIds.contains(_filterServiceId)) return false;
+          !technician.serviceIds.contains(_filterServiceId)) {
+        return false;
+      }
       if (_maxDistanceKm != null &&
           (technician.distanceKm == null ||
-              technician.distanceKm! > _maxDistanceKm!)) return false;
+              technician.distanceKm! > _maxDistanceKm!)) {
+        return false;
+      }
       if (_minimumRating != null &&
-          (technician.rating == null ||
-              technician.rating! < _minimumRating!)) return false;
+          (technician.rating == null || technician.rating! < _minimumRating!)) {
+        return false;
+      }
       if (query.isEmpty) return true;
 
       final nameMatches = technician.name.toLowerCase().contains(query);
@@ -240,11 +276,14 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
           child: technicians.isEmpty
               ? ListView(
                   children: [
-                    _MessageState(
+                    FixioEmptyState(
                       icon: Icons.search_off,
+                      title: query.isEmpty
+                          ? 'No technicians available'
+                          : 'No matches found',
                       message: query.isEmpty
-                          ? 'No verified technicians are available.'
-                          : 'No verified technicians match your search.',
+                          ? 'Verified technicians will appear here when available.'
+                          : 'Try a different name, service, or filter.',
                     ),
                     if (showLoadMore) _loadMoreFooter(viewModel),
                   ],
@@ -291,18 +330,18 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
       _sortBy = result.sortBy;
     });
     if (result.serviceId != null) {
+      final technicianViewModel = context.read<TechnicianViewModel>();
       try {
         final position = await LocationService().getCurrentLocation();
         if (!mounted) return;
-        await context.read<TechnicianViewModel>().loadRecommendedTechnicians(
+        await technicianViewModel.loadRecommendedTechnicians(
           serviceId: result.serviceId!,
           customerLatitude: position.latitude,
           customerLongitude: position.longitude,
         );
       } catch (_) {
-        await context.read<TechnicianViewModel>().loadTechniciansByService(
-          result.serviceId!,
-        );
+        if (!mounted) return;
+        await technicianViewModel.loadTechniciansByService(result.serviceId!);
       }
     }
   }
@@ -568,8 +607,10 @@ class _TechnicianFiltersSheetState extends State<_TechnicianFiltersSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Filter technicians',
-                style: Theme.of(context).textTheme.headlineSmall),
+            Text(
+              'Filter technicians',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: _serviceId,
@@ -577,7 +618,9 @@ class _TechnicianFiltersSheetState extends State<_TechnicianFiltersSheet> {
               decoration: const InputDecoration(labelText: 'Service'),
               items: [
                 const DropdownMenuItem<String>(
-                    value: null, child: Text('All services')),
+                  value: null,
+                  child: Text('All services'),
+                ),
                 ...ServiceIdHelper.canonicalTradeNames.entries.map(
                   (entry) => DropdownMenuItem(
                     value: entry.value,
@@ -617,7 +660,9 @@ class _TechnicianFiltersSheetState extends State<_TechnicianFiltersSheet> {
                 DropdownMenuItem(value: 'Rating', child: Text('Rating')),
                 DropdownMenuItem(value: 'Distance', child: Text('Distance')),
                 DropdownMenuItem(
-                    value: 'Experience', child: Text('Experience')),
+                  value: 'Experience',
+                  child: Text('Experience'),
+                ),
               ],
               onChanged: (value) {
                 if (value != null) setState(() => _sortBy = value);
@@ -647,11 +692,12 @@ class _TechnicianFiltersSheetState extends State<_TechnicianFiltersSheet> {
                         serviceId: _serviceId,
                         maxDistanceKm:
                             widget.initialMaxDistance == null &&
-                                    _maxDistance == 50
-                                ? null
-                                : _maxDistance,
-                        minimumRating:
-                            _minimumRating == 0 ? null : _minimumRating,
+                                _maxDistance == 50
+                            ? null
+                            : _maxDistance,
+                        minimumRating: _minimumRating == 0
+                            ? null
+                            : _minimumRating,
                         availableOnly: _availableOnly,
                         sortBy: _sortBy,
                       ),

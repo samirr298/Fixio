@@ -9,6 +9,7 @@ import 'package:fixio/services/favourite_firestore_service.dart';
 import 'package:fixio/services/service_firestore_service.dart';
 import 'package:fixio/services/technician_profile_functions_service.dart';
 import 'package:fixio/view/booking/service_selection_dialog.dart';
+import 'package:fixio/widgets/common/fixio_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -100,6 +101,61 @@ void main() {
     expect(user.toMap().containsKey('pushNotificationsEnabled'), isFalse);
     expect(user.toMap().containsKey('smsNotificationsEnabled'), isFalse);
     expect(user.toMap().containsKey('preferredLanguage'), isFalse);
+  });
+
+  test(
+    'account roles are normalized and unsupported roles stay unsupported',
+    () {
+      final customer = UserModel(
+        uid: 'customer-1',
+        fullName: 'Customer One',
+        email: 'customer@example.test',
+        phone: '5550100',
+        role: ' Customer ',
+      );
+      final technician = UserModel(
+        uid: 'technician-1',
+        fullName: 'Technician One',
+        email: 'technician@example.test',
+        phone: '5550101',
+        role: 'TECHNICIAN',
+      );
+      final unsupported = UserModel(
+        uid: 'user-1',
+        fullName: 'Unassigned User',
+        email: 'user@example.test',
+        phone: '5550102',
+        role: 'admin',
+      );
+
+      expect(customer.isCustomer, isTrue);
+      expect(customer.isTechnician, isFalse);
+      expect(technician.isTechnician, isTrue);
+      expect(technician.isCustomer, isFalse);
+      expect(unsupported.hasSupportedRole, isFalse);
+    },
+  );
+
+  testWidgets('empty state animation asset renders without an asset error', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: FixioEmptyState(
+            icon: Icons.favorite_border,
+            title: 'No saved technicians yet',
+            message: 'Save a technician to see them here.',
+            animationAsset: 'assets/animations/fixio_empty.json',
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(find.text('No saved technicians yet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   group('Favourite technicians', () {
