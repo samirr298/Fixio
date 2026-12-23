@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
+import '../constants/app_config.dart';
+
 typedef FirebaseIdTokenProvider = Future<String?> Function();
 
 class FixioApiException implements Exception {
@@ -22,9 +24,7 @@ class FixioApiException implements Exception {
 }
 
 class FixioApiClient {
-  static final Uri defaultBaseUri = Uri.parse(
-    'https://fixio-api-dev.onrender.com/',
-  );
+  static final Uri defaultBaseUri = AppConfig.fixioApiBaseUri;
 
   final FirebaseAuth? _configuredAuth;
   final FirebaseIdTokenProvider? _configuredIdTokenProvider;
