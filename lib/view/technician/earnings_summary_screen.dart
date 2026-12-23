@@ -10,10 +10,7 @@ import '../../viewmodel/earnings_viewmodel.dart';
 class EarningsSummaryScreen extends StatefulWidget {
   final UserModel? user;
 
-  const EarningsSummaryScreen({
-    super.key,
-    this.user,
-  });
+  const EarningsSummaryScreen({super.key, this.user});
 
   @override
   State<EarningsSummaryScreen> createState() => _EarningsSummaryScreenState();
@@ -28,7 +25,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
     });
   }
 
-  String get _resolvedUid {
+  String? get _resolvedUid {
     final authUser = FirebaseAuth.instance.currentUser;
     if (authUser != null && authUser.uid.isNotEmpty) {
       return authUser.uid;
@@ -37,17 +34,19 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
       return widget.user!.uid;
     }
     final authVm = context.read<AuthViewModel>();
-    return authVm.currentUser?.uid ?? 'TECH-9021';
+    return authVm.currentUser?.uid;
   }
 
   void _loadTechnicianEarnings() {
     final uid = _resolvedUid;
+    if (uid == null || uid.isEmpty) return;
     context.read<EarningsViewModel>().loadEarnings(uid);
   }
 
   void _showCustomDateRangePicker() async {
     final vm = context.read<EarningsViewModel>();
-    final initialRange = vm.customDateRange ??
+    final initialRange =
+        vm.customDateRange ??
         DateTimeRange(
           start: DateTime.now().subtract(const Duration(days: 30)),
           end: DateTime.now(),
@@ -201,8 +200,12 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
     );
   }
 
-  Widget _detailRow(String label, String value,
-      {Color? textColor, bool isBold = false}) {
+  Widget _detailRow(
+    String label,
+    String value, {
+    Color? textColor,
+    bool isBold = false,
+  }) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -240,7 +243,10 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
             elevation: 0,
             scrolledUnderElevation: 0,
             leading: IconButton(
-              icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+              icon: const Icon(
+                Icons.arrow_back_rounded,
+                color: Color(0xFF0F172A),
+              ),
               onPressed: () {
                 if (Navigator.canPop(context)) {
                   Navigator.pop(context);
@@ -266,13 +272,28 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
             ),
             actions: [
               IconButton(
-                icon: const Icon(Icons.refresh_rounded, color: Color(0xFF0066FF)),
-                onPressed: _loadTechnicianEarnings,
+                icon: const Icon(
+                  Icons.refresh_rounded,
+                  color: Color(0xFF0066FF),
+                ),
+                onPressed: _resolvedUid == null
+                    ? null
+                    : _loadTechnicianEarnings,
               ),
             ],
           ),
 
-          body: vm.isLoading
+          body: _resolvedUid == null
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Sign in as a technician to view earnings.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : vm.isLoading
               ? const Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -303,8 +324,11 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.error_outline_rounded,
-                                  color: Color(0xFFDC2626), size: 22),
+                              const Icon(
+                                Icons.error_outline_rounded,
+                                color: Color(0xFFDC2626),
+                                size: 22,
+                              ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
@@ -322,9 +346,14 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                                   backgroundColor: const Color(0xFFDC2626),
                                   foregroundColor: Colors.white,
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 6),
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
                                 ),
-                                child: const Text('Retry', style: TextStyle(fontSize: 12)),
+                                child: const Text(
+                                  'Retry',
+                                  style: TextStyle(fontSize: 12),
+                                ),
                               ),
                             ],
                           ),
@@ -396,7 +425,13 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
 
   // Section C: Date Range Filter Pills
   Widget _buildDateRangeFilterBar(EarningsViewModel vm) {
-    final filters = ['Today', 'This Week', 'This Month', 'Last Month', 'Custom'];
+    final filters = [
+      'Today',
+      'This Week',
+      'This Month',
+      'Last Month',
+      'Custom',
+    ];
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -420,7 +455,9 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                 color: isSelected ? const Color(0xFF0066FF) : Colors.white,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: isSelected ? const Color(0xFF0066FF) : const Color(0xFFCBD5E1),
+                  color: isSelected
+                      ? const Color(0xFF0066FF)
+                      : const Color(0xFFCBD5E1),
                 ),
               ),
               child: Row(
@@ -432,7 +469,9 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.bold,
-                      color: isSelected ? Colors.white : const Color(0xFF0F172A),
+                      color: isSelected
+                          ? Colors.white
+                          : const Color(0xFF0F172A),
                     ),
                   ),
                   if (filter == 'Custom') ...[
@@ -440,7 +479,9 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                     Icon(
                       Icons.calendar_today_rounded,
                       size: 13,
-                      color: isSelected ? Colors.white : const Color(0xFF64748B),
+                      color: isSelected
+                          ? Colors.white
+                          : const Color(0xFF64748B),
                     ),
                   ],
                 ],
@@ -529,7 +570,9 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
         color: isHighlight ? const Color(0xFF16A34A) : Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isHighlight ? const Color(0xFF16A34A) : const Color(0xFFE2E8F0),
+          color: isHighlight
+              ? const Color(0xFF16A34A)
+              : const Color(0xFFE2E8F0),
         ),
         boxShadow: const [
           BoxShadow(
@@ -717,12 +760,18 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                   const SizedBox(height: 3),
                   Text(
                     'Booking: ${record.bookingId} • ${record.paymentMethod}',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF64748B),
+                    ),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     '${record.completedAt.day}/${record.completedAt.month}/${record.completedAt.year}',
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF94A3B8),
+                    ),
                   ),
                 ],
               ),
@@ -740,14 +789,17 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                     color: record.isCompleted
                         ? const Color(0xFF16A34A)
                         : record.isPending
-                            ? const Color(0xFFD97706)
-                            : const Color(0xFFDC2626),
+                        ? const Color(0xFFD97706)
+                        : const Color(0xFFDC2626),
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'Gross: \$${record.grossAmount.toStringAsFixed(0)} | Fee: -\$${record.platformFee.toStringAsFixed(0)}',
-                  style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Color(0xFF64748B),
+                  ),
                 ),
                 const SizedBox(height: 4),
                 _buildStatusPill(record.paymentStatus),
@@ -770,8 +822,11 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
       ),
       child: Column(
         children: [
-          const Icon(Icons.receipt_long_outlined,
-              size: 48, color: Color(0xFFCBD5E1)),
+          const Icon(
+            Icons.receipt_long_outlined,
+            size: 48,
+            color: Color(0xFFCBD5E1),
+          ),
           const SizedBox(height: 12),
           Text(
             'No Earnings Records for "${vm.selectedFilter}"',
@@ -813,11 +868,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
       ),
       child: Text(
         status.toUpperCase(),
-        style: TextStyle(
-          fontSize: 9.5,
-          fontWeight: FontWeight.bold,
-          color: fg,
-        ),
+        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: fg),
       ),
     );
   }
