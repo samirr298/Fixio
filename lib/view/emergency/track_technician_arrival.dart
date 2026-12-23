@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:galli_maps_package/galli_maps_package.dart';
 import 'package:provider/provider.dart';
 
+import '../../constants/app_config.dart';
 import '../../model/emergency_request_model.dart';
 import '../../model/emergency_technician_location.dart';
 import '../../model/technician_directory_profile.dart';
 import '../../repository/technician_repository.dart';
 import '../../viewmodel/emergency_viewmodel.dart';
+import '../technician_profile/technician_profile_screen.dart';
+import 'emergency_live_map.dart';
 import 'emergency_request_stream.dart';
 
 class TrackTechnicianArrivalScreen extends StatelessWidget {
@@ -48,7 +52,10 @@ class _TrackingBody extends StatelessWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Request status'),
-          subtitle: Text(emergencyStatusLabel(request.status)),
+          subtitle: Text(
+            '${emergencyStatusLabel(request.status)}\n'
+            '${emergencyTrackingMessage(request.status)}',
+          ),
         ),
         if (technicianId == null || technicianId.isEmpty)
           Card(
@@ -82,6 +89,7 @@ class _TrackingBody extends StatelessWidget {
           _AssignedTechnicianDetails(
             requestId: request.id,
             technicianId: technicianId,
+            serviceName: request.category,
           ),
         const SizedBox(height: 12),
         _TechnicianLocationCard(request: request),
@@ -220,14 +228,44 @@ class _TechnicianLocationCard extends StatelessWidget {
         }
 
         return Card(
-          child: ListTile(
-            leading: const Icon(Icons.my_location),
-            title: const Text('Current technician location'),
-            subtitle: Text(
-              '${location.latitude.toStringAsFixed(5)}, '
-              '${location.longitude.toStringAsFixed(5)}\n'
-              'Updated ${emergencyTimestampLabel(context, location.updatedAt)}',
-            ),
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.my_location),
+                title: const Text('Current technician location'),
+                subtitle: Text(
+                  '${location.latitude.toStringAsFixed(5)}, '
+                  '${location.longitude.toStringAsFixed(5)}\n'
+                  'Updated ${emergencyTimestampLabel(context, location.updatedAt)}',
+                ),
+              ),
+              if (!request.hasValidCoordinates)
+                const ListTile(
+                  leading: Icon(Icons.location_disabled),
+                  title: Text('Customer coordinates unavailable'),
+                  subtitle: Text(
+                    'A map cannot be shown because this request has no valid saved location.',
+                  ),
+                )
+              else if (AppConfig.galliMapsAccessToken.trim().isEmpty ||
+                  !GalliMaps.isInitialized)
+                const ListTile(
+                  leading: Icon(Icons.map_outlined),
+                  title: Text('Map is not configured'),
+                  subtitle: Text(
+                    'Set GALLI_MAPS_ACCESS_TOKEN to display tracking markers.',
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  child: EmergencyLiveMap(
+                    request: request,
+                    technicianId: technicianId,
+                    technicianLocation: location,
+                  ),
+                ),
+            ],
           ),
         );
       },
@@ -238,10 +276,12 @@ class _TechnicianLocationCard extends StatelessWidget {
 class _AssignedTechnicianDetails extends StatelessWidget {
   final String requestId;
   final String technicianId;
+  final String serviceName;
 
   const _AssignedTechnicianDetails({
     required this.requestId,
     required this.technicianId,
+    required this.serviceName,
   });
 
   @override
@@ -293,11 +333,19 @@ class _AssignedTechnicianDetails extends StatelessWidget {
                   : technician.name,
             ),
             subtitle: Text(
-              technician.phone?.trim().isNotEmpty == true
-                  ? technician.phone!
-                  : 'Contact information unavailable',
+              'Service: $serviceName\n'
+              '${technician.phone?.trim().isNotEmpty == true ? technician.phone! : 'Contact information unavailable'}',
             ),
-            trailing: const Text('Assigned'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => AssignedTechnicianProfileScreen(
+                  technicianId: technicianId,
+                  emergencyRequestId: requestId,
+                ),
+              ),
+            ),
           ),
         );
       },

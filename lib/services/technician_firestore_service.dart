@@ -91,6 +91,7 @@ class TechnicianFirestoreService {
     required bool isAvailable,
   }) async {
     try {
+      _requireAuthenticatedTechnician(uid);
       debugPrint('Saving working hours for technician UID: $uid');
 
       await _firestore.collection('technicians').doc(uid).set({
@@ -135,8 +136,20 @@ class TechnicianFirestoreService {
     String uid,
     Map<String, dynamic> data,
   ) async {
+    _requireAuthenticatedTechnician(uid);
     data['updatedAt'] = FieldValue.serverTimestamp();
     await _firestore.collection('technicians').doc(uid).update(data);
+  }
+
+  void _requireAuthenticatedTechnician(String uid) {
+    final authenticatedUid = _currentUserId();
+    if (authenticatedUid == null ||
+        authenticatedUid.isEmpty ||
+        authenticatedUid != uid) {
+      throw StateError(
+        'Technician profile updates require the authenticated technician.',
+      );
+    }
   }
 
   // US-30: Update Service Coverage (Location, Lat/Lng, Radius)
@@ -148,6 +161,7 @@ class TechnicianFirestoreService {
     required double serviceRadiusKm,
   }) async {
     try {
+      _requireAuthenticatedTechnician(uid);
       debugPrint('Updating Service Coverage for UID: $uid');
 
       final docRef = _firestore.collection('technicians').doc(uid);

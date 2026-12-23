@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:galli_maps_package/galli_maps_package.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:fixio/model/emergency_request_model.dart';
@@ -10,6 +11,67 @@ import 'package:fixio/view/emergency/emergency_sos.dart';
 import 'package:fixio/viewmodel/emergency_viewmodel.dart';
 
 void main() {
+  testWidgets('manual map selection replaces the location only after confirm', (
+    tester,
+  ) async {
+    _setTestViewport(tester);
+    final viewModel = EmergencyViewModel(
+      emergencyRepository: _UnusedEmergencyRepository(),
+    );
+    final locationService = LocationService(
+      isLocationServiceEnabled: () async => true,
+      checkPermission: () async => LocationPermission.whileInUse,
+      requestPermission: () async => LocationPermission.whileInUse,
+      getCurrentPosition: (_) async => _position(27.7172, 85.3240),
+    );
+    var mapPickerCalled = false;
+    double? pickerInitialLatitude;
+    double? pickerInitialLongitude;
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<EmergencyViewModel>.value(
+        value: viewModel,
+        child: MaterialApp(
+          home: EmergencySosScreen(
+            locationService: locationService,
+            locationPicker: (_, initialCoordinates) async {
+              mapPickerCalled = true;
+              pickerInitialLatitude = initialCoordinates?.latitude;
+              pickerInitialLongitude = initialCoordinates?.longitude;
+              return const GalliPickedLocation(
+                latitude: 27.72,
+                longitude: 85.33,
+                name: 'Selected place',
+                address: '12 Sample Street',
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.ensureVisible(find.text('Share location'));
+    await tester.tap(find.text('Share location'));
+    await tester.pumpAndSettle();
+    expect(find.text('27.71720, 85.32400'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Choose on map'));
+    await tester.tap(find.text('Choose on map'));
+    await tester.pumpAndSettle();
+    expect(mapPickerCalled, isTrue);
+    expect(pickerInitialLatitude, closeTo(27.7172, 0.000001));
+    expect(pickerInitialLongitude, closeTo(85.3240, 0.000001));
+    expect(find.text('Confirm emergency location'), findsOneWidget);
+    expect(find.text('12 Sample Street\n\n27.72000, 85.33000'), findsOneWidget);
+    expect(find.text('27.71720, 85.32400'), findsOneWidget);
+
+    await tester.tap(find.text('Use this location'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('27.72000, 85.33000'), findsOneWidget);
+    expect(find.text('12 Sample Street'), findsOneWidget);
+  });
+
   testWidgets('shows actual coordinates after location sharing succeeds', (
     tester,
   ) async {
