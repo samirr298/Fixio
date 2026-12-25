@@ -118,4 +118,30 @@ class EarningsViewModel extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // Technician confirms cash payment received for authorized job (US-38)
+  Future<bool> confirmCashPayment({
+    required String paymentId,
+    required String technicianId,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _earningsService.confirmCashPayment(
+        paymentId: paymentId,
+        technicianId: technicianId,
+      );
+      await loadEarnings(technicianId);
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceAll('Exception: ', '');
+      debugPrint('CONFIRM CASH PAYMENT VM ERROR: $e');
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
 }

@@ -19,7 +19,7 @@ class FirestoreService {
 
   void _requireAuthenticatedOwner(String uid) {
     final currentId = _currentUserId();
-    if (currentId != null && currentId.isNotEmpty && currentId != uid) {
+    if (currentId == null || currentId.isEmpty || currentId != uid) {
       throw StateError('User profile access requires the authenticated user.');
     }
   }
@@ -58,9 +58,6 @@ class FirestoreService {
       return null;
     });
   }
-
-
-
 
   Future<void> updateUserData({
     required String uid,
@@ -102,14 +99,10 @@ class FirestoreService {
       debugPrint('DOCUMENT EMAIL: ${data['email']}');
       debugPrint('DOCUMENT ROLE: ${data['role']}');
 
-      await docRef.update({
-        'fullName': fullName.trim(),
-        'phone': phone.trim(),
-      });
+      await docRef.update({'fullName': fullName.trim(), 'phone': phone.trim()});
 
       debugPrint('PROFILE UPDATE SUCCESS');
       debugPrint('NEW NAME: ${fullName.trim()}');
-
     } catch (e, stackTrace) {
       debugPrint('========== PROFILE UPDATE FAILED ==========');
       debugPrint('ERROR: $e');
@@ -117,8 +110,6 @@ class FirestoreService {
       rethrow;
     }
   }
-
-
 
   Future<void> updateCustomerSettings({
     required String uid,

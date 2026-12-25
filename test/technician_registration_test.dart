@@ -39,6 +39,39 @@ void main() {
     },
   );
 
+  test(
+    'technician profile writes require the authenticated technician',
+    () async {
+      final service = TechnicianFirestoreService(
+        firestore: FakeFirebaseFirestore(),
+        currentUserId: () => 'tech-1',
+      );
+
+      await expectLater(
+        service.saveWorkingHours(
+          uid: 'tech-2',
+          workingHours: const {},
+          isAvailable: true,
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        service.updateTechnicianProfile('tech-2', {'name': 'Other'}),
+        throwsStateError,
+      );
+      await expectLater(
+        service.updateServiceCoverage(
+          uid: 'tech-2',
+          latitude: 27.7,
+          longitude: 85.3,
+          location: 'Service area',
+          serviceRadiusKm: 5,
+        ),
+        throwsStateError,
+      );
+    },
+  );
+
   test('registration validation rejects missing required fields', () {
     expect(
       () => _validTechnician(name: '').validateForRegistration(),

@@ -27,10 +27,26 @@ class EarningsRecordModel {
     this.notes,
   });
 
-  bool get isCompleted => paymentStatus.toLowerCase() == 'completed';
+  bool get isCompleted =>
+      paymentStatus.toLowerCase() == 'completed' ||
+      paymentStatus.toLowerCase() == 'paid';
+  bool get isCashConfirmed =>
+      paymentStatus.toLowerCase() == 'cash_confirmed';
+  bool get isPaid => isCompleted || isCashConfirmed;
   bool get isPending => paymentStatus.toLowerCase() == 'pending';
   bool get isRefunded => paymentStatus.toLowerCase() == 'refunded';
   bool get isFailed => paymentStatus.toLowerCase() == 'failed';
+
+  bool get isElectronicPayment {
+    final method = paymentMethod.toLowerCase();
+    return method.contains('wallet') ||
+        method.contains('card') ||
+        method.contains('esewa') ||
+        method.contains('online') ||
+        method.contains('digital');
+  }
+
+  bool get canConfirmCash => isPending && !isElectronicPayment;
 
   Map<String, dynamic> toMap() {
     return {
