@@ -11,6 +11,8 @@ class TechnicianDirectoryProfile {
     required this.experienceYears,
     required this.completedJobs,
     required this.distanceKm,
+    this.latitude,
+    this.longitude,
   });
 
   final String technicianId;
@@ -24,6 +26,8 @@ class TechnicianDirectoryProfile {
   final int? experienceYears;
   final int? completedJobs;
   final double? distanceKm;
+  final double? latitude;
+  final double? longitude;
 
   bool get isVerified => verificationStatus == 'approved';
 
@@ -66,6 +70,8 @@ class TechnicianDirectoryProfile {
     final serviceIds = map['serviceIds'];
     final rating = map['rating'];
     final distance = map['distanceKm'];
+    final latitude = map['latitude'];
+    final longitude = map['longitude'];
     return TechnicianDirectoryProfile(
       technicianId: map['technicianId'] is String
           ? map['technicianId'] as String
@@ -90,6 +96,8 @@ class TechnicianDirectoryProfile {
           ? map['completedJobs'] as int
           : null,
       distanceKm: distance is num ? distance.toDouble() : null,
+      latitude: latitude is num ? latitude.toDouble() : null,
+      longitude: longitude is num ? longitude.toDouble() : null,
     );
   }
 }

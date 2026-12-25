@@ -583,6 +583,9 @@ export async function cancelEmergencyRequest({
         updatedAt: serverTime,
       });
     }
+    transaction.delete(
+      requestRef.collection('tracking').doc('latest'),
+    );
 
     return {
       status: 'cancelled',

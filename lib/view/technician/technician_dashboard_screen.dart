@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
+import 'package:glassmorphism/glassmorphism.dart';
 import 'package:provider/provider.dart';
+import 'package:smart_shimmer_ui/smart_shimmer_ui.dart';
 
 import '../../model/emergency_request_model.dart';
 import '../../model/user_model.dart';
@@ -12,10 +15,12 @@ import '../emergency/emergency_request_stream.dart';
 import 'technician_booking_requests_screen.dart';
 import 'technician_emergency_history_screen.dart';
 import 'set_service_coverage_screen.dart';
-import '../profile/profile_screen.dart';
 import '../profile/notification_centre_action.dart';
 import '../../viewmodel/emergency_viewmodel.dart';
 import 'earnings_summary_screen.dart';
+import '../technician_profile/technician_profile_screen.dart';
+import '../../widgets/common/fixio_components.dart';
+import '../../widgets/technician/technician_availability_card.dart';
 
 class TechnicianDashboardScreen extends StatefulWidget {
   final UserModel user;
@@ -32,12 +37,22 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.user.isTechnician) {
+      return const Scaffold(
+        body: Center(
+          child: Text(
+            'This dashboard is only available to technician accounts.',
+          ),
+        ),
+      );
+    }
+
     final List<Widget> technicianScreens = [
       TechnicianHomeTab(user: widget.user),
       TechnicianRequestsTab(technicianId: widget.user.uid),
       TechnicianJobsTab(technicianId: widget.user.uid),
       TechnicianEarningsTab(user: widget.user),
-      ProfileScreen(user: widget.user),
+      TechnicianAccountProfileScreen(user: widget.user),
     ];
 
     return Scaffold(
@@ -54,72 +69,40 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
           ),
           const SizedBox(width: 4),
         ],
-        title: Row(
-          children: [
-            const Icon(Icons.handyman, color: Color(0xFF0066FF), size: 24),
-            const SizedBox(width: 8),
-            const Text(
-              'Fixio Pro',
-              style: TextStyle(
-                color: Color(0xFF0F172A),
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-            const Spacer(),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Text(
-                'Technician Mode',
-                style: TextStyle(
-                  color: Color(0xFFD97706),
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
+        title: const Text(
+          'Fixio Pro',
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
-      body: technicianScreens[_selectedIndex],
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        type: BottomNavigationBarType.fixed,
-        selectedItemColor: const Color(0xFF0066FF),
-        unselectedItemColor: const Color(0xFF64748B),
-        onTap: (index) {
+      body: IndexedStack(index: _selectedIndex, children: technicianScreens),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) {
           setState(() {
             _selectedIndex = index;
           });
         },
-        items: const [
-          BottomNavigationBarItem(
+        destinations: const [
+          NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
-            activeIcon: Icon(Icons.dashboard),
+            selectedIcon: Icon(Icons.dashboard_rounded),
             label: 'Dashboard',
           ),
-          BottomNavigationBarItem(
+          NavigationDestination(
             icon: Icon(Icons.notifications_active_outlined),
-            activeIcon: Icon(Icons.notifications_active),
             label: 'Requests',
           ),
-          BottomNavigationBarItem(
+          NavigationDestination(
             icon: Icon(Icons.work_outline),
-            activeIcon: Icon(Icons.work),
-            label: 'Work History',
+            selectedIcon: Icon(Icons.work_rounded),
+            label: 'Jobs',
           ),
-          BottomNavigationBarItem(
+          NavigationDestination(
             icon: Icon(Icons.account_balance_wallet_outlined),
-            activeIcon: Icon(Icons.account_balance_wallet),
             label: 'Earnings',
           ),
-          BottomNavigationBarItem(
+          NavigationDestination(
             icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
             label: 'Profile',
           ),
         ],
@@ -141,7 +124,7 @@ class TechnicianHomeTab extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(20),
+            width: double.infinity,
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [Color(0xFF0066FF), Color(0xFF0044BB)],
@@ -150,141 +133,164 @@ class TechnicianHomeTab extends StatelessWidget {
               ),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Hello, ${user.fullName}!',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
+            child: GlassmorphicContainer(
+              borderRadius: 20,
+              blur: 10,
+              border: 1,
+              linearGradient: const LinearGradient(
+                colors: [Color(0x33FFFFFF), Color(0x12FFFFFF)],
+              ),
+              borderGradient: const LinearGradient(
+                colors: [Color(0x66FFFFFF), Color(0x22FFFFFF)],
+              ),
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Hello, ${user.fullName}!',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Manage your availability & service requests in Kathmandu Valley.',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) =>
-                                const ManageSkillsServicesScreen(),
-                          ),
-                        );
-                      },
-                      icon: const Icon(
-                        Icons.edit_note,
-                        color: Color(0xFF0066FF),
-                        size: 18,
-                      ),
-                      label: const Text(
-                        'Skills & Services (US-29)',
-                        style: TextStyle(
-                          color: Color(0xFF0F172A),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => TechnicianEmergencyHistoryScreen(
-                              technicianId: user.uid,
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Manage your availability and incoming service requests.',
+                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const ManageSkillsServicesScreen(),
                             ),
+                          );
+                        },
+                        icon: const Icon(
+                          Icons.edit_note,
+                          color: Color(0xFF0066FF),
+                          size: 18,
+                        ),
+                        label: const Text(
+                          'Skills & services',
+                          style: TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
                           ),
-                        );
-                      },
-                      icon: const Icon(
-                        Icons.history_rounded,
-                        color: Color(0xFF0066FF),
-                        size: 18,
-                      ),
-                      label: const Text(
-                        'My Job History',
-                        style: TextStyle(
-                          color: Color(0xFF0F172A),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
                         ),
                       ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) =>
-                                SetServiceCoverageScreen(user: user),
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => TechnicianEmergencyHistoryScreen(
+                                technicianId: user.uid,
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(
+                          Icons.history_rounded,
+                          color: Color(0xFF0066FF),
+                          size: 18,
+                        ),
+                        label: const Text(
+                          'My Job History',
+                          style: TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
                           ),
-                        );
-                      },
-                      icon: const Icon(
-                        Icons.radar_rounded,
-                        color: Color(0xFF0066FF),
-                        size: 18,
-                      ),
-                      label: const Text(
-                        'Service Coverage (US-30)',
-                        style: TextStyle(
-                          color: Color(0xFF0F172A),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
                         ),
                       ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) =>
-                                const ManageWorkingHoursScreen(),
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  SetServiceCoverageScreen(user: user),
+                            ),
+                          );
+                        },
+                        icon: const Icon(
+                          Icons.radar_rounded,
+                          color: Color(0xFF0066FF),
+                          size: 18,
+                        ),
+                        label: const Text(
+                          'Service coverage',
+                          style: TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
                           ),
-                        );
-                      },
-                      icon: const Icon(
-                        Icons.access_time_rounded,
-                        color: Color(0xFF16A34A),
-                        size: 18,
-                      ),
-                      label: const Text(
-                        'Working Hours (US-31)',
-                        style: TextStyle(
-                          color: Color(0xFF0F172A),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
                         ),
                       ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const ManageWorkingHoursScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(
+                          Icons.access_time_rounded,
+                          color: Color(0xFF16A34A),
+                          size: 18,
+                        ),
+                        label: const Text(
+                          'Working hours',
+                          style: TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
+          const SizedBox(height: 24),
+          const Text(
+            'Your availability',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TechnicianAvailabilityCard(technicianId: user.uid),
           const SizedBox(height: 24),
           const Text(
             'Quick Overview',
@@ -300,7 +306,7 @@ class TechnicianHomeTab extends StatelessWidget {
               leading: Icon(Icons.emergency_outlined),
               title: Text('Emergency assignments'),
               subtitle: Text(
-                'View real assigned emergency jobs in the Requests tab.',
+                'Emergency and service requests are listed in the Requests tab.',
               ),
             ),
           ),
@@ -352,7 +358,13 @@ class TechnicianRequestsTab extends StatelessWidget {
                       );
                     }
                     if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator());
+                      return ListView(
+                        children: const [
+                          SmartShimmerListTile(),
+                          SmartShimmerListTile(),
+                          SmartShimmerListTile(),
+                        ],
+                      );
                     }
 
                     final requests =
@@ -377,22 +389,32 @@ class TechnicianRequestsTab extends StatelessWidget {
                           });
                     if (requests.isEmpty) {
                       return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text(
-                            'No emergency jobs are currently assigned to you.',
-                            textAlign: TextAlign.center,
-                          ),
+                        child: FixioEmptyState(
+                          icon: Icons.assignment_outlined,
+                          title: 'No active emergency jobs',
+                          message: 'New assignments will appear here when they are sent to you.',
                         ),
                       );
                     }
-                    return ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: requests.length,
-                      itemBuilder: (context, index) => _EmergencyJobCard(
-                        key: ValueKey(requests[index].id),
-                        request: requests[index],
-                        locationService: locationService,
+                    return AnimationLimiter(
+                      child: ListView.builder(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: requests.length,
+                        itemBuilder: (context, index) =>
+                            AnimationConfiguration.staggeredList(
+                              position: index,
+                              duration: const Duration(milliseconds: 350),
+                              child: SlideAnimation(
+                                verticalOffset: 20,
+                                child: FadeInAnimation(
+                                  child: _EmergencyJobCard(
+                                    key: ValueKey(requests[index].id),
+                                    request: requests[index],
+                                    locationService: locationService,
+                                  ),
+                                ),
+                              ),
+                            ),
                       ),
                     );
                   },

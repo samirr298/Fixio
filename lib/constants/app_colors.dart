@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 /// Centralized application color palette matching Fixio's design system.
 class AppColors {
   // Primary Brand Colors
-  static const Color primary = Color(0xFF0066FF);
-  static const Color primaryDark = Color(0xFF0044BB);
+  static const Color primary = Color(0xFF2563EB);
+  static const Color primaryDark = Color(0xFF1D4ED8);
   static const Color primaryLight = Color(0xFFEFF6FF);
   static const Color primaryBorder = Color(0xFFBFDBFE);
 
