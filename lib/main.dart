@@ -20,12 +20,14 @@ import 'package:fixio/services/firestore_service.dart';
 import 'package:fixio/services/service_firestore_service.dart';
 import 'package:fixio/services/technician_profile_functions_service.dart';
 import 'package:fixio/view/authentication/auth_wrapper.dart';
+import 'package:fixio/view/technician/request_withdrawal_screen.dart';
 import 'package:fixio/viewmodel/auth_viewmodel.dart';
 import 'package:fixio/viewmodel/booking_viewmodel.dart';
 import 'package:fixio/viewmodel/categories_viewmodel.dart';
 import 'package:fixio/viewmodel/earnings_viewmodel.dart';
 import 'package:fixio/viewmodel/emergency_viewmodel.dart';
 import 'package:fixio/viewmodel/favourite_viewmodel.dart';
+import 'package:fixio/viewmodel/withdrawal_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -78,73 +80,76 @@ void main() async {
       value: appearance,
       child: MultiProvider(
         providers: [
-        Provider<FixioApiClient>(
-          create: (_) => FixioApiClient(),
-          dispose: (_, apiClient) => apiClient.close(),
-        ),
-        Provider<UserRepository>(
-          create: (_) => UserRepositoryImpl(FirestoreService()),
-        ),
-        Provider<BookingRepository>(
-          create: (_) => BookingRepositoryImpl(BookingFirestoreService()),
-        ),
-        Provider<EmergencyRepository>(
-          create: (context) => EmergencyRepositoryImpl(
-            EmergencyFirestoreService(
-              apiClient: context.read<FixioApiClient>(),
+          Provider<FixioApiClient>(
+            create: (_) => FixioApiClient(),
+            dispose: (_, apiClient) => apiClient.close(),
+          ),
+          Provider<UserRepository>(
+            create: (_) => UserRepositoryImpl(FirestoreService()),
+          ),
+          Provider<BookingRepository>(
+            create: (_) => BookingRepositoryImpl(BookingFirestoreService()),
+          ),
+          Provider<EmergencyRepository>(
+            create: (context) => EmergencyRepositoryImpl(
+              EmergencyFirestoreService(
+                apiClient: context.read<FixioApiClient>(),
+              ),
             ),
           ),
-        ),
-        Provider<FavouriteRepository>(
-          create: (context) => FavouriteRepositoryImpl(
-            FavouriteFirestoreService(
+          Provider<FavouriteRepository>(
+            create: (context) => FavouriteRepositoryImpl(
+              FavouriteFirestoreService(
+                profileFunctionsService: TechnicianProfileFunctionsService(
+                  apiClient: context.read<FixioApiClient>(),
+                ),
+              ),
+            ),
+          ),
+          Provider<ServiceRepository>(
+            create: (_) => ServiceRepositoryImpl(ServiceFirestoreService()),
+          ),
+          Provider<AuthViewModel>(
+            create: (context) =>
+                AuthViewModel(userRepository: context.read<UserRepository>()),
+          ),
+          ChangeNotifierProvider<CategoryViewModel>(
+            create: (_) => CategoryViewModel()..loadCategories(),
+          ),
+          Provider<TechnicianRepository>(
+            create: (context) => TechnicianRepositoryImpl(
+              TechnicianFirestoreService(),
               profileFunctionsService: TechnicianProfileFunctionsService(
                 apiClient: context.read<FixioApiClient>(),
               ),
             ),
           ),
-        ),
-        Provider<ServiceRepository>(
-          create: (_) => ServiceRepositoryImpl(ServiceFirestoreService()),
-        ),
-        Provider<AuthViewModel>(
-          create: (context) =>
-              AuthViewModel(userRepository: context.read<UserRepository>()),
-        ),
-        ChangeNotifierProvider<CategoryViewModel>(
-          create: (_) => CategoryViewModel()..loadCategories(),
-        ),
-        Provider<TechnicianRepository>(
-          create: (context) => TechnicianRepositoryImpl(
-            TechnicianFirestoreService(),
-            profileFunctionsService: TechnicianProfileFunctionsService(
-              apiClient: context.read<FixioApiClient>(),
+          ChangeNotifierProvider<TechnicianViewModel>(
+            create: (context) => TechnicianViewModel(
+              technicianRepository: context.read<TechnicianRepository>(),
             ),
           ),
-        ),
-        ChangeNotifierProvider<TechnicianViewModel>(
-          create: (context) => TechnicianViewModel(
-            technicianRepository: context.read<TechnicianRepository>(),
+          ChangeNotifierProvider<BookingViewModel>(
+            create: (context) => BookingViewModel(
+              bookingRepository: context.read<BookingRepository>(),
+            ),
           ),
-        ),
-        ChangeNotifierProvider<BookingViewModel>(
-          create: (context) => BookingViewModel(
-            bookingRepository: context.read<BookingRepository>(),
+          ChangeNotifierProvider<EmergencyViewModel>(
+            create: (context) => EmergencyViewModel(
+              emergencyRepository: context.read<EmergencyRepository>(),
+            ),
           ),
-        ),
-        ChangeNotifierProvider<EmergencyViewModel>(
-          create: (context) => EmergencyViewModel(
-            emergencyRepository: context.read<EmergencyRepository>(),
+          ChangeNotifierProvider<FavouriteViewModel>(
+            create: (context) => FavouriteViewModel(
+              favouriteRepository: context.read<FavouriteRepository>(),
+            ),
           ),
-        ),
-        ChangeNotifierProvider<FavouriteViewModel>(
-          create: (context) => FavouriteViewModel(
-            favouriteRepository: context.read<FavouriteRepository>(),
+          ChangeNotifierProvider<EarningsViewModel>(
+            create: (_) => EarningsViewModel(),
           ),
-        ),
-        ChangeNotifierProvider<EarningsViewModel>(
-          create: (_) => EarningsViewModel(),
-        ),
+          ChangeNotifierProvider<WithdrawalViewModel>(
+            create: (_) => WithdrawalViewModel(),
+          ),
         ],
         child: const MyApp(),
       ),
