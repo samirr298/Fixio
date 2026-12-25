@@ -95,4 +95,19 @@ class TechnicianRepositoryImpl implements TechnicianRepository {
       serviceRadiusKm: serviceRadiusKm,
     );
   }
+
+  @override
+  Future<void> saveServicePricing({
+    required String uid,
+    required double hourlyRate,
+    required double calloutFee,
+    required Map<String, double> serviceRates,
+  }) {
+    return _firestoreService.saveServicePricing(
+      uid: uid,
+      hourlyRate: hourlyRate,
+      calloutFee: calloutFee,
+      serviceRates: serviceRates,
+    );
+  }
 }

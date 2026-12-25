@@ -199,4 +199,47 @@ class TechnicianFirestoreService {
       rethrow;
     }
   }
+
+  // US-41: Save or update service pricing records
+  Future<void> saveServicePricing({
+    required String uid,
+    required double hourlyRate,
+    required double calloutFee,
+    required Map<String, double> serviceRates,
+  }) async {
+    try {
+      if (hourlyRate < 0 || !hourlyRate.isFinite) {
+        throw ArgumentError('Hourly rate cannot be negative or infinite.');
+      }
+      if (calloutFee < 0 || !calloutFee.isFinite) {
+        throw ArgumentError('Callout fee cannot be negative or infinite.');
+      }
+      for (final entry in serviceRates.entries) {
+        if (entry.value < 0 || !entry.value.isFinite) {
+          throw ArgumentError(
+            'Service rate for "${entry.key}" cannot be negative.',
+          );
+        }
+      }
+
+      debugPrint('Saving service pricing for UID: $uid');
+
+      final data = <String, dynamic>{
+        'hourlyRate': hourlyRate,
+        'calloutFee': calloutFee,
+        'serviceRates': serviceRates,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      await _firestore
+          .collection('technicians')
+          .doc(uid)
+          .set(data, SetOptions(merge: true));
+
+      debugPrint('Service pricing successfully saved to technicians/$uid');
+    } catch (e) {
+      debugPrint('SAVE SERVICE PRICING FIRESTORE ERROR: $e');
+      rethrow;
+    }
+  }
 }

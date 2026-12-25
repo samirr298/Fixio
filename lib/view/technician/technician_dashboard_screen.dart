@@ -15,7 +15,10 @@ import '../emergency/emergency_request_stream.dart';
 import 'technician_booking_requests_screen.dart';
 import 'technician_emergency_history_screen.dart';
 import 'set_service_coverage_screen.dart';
+import 'set_service_pricing_screen.dart';
+import 'technician_upcoming_jobs_screen.dart';
 import '../profile/notification_centre_action.dart';
+import '../profile/profile_screen.dart';
 import '../../viewmodel/emergency_viewmodel.dart';
 import 'earnings_summary_screen.dart';
 import '../technician_profile/technician_profile_screen.dart';
@@ -50,7 +53,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
     final List<Widget> technicianScreens = [
       TechnicianHomeTab(user: widget.user),
       TechnicianRequestsTab(technicianId: widget.user.uid),
-      TechnicianJobsTab(technicianId: widget.user.uid),
+      TechnicianUpcomingJobsScreen(technicianId: widget.user.uid),
       TechnicianEarningsTab(user: widget.user),
       TechnicianAccountProfileScreen(user: widget.user),
     ];
@@ -274,23 +277,39 @@ class TechnicianHomeTab extends StatelessWidget {
                           backgroundColor: Colors.white,
                         ),
                       ),
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const SetServicePricingScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(
+                          Icons.payments_rounded,
+                          color: Color(0xFFD97706),
+                          size: 18,
+                        ),
+                        label: const Text(
+                          'Service Pricing (US-41)',
+                          style: TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                        ),
+                      ),
                     ],
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 24),
-          const Text(
-            'Your availability',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TechnicianAvailabilityCard(technicianId: user.uid),
           const SizedBox(height: 24),
           const Text(
             'Quick Overview',
@@ -306,7 +325,7 @@ class TechnicianHomeTab extends StatelessWidget {
               leading: Icon(Icons.emergency_outlined),
               title: Text('Emergency assignments'),
               subtitle: Text(
-                'Emergency and service requests are listed in the Requests tab.',
+                'View real assigned emergency jobs in the Requests tab.',
               ),
             ),
           ),
@@ -328,103 +347,62 @@ class TechnicianRequestsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Column(
-        children: [
-          const TabBar(
-            tabs: [
-              Tab(text: 'Emergency SOS'),
-              Tab(text: 'Service Bookings'),
-            ],
-          ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                StreamBuilder<List<EmergencyRequestModel>>(
-                  stream: context
-                      .read<EmergencyViewModel>()
-                      .watchTechnicianEmergencyRequests(technicianId),
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text(
-                            'Unable to load assigned emergency jobs.',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      );
-                    }
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return ListView(
-                        children: const [
-                          SmartShimmerListTile(),
-                          SmartShimmerListTile(),
-                          SmartShimmerListTile(),
-                        ],
-                      );
-                    }
-
-                    final requests =
-                        (snapshot.data ?? const <EmergencyRequestModel>[])
-                            .where(
-                              (request) =>
-                                  request.assignedTechnicianId ==
-                                      technicianId &&
-                                  !const {
-                                    'completed',
-                                    'cancelled',
-                                  }.contains(request.status.toLowerCase()),
-                            )
-                            .toList()
-                          ..sort((left, right) {
-                            final leftTime = left.assignedAt ?? left.createdAt;
-                            final rightTime =
-                                right.assignedAt ?? right.createdAt;
-                            if (leftTime == null) return 1;
-                            if (rightTime == null) return -1;
-                            return rightTime.compareTo(leftTime);
-                          });
-                    if (requests.isEmpty) {
-                      return const Center(
-                        child: FixioEmptyState(
-                          icon: Icons.assignment_outlined,
-                          title: 'No active emergency jobs',
-                          message: 'New assignments will appear here when they are sent to you.',
-                        ),
-                      );
-                    }
-                    return AnimationLimiter(
-                      child: ListView.builder(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: requests.length,
-                        itemBuilder: (context, index) =>
-                            AnimationConfiguration.staggeredList(
-                              position: index,
-                              duration: const Duration(milliseconds: 350),
-                              child: SlideAnimation(
-                                verticalOffset: 20,
-                                child: FadeInAnimation(
-                                  child: _EmergencyJobCard(
-                                    key: ValueKey(requests[index].id),
-                                    request: requests[index],
-                                    locationService: locationService,
-                                  ),
-                                ),
-                              ),
-                            ),
-                      ),
-                    );
-                  },
-                ),
-                TechnicianBookingRequestsScreen(technicianId: technicianId),
-              ],
+    return StreamBuilder<List<EmergencyRequestModel>>(
+      stream: context
+          .read<EmergencyViewModel>()
+          .watchTechnicianEmergencyRequests(technicianId),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'Unable to load assigned emergency jobs: ${snapshot.error}',
+                textAlign: TextAlign.center,
+              ),
             ),
+          );
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final requests =
+            (snapshot.data ?? const <EmergencyRequestModel>[])
+                .where(
+                  (request) =>
+                      request.assignedTechnicianId == technicianId &&
+                      request.status != 'cancelled',
+                )
+                .toList()
+              ..sort((left, right) {
+                final leftTime = left.assignedAt ?? left.createdAt;
+                final rightTime = right.assignedAt ?? right.createdAt;
+                if (leftTime == null) return 1;
+                if (rightTime == null) return -1;
+                return rightTime.compareTo(leftTime);
+              });
+        if (requests.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'No emergency jobs are currently assigned to you.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: requests.length,
+          itemBuilder: (context, index) => _EmergencyJobCard(
+            key: ValueKey(requests[index].id),
+            request: requests[index],
+            locationService: locationService,
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -770,47 +748,16 @@ class _EmergencyJobCardState extends State<_EmergencyJobCard>
       status == 'completed' || status == 'cancelled';
 }
 
-class TechnicianJobsTab extends StatelessWidget {
-  const TechnicianJobsTab({super.key, required this.technicianId});
-
-  final String technicianId;
+class TechnicianEarningsTab extends StatelessWidget {
+  const TechnicianEarningsTab({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Column(
-        children: [
-          const TabBar(
-            tabs: [
-              Tab(text: 'Emergency SOS'),
-              Tab(text: 'Service bookings'),
-            ],
-          ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                TechnicianEmergencyHistoryScreen(
-                  technicianId: technicianId,
-                  embedded: true,
-                ),
-                TechnicianBookingHistoryScreen(technicianId: technicianId),
-              ],
-            ),
-          ),
-        ],
+    return const Center(
+      child: Text(
+        'Technician Earnings & Payout History',
+        style: TextStyle(color: Color(0xFF64748B)),
       ),
     );
-  }
-}
-
-class TechnicianEarningsTab extends StatelessWidget {
-  final UserModel? user;
-
-  const TechnicianEarningsTab({super.key, this.user});
-
-  @override
-  Widget build(BuildContext context) {
-    return EarningsSummaryScreen(user: user);
   }
 }

@@ -33,6 +33,11 @@ class Technician {
   // Working Hours (US-31)
   final Map<String, dynamic> workingHours;
 
+  // Service Pricing (US-41)
+  final double hourlyRate;
+  final double calloutFee;
+  final Map<String, double> serviceRates;
+
   // Location and coverage (0.0 if missing/invalid to prevent silent fake Kathmandu coordinates)
   final double latitude;
   final double longitude;
@@ -66,12 +71,16 @@ class Technician {
     this.hasAvailabilityData = true,
     this.activeEmergencyRequestId,
     Map<String, dynamic>? workingHours,
+    this.hourlyRate = 0.0,
+    this.calloutFee = 0.0,
+    Map<String, double>? serviceRates,
     double? latitude,
     double? longitude,
     double? serviceRadiusKm,
     this.createdAt,
     this.updatedAt,
-  }) : latitude = latitude ?? 0.0,
+  }) : serviceRates = serviceRates ?? const {},
+       latitude = latitude ?? 0.0,
        hasLocationData = hasLocationData ?? location.trim().isNotEmpty,
        longitude = longitude ?? 0.0,
        serviceRadiusKm = serviceRadiusKm ?? 0.0,
@@ -177,6 +186,47 @@ class Technician {
       hasAvailabilityData: hasAvailabilityData,
       activeEmergencyRequestId: activeEmergencyRequestId,
       workingHours: workingHours,
+      hourlyRate: hourlyRate,
+      calloutFee: calloutFee,
+      serviceRates: serviceRates,
+      latitude: _hasConfiguredCoordinates ? latitude : null,
+      longitude: _hasConfiguredCoordinates ? longitude : null,
+      serviceRadiusKm: _hasConfiguredServiceRadius ? serviceRadiusKm : null,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+    );
+  }
+
+  Technician copyWithServicePricing({
+    required double newHourlyRate,
+    required double newCalloutFee,
+    required Map<String, double> newServiceRates,
+  }) {
+    return Technician(
+      id: id,
+      name: name,
+      phone: phone,
+      serviceIds: serviceIds,
+      workType: workType,
+      location: location,
+      rating: rating,
+      reviewCount: reviewCount,
+      experienceYears: experienceYears,
+      completedJobs: completedJobs,
+      verificationStatus: verificationStatus,
+      isAvailable: isAvailable,
+      hasLocationData: hasLocationData,
+      hasRatingData: hasRatingData,
+      hasReviewCountData: hasReviewCountData,
+      hasExperienceData: hasExperienceData,
+      hasCompletedJobsData: hasCompletedJobsData,
+      hasVerificationStatusData: hasVerificationStatusData,
+      hasAvailabilityData: hasAvailabilityData,
+      activeEmergencyRequestId: activeEmergencyRequestId,
+      workingHours: workingHours,
+      hourlyRate: newHourlyRate,
+      calloutFee: newCalloutFee,
+      serviceRates: newServiceRates,
       latitude: _hasConfiguredCoordinates ? latitude : null,
       longitude: _hasConfiguredCoordinates ? longitude : null,
       serviceRadiusKm: _hasConfiguredServiceRadius ? serviceRadiusKm : null,
@@ -210,6 +260,9 @@ class Technician {
       'phone': phone,
       'serviceIds': serviceIds,
       'workingHours': workingHours,
+      'hourlyRate': hourlyRate,
+      'calloutFee': calloutFee,
+      'serviceRates': serviceRates,
     };
     if (workType.trim().isNotEmpty) map['workType'] = workType;
     if (hasLocationData && location.trim().isNotEmpty) {
@@ -246,6 +299,18 @@ class Technician {
     final verificationStatus = map['verificationStatus'];
     final isAvailable = map['isAvailable'];
     final location = map['location'];
+    final hourlyRate = map['hourlyRate'];
+    final calloutFee = map['calloutFee'];
+    final rawServiceRates = map['serviceRates'];
+
+    Map<String, double> parsedServiceRates = {};
+    if (rawServiceRates is Map) {
+      rawServiceRates.forEach((key, value) {
+        if (key is String && value is num) {
+          parsedServiceRates[key] = value.toDouble();
+        }
+      });
+    }
 
     return Technician(
       id: id,
@@ -269,6 +334,9 @@ class Technician {
       hasVerificationStatusData: verificationStatus is String,
       isAvailable: isAvailable is bool ? isAvailable : false,
       hasAvailabilityData: isAvailable is bool,
+      hourlyRate: hourlyRate is num ? hourlyRate.toDouble() : 0.0,
+      calloutFee: calloutFee is num ? calloutFee.toDouble() : 0.0,
+      serviceRates: parsedServiceRates,
       activeEmergencyRequestId:
           map['activeEmergencyRequestId'] is String &&
               (map['activeEmergencyRequestId'] as String).trim().isNotEmpty
