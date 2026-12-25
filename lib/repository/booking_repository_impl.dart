@@ -71,4 +71,17 @@ class BookingRepositoryImpl implements BookingRepository {
   Future<Map<String, dynamic>> acceptBookingOffer(String bookingId) {
     return _firestoreService.acceptBookingOffer(bookingId);
   }
+
+  @override
+  Future<void> reportSchedulingConflict({
+    required String bookingId,
+    required String technicianId,
+    required String reason,
+  }) {
+    return _firestoreService.reportSchedulingConflict(
+      bookingId: bookingId,
+      technicianId: technicianId,
+      reason: reason,
+    );
+  }
 }

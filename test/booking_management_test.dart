@@ -703,4 +703,11 @@ class _FailingCancellationRepository implements BookingRepository {
     String bookingId,
     String status,
   ) async {}
+
+  @override
+  Future<void> reportSchedulingConflict({
+    required String bookingId,
+    required String technicianId,
+    required String reason,
+  }) async {}
 }

@@ -555,4 +555,56 @@ class BookingFirestoreService {
       rethrow;
     }
   }
+
+  // US-43: Report Scheduling Conflict (Technician)
+  Future<void> reportSchedulingConflict({
+    required String bookingId,
+    required String technicianId,
+    required String reason,
+  }) async {
+    if (bookingId.trim().isEmpty || technicianId.trim().isEmpty) {
+      throw ArgumentError('Booking ID and Technician ID are required.');
+    }
+    if (reason.trim().isEmpty) {
+      throw ArgumentError('A scheduling conflict explanation is required.');
+    }
+
+    final authenticatedTechId = _currentUserId();
+    if (authenticatedTechId == null || authenticatedTechId != technicianId) {
+      throw StateError('Technician authentication is required.');
+    }
+
+    try {
+      final bookingRef = _firestore.collection('bookings').doc(bookingId);
+      final bookingSnap = await bookingRef.get();
+      if (!bookingSnap.exists || bookingSnap.data() == null) {
+        throw StateError('Booking was not found.');
+      }
+      final booking = BookingModel.fromMap(bookingSnap.id, bookingSnap.data()!);
+      if (booking.assignedTechnicianId != technicianId) {
+        throw StateError('This booking is not assigned to you.');
+      }
+
+      // Update booking with conflict metadata (original appointment remains authoritative)
+      await bookingRef.update({
+        'schedulingConflictReason': reason.trim(),
+        'schedulingConflictStatus': 'pending_review',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      // Record scheduling conflict in collection 'scheduling_conflicts' for support/customer workflow
+      await _firestore.collection('scheduling_conflicts').add({
+        'bookingId': bookingId,
+        'technicianId': technicianId,
+        'customerId': booking.customerId,
+        'serviceTitle': booking.serviceTitle.isNotEmpty ? booking.serviceTitle : booking.serviceName,
+        'reason': reason.trim(),
+        'status': 'pending_review',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      debugPrint('REPORT SCHEDULING CONFLICT ERROR: $e');
+      rethrow;
+    }
+  }
 }

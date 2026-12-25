@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../model/booking_model.dart';
 import '../../viewmodel/booking_viewmodel.dart';
 import '../booking/history_date_filter.dart';
+import 'review_job_details_screen.dart';
 
 class TechnicianBookingRequestsScreen extends StatelessWidget {
   const TechnicianBookingRequestsScreen({
@@ -321,67 +322,89 @@ class _BookingRequestCardState extends State<_BookingRequestCard> {
               : const Color(0xFFD1FAE5),
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              serviceTitle.isEmpty ? 'Service booking' : serviceTitle,
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w800),
+      child: InkWell(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => ReviewJobDetailsScreen(booking: booking),
             ),
-            const SizedBox(height: 9),
-            _BookingDetail(
-              icon: Icons.calendar_month_outlined,
-              text: appointment,
-            ),
-            _BookingDetail(
-              icon: Icons.person_outline,
-              text: booking.customerName.isEmpty
-                  ? 'Customer details unavailable'
-                  : booking.customerName,
-            ),
-            _BookingDetail(
-              icon: Icons.location_on_outlined,
-              text: booking.address.isEmpty
-                  ? 'Service address unavailable'
-                  : booking.address,
-            ),
-            if (booking.description.trim().isNotEmpty)
-              _BookingDetail(
-                icon: Icons.notes_rounded,
-                text: booking.description,
+          );
+        },
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      serviceTitle.isEmpty ? 'Service booking' : serviceTitle,
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const Text(
+                    'View details →',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF2563EB), fontWeight: FontWeight.w600),
+                  ),
+                ],
               ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _isUpdating ? null : _updateBooking,
-                icon: _isUpdating
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
+              const SizedBox(height: 9),
+              _BookingDetail(
+                icon: Icons.calendar_month_outlined,
+                text: appointment,
+              ),
+              _BookingDetail(
+                icon: Icons.person_outline,
+                text: booking.customerName.isEmpty
+                    ? 'Customer details unavailable'
+                    : booking.customerName,
+              ),
+              _BookingDetail(
+                icon: Icons.location_on_outlined,
+                text: booking.address.isEmpty
+                    ? 'Service address unavailable'
+                    : booking.address,
+              ),
+              if (booking.description.trim().isNotEmpty)
+                _BookingDetail(
+                  icon: Icons.notes_rounded,
+                  text: booking.description,
+                ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _isUpdating ? null : _updateBooking,
+                  icon: _isUpdating
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Icon(
+                          widget.isOffer || widget.booking.status == 'assigned'
+                              ? Icons.check_rounded
+                              : Icons.task_alt_rounded,
                         ),
-                      )
-                    : Icon(
-                        widget.isOffer || widget.booking.status == 'assigned'
-                            ? Icons.check_rounded
-                            : Icons.task_alt_rounded,
-                      ),
-                label: Text(
-                  _isUpdating
-                      ? 'Please wait'
-                      : widget.isOffer || widget.booking.status == 'assigned'
-                      ? 'Accept booking'
-                      : 'Mark completed',
+                  label: Text(
+                    _isUpdating
+                        ? 'Please wait'
+                        : widget.isOffer || widget.booking.status == 'assigned'
+                        ? 'Accept booking'
+                        : 'Mark completed',
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

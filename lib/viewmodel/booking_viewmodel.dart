@@ -234,4 +234,31 @@ class BookingViewModel extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Future<bool> reportSchedulingConflict({
+    required String bookingId,
+    required String technicianId,
+    required String reason,
+  }) async {
+    errorMessage = null;
+    isLoading = true;
+    notifyListeners();
+    try {
+      await bookingRepository.reportSchedulingConflict(
+        bookingId: bookingId,
+        technicianId: technicianId,
+        reason: reason,
+      );
+      return true;
+    } catch (error) {
+      errorMessage = error is FixioApiException
+          ? error.message
+          : error.toString().replaceAll('Exception: ', '');
+      debugPrint('REPORT SCHEDULING CONFLICT VM ERROR: $error');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
 }
