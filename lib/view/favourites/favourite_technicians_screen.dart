@@ -1,11 +1,15 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:smart_shimmer_ui/smart_shimmer_ui.dart';
 
 import '../../model/favourite_technician_entry.dart';
 import '../../model/technician_directory_profile.dart';
+import '../../model/user_model.dart';
 import '../../utils/service_id_helper.dart';
+import '../../viewmodel/auth_viewmodel.dart';
 import '../../viewmodel/favourite_viewmodel.dart';
+import '../../widgets/common/fixio_components.dart';
 import '../booking/booking_screen.dart';
 import '../technician_profile/technician_profile_screen.dart';
 
@@ -22,17 +26,16 @@ class _FavouriteTechniciansScreenState
   final TextEditingController _searchController = TextEditingController();
   String? _customerId;
   Stream<List<FavouriteTechnicianEntry>>? _favouritesStream;
+  late final Future<UserModel?> _accountFuture;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != _customerId) {
-      _customerId = uid;
-      _favouritesStream = uid == null
-          ? null
-          : context.read<FavouriteViewModel>().watchFavouriteTechnicians(uid);
-    }
+    _customerId = uid;
+    _accountFuture = uid == null
+        ? Future<UserModel?>.value()
+        : context.read<AuthViewModel>().getUserProfile(uid);
   }
 
   @override
@@ -56,94 +59,134 @@ class _FavouriteTechniciansScreenState
     final customerId = _customerId;
     return Scaffold(
       appBar: AppBar(title: const Text('Saved Technicians')),
-      body: customerId == null
-          ? const _MessageState(
+      body: FutureBuilder<UserModel?>(
+        future: _accountFuture,
+        builder: (context, accountSnapshot) {
+          if (accountSnapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (accountSnapshot.hasError) {
+            return const _MessageState(
+              icon: Icons.error_outline,
+              message: 'Unable to verify this account.',
+            );
+          }
+          if (customerId == null) {
+            return const _MessageState(
               icon: Icons.lock_outline,
               message: 'Log in to view your saved technicians.',
-            )
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: 'Search saved technicians',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchController.text.isEmpty
-                          ? null
-                          : IconButton(
-                              onPressed: () {
+            );
+          }
+          if (accountSnapshot.data?.isCustomer != true) {
+            return const _MessageState(
+              icon: Icons.lock_outline,
+              message: 'Saved technicians are available to customer accounts.',
+            );
+          }
+          _favouritesStream ??= context
+              .read<FavouriteViewModel>()
+              .watchFavouriteTechnicians(customerId);
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'Search saved technicians',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() {});
+                            },
+                            icon: const Icon(Icons.clear),
+                          ),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: StreamBuilder<List<FavouriteTechnicianEntry>>(
+                  stream: _favouritesStream,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return ListView(
+                        children: const [
+                          SmartShimmerListTile(),
+                          SmartShimmerListTile(),
+                          SmartShimmerListTile(),
+                        ],
+                      );
+                    }
+                    if (snapshot.hasError) {
+                      return _MessageState(
+                        icon: Icons.error_outline,
+                        message: 'Unable to load saved technicians.',
+                        actionLabel: 'Retry',
+                        onAction: _retry,
+                      );
+                    }
+                    final query = _searchController.text.trim().toLowerCase();
+                    final entries = (snapshot.data ?? []).where((entry) {
+                      final technician = entry.technician;
+                      if (technician == null) {
+                        return query.isEmpty ||
+                            entry.technicianId.toLowerCase().contains(query);
+                      }
+                      if (query.isEmpty) return true;
+                      final serviceNames = technician.serviceIds
+                          .map(
+                            (id) =>
+                                ServiceIdHelper.canonicalTradeNames[id] ?? id,
+                          )
+                          .join(' ')
+                          .toLowerCase();
+                      return technician.name.toLowerCase().contains(query) ||
+                          serviceNames.contains(query);
+                    }).toList();
+                    if (entries.isEmpty) {
+                      final hasQuery = query.isNotEmpty;
+                      return FixioEmptyState(
+                        icon: Icons.favorite_border,
+                        title: hasQuery
+                            ? 'No matches found'
+                            : 'No saved technicians yet',
+                        message: hasQuery ? 'Try another name or service.' : 'Save trusted technicians to find them here later.',
+                        animationAsset: 'assets/animations/fixio_empty.json',
+                        actionLabel: hasQuery ? 'Clear search' : null,
+                        onAction: hasQuery
+                            ? () {
                                 _searchController.clear();
                                 setState(() {});
-                              },
-                              icon: const Icon(Icons.clear),
-                            ),
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: StreamBuilder<List<FavouriteTechnicianEntry>>(
-                    stream: _favouritesStream,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      if (snapshot.hasError) {
-                        return _MessageState(
-                          icon: Icons.error_outline,
-                          message: 'Unable to load saved technicians.',
-                          actionLabel: 'Retry',
-                          onAction: _retry,
-                        );
-                      }
-                      final query = _searchController.text.trim().toLowerCase();
-                      final entries = (snapshot.data ?? []).where((entry) {
-                        final technician = entry.technician;
-                        if (technician == null) {
-                          return query.isEmpty ||
-                              entry.technicianId.toLowerCase().contains(query);
-                        }
-                        if (query.isEmpty) return true;
-                        final serviceNames = technician.serviceIds
-                            .map(
-                              (id) =>
-                                  ServiceIdHelper.canonicalTradeNames[id] ?? id,
-                            )
-                            .join(' ')
-                            .toLowerCase();
-                        return technician.name.toLowerCase().contains(query) ||
-                            serviceNames.contains(query);
-                      }).toList();
-                      if (entries.isEmpty) {
-                        return _MessageState(
-                          icon: Icons.favorite_border,
-                          message: (snapshot.data ?? []).isEmpty
-                              ? 'You have no saved technicians yet.'
-                              : 'No saved technicians match your search.',
-                        );
-                      }
-                      return ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        itemCount: entries.length,
-                        itemBuilder: (context, index) {
-                          final entry = entries[index];
-                          final technician = entry.technician;
-                          return technician == null
-                              ? _unavailableTechnicianCard(
-                                  customerId,
-                                  entry.technicianId,
-                                )
-                              : _technicianCard(customerId, technician);
-                        },
+                              }
+                            : null,
                       );
-                    },
-                  ),
+                    }
+                    return ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      itemCount: entries.length,
+                      itemBuilder: (context, index) {
+                        final entry = entries[index];
+                        final technician = entry.technician;
+                        return technician == null
+                            ? _unavailableTechnicianCard(
+                                customerId,
+                                entry.technicianId,
+                              )
+                            : _technicianCard(customerId, technician);
+                      },
+                    );
+                  },
                 ),
-              ],
-            ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 

@@ -1,18 +1,35 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:galli_maps_package/galli_maps_package.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:provider/provider.dart';
 
+import '../../constants/app_config.dart';
 import '../../model/emergency_request_model.dart';
+import '../../model/technician_directory_profile.dart';
+import '../../repository/technician_repository.dart';
 import '../../services/firestore_service.dart';
 import '../../services/location_service.dart';
+import '../../utils/emergency_category_mapper.dart';
 import '../../viewmodel/emergency_viewmodel.dart';
+import '../technician_profile/technician_profile_screen.dart';
 import 'emergency_eta_estimate.dart';
+
+typedef EmergencyLocationPicker = Future<GalliPickedLocation?> Function(
+  BuildContext context,
+  LatLng? initialCoordinates,
+);
 
 class EmergencySosScreen extends StatefulWidget {
   final LocationService? locationService;
+  final EmergencyLocationPicker? locationPicker;
 
-  const EmergencySosScreen({super.key, this.locationService});
+  const EmergencySosScreen({
+    super.key,
+    this.locationService,
+    this.locationPicker,
+  });
 
   @override
   State<EmergencySosScreen> createState() => _EmergencySosScreenState();
@@ -50,6 +67,118 @@ class _EmergencyStatusPill extends StatelessWidget {
   }
 }
 
+class _NearbyTechniciansPanel extends StatelessWidget {
+  const _NearbyTechniciansPanel({
+    required this.technicians,
+    required this.customerLatitude,
+    required this.customerLongitude,
+    required this.errorMessage,
+  });
+
+  final List<TechnicianDirectoryProfile> technicians;
+  final double customerLatitude;
+  final double customerLongitude;
+  final String? errorMessage;
+
+  @override
+  Widget build(BuildContext context) {
+    if (errorMessage != null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Text(errorMessage!),
+        ),
+      );
+    }
+    if (technicians.isEmpty) {
+      return const Card(
+        child: ListTile(
+          leading: Icon(Icons.person_search_outlined),
+          title: Text('No eligible technicians nearby'),
+          subtitle: Text(
+            'No verified, available technician currently meets this service and coverage area.',
+          ),
+        ),
+      );
+    }
+
+    final mapIsReady =
+        AppConfig.galliMapsAccessToken.trim().isNotEmpty &&
+        GalliMaps.isInitialized;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (mapIsReady)
+          FilledButton.icon(
+            onPressed: () => GalliLocationView.open(
+              context,
+              useGalliBrand: false,
+              locations: [
+                GalliMapLocation(
+                  latitude: customerLatitude,
+                  longitude: customerLongitude,
+                  name: 'Emergency location',
+                ),
+                for (final technician in technicians)
+                  GalliMapLocation(
+                    latitude: technician.latitude!,
+                    longitude: technician.longitude!,
+                    name: technician.name.isEmpty
+                        ? 'Available technician'
+                        : technician.name,
+                    address: _serviceLabel(technician),
+                  ),
+              ],
+            ),
+            icon: const Icon(Icons.map_outlined),
+            label: const Text('View eligible technicians on map'),
+          )
+        else
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.map_outlined),
+              title: Text('Map is not configured'),
+              subtitle: Text(
+                'Set GALLI_MAPS_ACCESS_TOKEN to display technician markers.',
+              ),
+            ),
+          ),
+        for (final technician in technicians)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.handyman_outlined),
+              title: Text(
+                technician.name.isEmpty
+                    ? 'Available technician'
+                    : technician.name,
+              ),
+              subtitle: Text(_serviceLabel(technician)),
+              trailing: TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        TechnicianProfileScreen(technician: technician),
+                  ),
+                ),
+                child: const Text('Profile'),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  String _serviceLabel(TechnicianDirectoryProfile technician) {
+    if (technician.workType?.trim().isNotEmpty == true) {
+      return technician.workType!;
+    }
+    return technician.serviceIds
+        .map((service) => service.replaceAll('_', ' '))
+        .join(', ');
+  }
+}
+
 class _EmergencySosScreenState extends State<EmergencySosScreen> {
   int _selectedSituationIndex = 0; // 0 for Burst Pipe / Flooding by default
   final TextEditingController _audioNoteController = TextEditingController();
@@ -57,7 +186,12 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
   bool _isSharingLocation = false;
   double? _sharedLatitude;
   double? _sharedLongitude;
+  String? _sharedAddress;
   String? _locationError;
+  bool _isLoadingNearbyTechnicians = false;
+  bool _hasLoadedNearbyTechnicians = false;
+  String? _nearbyTechniciansError;
+  List<TechnicianDirectoryProfile> _nearbyTechnicians = const [];
 
   final List<Map<String, dynamic>> _situations = [
     {
@@ -113,6 +247,11 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
       setState(() {
         _sharedLatitude = position.latitude;
         _sharedLongitude = position.longitude;
+        _sharedAddress =
+            'GPS Lat: ${position.latitude.toStringAsFixed(5)}, '
+            'Lng: ${position.longitude.toStringAsFixed(5)}';
+        _hasLoadedNearbyTechnicians = false;
+        _nearbyTechnicians = const [];
       });
     } catch (e) {
       if (!mounted) return;
@@ -124,6 +263,162 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
       });
     } finally {
       if (mounted) setState(() => _isSharingLocation = false);
+    }
+  }
+
+  Future<void> _chooseEmergencyLocation() async {
+    if (_isSharingLocation || _isSubmitting) return;
+    setState(() {
+      _isSharingLocation = true;
+      _locationError = null;
+    });
+
+    try {
+      var initialCoordinates =
+          _sharedLatitude != null && _sharedLongitude != null
+          ? LatLng(_sharedLatitude!, _sharedLongitude!)
+          : null;
+      if (initialCoordinates == null) {
+        try {
+          final position = await (widget.locationService ?? LocationService())
+              .getCurrentLocation();
+          if (LocationService.hasValidCoordinates(
+            position.latitude,
+            position.longitude,
+          )) {
+            initialCoordinates = LatLng(position.latitude, position.longitude);
+          }
+        } catch (error) {
+          if (mounted) {
+            setState(() {
+              _locationError = error.toString().replaceFirst(
+                RegExp(r'^(Exception|Bad state):\s*'),
+                '',
+              );
+            });
+          }
+        }
+      }
+
+      if (!mounted) return;
+      final picked = widget.locationPicker != null
+          ? await widget.locationPicker!(context, initialCoordinates)
+          : await GalliLocationPicker.pickLocation(
+              context,
+              initialCoordinates: initialCoordinates,
+              useGalliBrand: false,
+            );
+      if (!mounted || picked == null) return;
+      if (!LocationService.hasValidCoordinates(
+        picked.latitude,
+        picked.longitude,
+      )) {
+        throw StateError('The map returned an invalid location.');
+      }
+
+      final address = [picked.address?.trim(), picked.name?.trim()]
+          .whereType<String>()
+          .firstWhere(
+            (value) => value.isNotEmpty,
+            orElse: () =>
+                'GPS Lat: ${picked.latitude.toStringAsFixed(5)}, '
+                'Lng: ${picked.longitude.toStringAsFixed(5)}',
+          );
+      if (mounted) setState(() => _isSharingLocation = false);
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Confirm emergency location'),
+          content: Text(
+            '$address\n\n'
+            '${picked.latitude.toStringAsFixed(5)}, '
+            '${picked.longitude.toStringAsFixed(5)}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Keep current location'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Use this location'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      setState(() {
+        _sharedLatitude = picked.latitude;
+        _sharedLongitude = picked.longitude;
+        _sharedAddress = address;
+        _hasLoadedNearbyTechnicians = false;
+        _nearbyTechnicians = const [];
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _locationError = error.toString().replaceFirst(
+          RegExp(r'^(Exception|Bad state):\s*'),
+          '',
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _isSharingLocation = false);
+    }
+  }
+
+  Future<void> _loadNearbyTechnicians() async {
+    final latitude = _sharedLatitude;
+    final longitude = _sharedLongitude;
+    final serviceId = EmergencyCategoryMapper.mapCategoryToServiceId(
+      _situations[_selectedSituationIndex]['title'] as String,
+    );
+    if (latitude == null || longitude == null) return;
+    if (serviceId == null) {
+      setState(() {
+        _hasLoadedNearbyTechnicians = true;
+        _nearbyTechnicians = const [];
+        _nearbyTechniciansError =
+            'Nearby search is not available for this emergency category.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoadingNearbyTechnicians = true;
+      _nearbyTechniciansError = null;
+    });
+    try {
+      final page = await context
+          .read<TechnicianRepository>()
+          .discoverTechnicians(
+            serviceId: serviceId,
+            latitude: latitude,
+            longitude: longitude,
+          );
+      if (!mounted) return;
+      setState(() {
+        _nearbyTechnicians = page.technicians
+            .where(
+              (technician) =>
+                  technician.latitude != null &&
+                  technician.longitude != null &&
+                  LocationService.hasValidCoordinates(
+                    technician.latitude!,
+                    technician.longitude!,
+                  ),
+            )
+            .toList(growable: false);
+        _hasLoadedNearbyTechnicians = true;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _nearbyTechniciansError = 'Unable to load nearby technicians. Check your connection and try again.';
+      });
+      debugPrint('LOAD NEARBY EMERGENCY TECHNICIANS ERROR: $error');
+    } finally {
+      if (mounted) setState(() => _isLoadingNearbyTechnicians = false);
     }
   }
 
@@ -211,7 +506,9 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
         latitude: latitude,
         longitude: longitude,
         address:
-            'GPS Lat: ${latitude.toStringAsFixed(4)}, Lng: ${longitude.toStringAsFixed(4)}',
+            _sharedAddress ??
+            'GPS Lat: ${latitude.toStringAsFixed(5)}, '
+                'Lng: ${longitude.toStringAsFixed(5)}',
         status: 'pending',
       );
 
@@ -368,6 +665,9 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                       onTap: () {
                         setState(() {
                           _selectedSituationIndex = index;
+                          _hasLoadedNearbyTechnicians = false;
+                          _nearbyTechnicians = const [];
+                          _nearbyTechniciansError = null;
                         });
                       },
                       child: Container(
@@ -514,6 +814,24 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                           _sharedLatitude == null ? 'Share location' : 'Update',
                         ),
                       ),
+                      TextButton.icon(
+                        onPressed:
+                            _isSharingLocation ||
+                                _isSubmitting ||
+                                (widget.locationPicker == null &&
+                                    AppConfig.galliMapsAccessToken
+                                        .trim()
+                                        .isEmpty)
+                            ? null
+                            : _chooseEmergencyLocation,
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(50, 30),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: const Icon(Icons.map_outlined, size: 15),
+                        label: const Text('Choose on map'),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -559,6 +877,18 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                                 fontSize: 12,
                               ),
                             ),
+                            if (_sharedAddress != null) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                _sharedAddress!,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.black54,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
                             if (_locationError != null) ...[
                               const SizedBox(height: 6),
                               Text(
@@ -577,6 +907,30 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
                 ],
               ),
             ),
+            if (_sharedLatitude != null && _sharedLongitude != null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _isLoadingNearbyTechnicians
+                    ? null
+                    : _loadNearbyTechnicians,
+                icon: _isLoadingNearbyTechnicians
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.people_alt_outlined),
+                label: const Text('Find nearby eligible technicians'),
+              ),
+              if (_hasLoadedNearbyTechnicians ||
+                  _nearbyTechniciansError != null)
+                _NearbyTechniciansPanel(
+                  technicians: _nearbyTechnicians,
+                  customerLatitude: _sharedLatitude!,
+                  customerLongitude: _sharedLongitude!,
+                  errorMessage: _nearbyTechniciansError,
+                ),
+            ],
             const SizedBox(height: 16),
 
             // Required emergency details

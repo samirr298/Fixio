@@ -23,7 +23,23 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
-      textTheme: base,
+      textTheme: base
+          .apply(bodyColor: text, displayColor: text)
+          .copyWith(
+            titleLarge: base.titleLarge?.copyWith(
+              color: text,
+              fontWeight: FontWeight.w700,
+            ),
+            titleMedium: base.titleMedium?.copyWith(
+              color: text,
+              fontWeight: FontWeight.w600,
+            ),
+            bodyMedium: base.bodyMedium?.copyWith(color: muted),
+            labelLarge: base.labelLarge?.copyWith(
+              color: text,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
       cardTheme: CardThemeData(
         color: surface,
         surfaceTintColor: Colors.transparent,
@@ -88,6 +104,11 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
+      ),
+      navigationBarTheme: const NavigationBarThemeData(
+        backgroundColor: surface,
+        indicatorColor: Color(0xFFEAF1FF),
+        elevation: 0,
       ),
     );
   }
