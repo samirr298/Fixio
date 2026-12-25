@@ -47,9 +47,7 @@ class AuthWrapper extends StatelessWidget {
             if (userSnapshot.hasError) {
               debugPrint('PROFILE ERROR: ${userSnapshot.error}');
               return const Scaffold(
-                body: Center(
-                  child: Text('Failed to load user profile'),
-                ),
+                body: Center(child: Text('Failed to load user profile')),
               );
             }
 
@@ -84,20 +82,20 @@ class AuthWrapper extends StatelessWidget {
               );
             }
 
-            // Role-based routing: Customer vs Technician
-            if (userProfile.role.trim().toLowerCase() == 'technician') {
+            if (userProfile.isTechnician) {
               return FutureBuilder<Technician?>(
                 future: technicianViewModel.getTechnicianProfile(user.uid),
                 builder: (context, techSnapshot) {
-                  if (techSnapshot.connectionState ==
-                      ConnectionState.waiting) {
+                  if (techSnapshot.connectionState == ConnectionState.waiting) {
                     return const Scaffold(
                       body: Center(child: CircularProgressIndicator()),
                     );
                   }
 
                   if (techSnapshot.hasError) {
-                    debugPrint('TECHNICIAN PROFILE ERROR: ${techSnapshot.error}');
+                    debugPrint(
+                      'TECHNICIAN PROFILE ERROR: ${techSnapshot.error}',
+                    );
                     return const Scaffold(
                       body: Center(
                         child: Text('Failed to load technician profile'),
@@ -117,8 +115,33 @@ class AuthWrapper extends StatelessWidget {
               );
             }
 
-            // Route to Customer Dashboard
-            return CustomerDashboardScreen(user: userProfile);
+            if (userProfile.isCustomer) {
+              return CustomerDashboardScreen(user: userProfile);
+            }
+
+            return Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.manage_accounts_outlined, size: 44),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'This account does not have a supported Fixio role.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: authViewModel.logoutUser,
+                        child: const Text('Log out'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
           },
         );
       },

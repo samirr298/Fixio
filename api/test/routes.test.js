@@ -790,6 +790,12 @@ describe('Express API callable migrations', () => {
       activeEmergencyRequestId: 'request-1',
       isAvailable: true,
     }));
+    db.put('emergency_requests/request-1/tracking', 'latest', {
+      requestId: 'request-1',
+      technicianId: 'tech-1',
+      latitude: 27.71,
+      longitude: 85.32,
+    });
 
     await withServer(createTestApp(db), async (baseUrl) => {
       const { response, body } = await post(
@@ -806,6 +812,10 @@ describe('Express API callable migrations', () => {
       );
       assert.equal(db.getValue('technicians', 'tech-1').isAvailable, true);
       assert.equal(db.getValue('emergency_requests', 'request-1').status, 'completed');
+      assert.equal(
+        db.getValue('emergency_requests/request-1/tracking', 'latest'),
+        undefined,
+      );
     });
   });
 
@@ -894,6 +904,42 @@ describe('Express API callable migrations', () => {
     });
   });
 
+  it('removes private technician tracking when an assigned emergency is cancelled', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'request-1', emergencyRequest({
+      status: 'accepted',
+      assignedTechnicianId: 'tech-1',
+    }));
+    db.put('technicians', 'tech-1', technician({
+      activeEmergencyRequestId: 'request-1',
+      isAvailable: false,
+    }));
+    db.put('emergency_requests/request-1/tracking', 'latest', {
+      requestId: 'request-1',
+      technicianId: 'tech-1',
+      latitude: 27.71,
+      longitude: 85.3,
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/emergency/cancel',
+        { requestId: 'request-1' },
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(body, { status: 'cancelled' });
+      assert.equal(
+        db.getValue('emergency_requests/request-1/tracking', 'latest'),
+        undefined,
+      );
+      assert.equal(
+        db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
+        null,
+      );
+    });
+  });
+
   it('returns approved discovery profiles without private technician fields', async () => {
     const db = new MemoryFirestore();
     db.put('technicians', 'tech-1', technician());
@@ -926,6 +972,37 @@ describe('Express API callable migrations', () => {
       ]);
       assert.equal(body.hasMore, false);
       assert.equal(body.nextCursor, null);
+    });
+  });
+
+  it('returns real coordinates only for nearby eligible discovery results', async () => {
+    const db = new MemoryFirestore();
+    db.put('technicians', 'tech-1', technician());
+    db.put('technicians', 'busy', technician({
+      uid: 'busy',
+      activeEmergencyRequestId: 'active-request',
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/technicians/discover',
+        {
+          serviceId: 'plumbing',
+          latitude: 27.7,
+          longitude: 85.3,
+          pageSize: 10,
+        },
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(
+        body.technicians.map((profile) => profile.technicianId),
+        ['tech-1'],
+      );
+      assert.equal(body.technicians[0].latitude, 27.71);
+      assert.equal(body.technicians[0].longitude, 85.3);
+      assert.equal('phone' in body.technicians[0], false);
+      assert.equal('email' in body.technicians[0], false);
     });
   });
 

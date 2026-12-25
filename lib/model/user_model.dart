@@ -21,6 +21,12 @@ class UserModel {
     this.preferredLanguage,
   });
 
+  bool get isCustomer => role.trim().toLowerCase() == 'customer';
+
+  bool get isTechnician => role.trim().toLowerCase() == 'technician';
+
+  bool get hasSupportedRole => isCustomer || isTechnician;
+
   Map<String, dynamic> toMap() {
     final map = <String, dynamic>{
       'uid': uid,
@@ -80,8 +86,10 @@ class UserModel {
       phone: phone ?? this.phone,
       role: role ?? this.role,
       address: address ?? this.address,
-      pushNotificationsEnabled: pushNotificationsEnabled ?? this.pushNotificationsEnabled,
-      smsNotificationsEnabled: smsNotificationsEnabled ?? this.smsNotificationsEnabled,
+      pushNotificationsEnabled:
+          pushNotificationsEnabled ?? this.pushNotificationsEnabled,
+      smsNotificationsEnabled:
+          smsNotificationsEnabled ?? this.smsNotificationsEnabled,
       preferredLanguage: preferredLanguage ?? this.preferredLanguage,
     );
   }
