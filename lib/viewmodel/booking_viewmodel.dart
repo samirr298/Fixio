@@ -32,10 +32,6 @@ class BookingViewModel extends ChangeNotifier {
     return bookingRepository.watchBookingOffers(technicianId);
   }
 
-  Stream<List<BookingModel>> watchAssignedBookings(String technicianId) {
-    return bookingRepository.watchAssignedBookings(technicianId);
-  }
-
   Future<String?> dispatchBooking(String bookingId) async {
     errorMessage = null;
     isLoading = true;

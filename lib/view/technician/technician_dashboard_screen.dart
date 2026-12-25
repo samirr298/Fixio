@@ -749,14 +749,18 @@ class _EmergencyJobCardState extends State<_EmergencyJobCard>
 }
 
 class TechnicianEarningsTab extends StatelessWidget {
-  const TechnicianEarningsTab({super.key});
+  final UserModel? user;
+
+  const TechnicianEarningsTab({super.key, this.user});
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Text(
-        'Technician Earnings & Payout History',
-        style: TextStyle(color: Color(0xFF64748B)),
+        user != null
+            ? 'Technician Earnings & Payout History for ${user!.fullName}'
+            : 'Technician Earnings & Payout History',
+        style: const TextStyle(color: Color(0xFF64748B)),
       ),
     );
   }
