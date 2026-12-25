@@ -509,6 +509,7 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.3.1"
+<<<<<<< Updated upstream
   glassmorphism:
     dependency: "direct main"
     description:
@@ -517,6 +518,8 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.0.0"
+=======
+>>>>>>> Stashed changes
   gsettings:
     dependency: transitive
     description:
