@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../model/booking_model.dart';
+import 'report_scheduling_conflict_sheet.dart';
 
 class ReviewJobDetailsScreen extends StatelessWidget {
   final BookingModel booking;
@@ -32,6 +33,9 @@ class ReviewJobDetailsScreen extends StatelessWidget {
         ? booking.serviceName
         : booking.category;
 
+    final hasConflict = booking.schedulingConflictStatus != null &&
+        booking.schedulingConflictStatus!.trim().isNotEmpty;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -42,6 +46,48 @@ class ReviewJobDetailsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (hasConflict) ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFFCA5A5)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 20),
+                      SizedBox(width: 8),
+                      Text(
+                        'Scheduling Conflict Reported',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFDC2626),
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Status: ${booking.schedulingConflictStatus} • Original appointment remains authoritative.',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF7F1D1D)),
+                  ),
+                  if (booking.schedulingConflictReason != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Reason: ${booking.schedulingConflictReason}',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF7F1D1D)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           Card(
             color: Colors.white,
             child: Padding(
@@ -99,6 +145,38 @@ class ReviewJobDetailsScreen extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => ReportSchedulingConflictSheet(
+                    booking: booking,
+                    technicianId: technicianId,
+                  ),
+                );
+              },
+              icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626)),
+              label: const Text(
+                'Report Scheduling Conflict (US-43)',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFFDC2626),
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Color(0xFFDC2626)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -122,6 +200,7 @@ class _DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isStatus = label == 'Status';
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Row(
@@ -137,7 +216,15 @@ class _DetailRow extends StatelessWidget {
               ),
             ),
           ),
-          Expanded(child: Text(value)),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontWeight: isStatus ? FontWeight.w600 : FontWeight.normal,
+                color: isStatus ? const Color(0xFF2563EB) : const Color(0xFF0F172A),
+              ),
+            ),
+          ),
         ],
       ),
     );

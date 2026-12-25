@@ -17,4 +17,9 @@ abstract class BookingRepository {
   Future<void> updateAssignedBookingStatus(String bookingId, String status);
   Future<Map<String, dynamic>> dispatchBooking(String bookingId);
   Future<Map<String, dynamic>> acceptBookingOffer(String bookingId);
+  Future<void> reportSchedulingConflict({
+    required String bookingId,
+    required String technicianId,
+    required String reason,
+  });
 }

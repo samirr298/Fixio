@@ -611,12 +611,16 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          Text(
-            amount,
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-              color: isHighlight ? Colors.white : const Color(0xFF0F172A),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              amount,
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+                color: isHighlight ? Colors.white : const Color(0xFF0F172A),
+              ),
             ),
           ),
           const SizedBox(height: 4),
@@ -778,32 +782,41 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
             ),
 
             // Right Amounts
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '\$${record.netAmount.toStringAsFixed(2)}',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: record.isCompleted
-                        ? const Color(0xFF16A34A)
-                        : record.isPending
-                        ? const Color(0xFFD97706)
-                        : const Color(0xFFDC2626),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '\$${record.netAmount.toStringAsFixed(2)}',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: record.isCompleted
+                            ? const Color(0xFF16A34A)
+                            : record.isPending
+                            ? const Color(0xFFD97706)
+                            : const Color(0xFFDC2626),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Gross: \$${record.grossAmount.toStringAsFixed(0)} | Fee: -\$${record.platformFee.toStringAsFixed(0)}',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: Color(0xFF64748B),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Gross: \$${record.grossAmount.toStringAsFixed(0)} | Fee: -\$${record.platformFee.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: Color(0xFF64748B),
+                    ),
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                const SizedBox(height: 4),
-                _buildStatusPill(record.paymentStatus),
-              ],
+                  const SizedBox(height: 4),
+                  _buildStatusPill(record.paymentStatus),
+                ],
+              ),
             ),
           ],
         ),

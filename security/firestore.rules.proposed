@@ -209,6 +209,23 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    function assignedTechnicianSchedulingConflict() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return isAssignedBookingTechnician(resource.data)
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.assignedTechnicianId == request.auth.uid
+        && request.resource.data.status == resource.data.status
+        && changed.hasOnly([
+          'schedulingConflictReason',
+          'schedulingConflictStatus',
+          'updatedAt'
+        ])
+        && request.resource.data.schedulingConflictReason is string
+        && request.resource.data.schedulingConflictReason.size() > 0
+        && request.resource.data.schedulingConflictStatus == 'pending_review'
+        && request.resource.data.updatedAt == request.time;
+    }
+
     function customerBookingReschedule() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return isBookingCustomer(resource.data)
@@ -691,9 +708,54 @@ service cloud.firestore {
 
       allow update: if customerBookingCancellation()
         || customerBookingReschedule()
-        || assignedTechnicianBookingStatusUpdate();
+        || assignedTechnicianBookingStatusUpdate()
+        || assignedTechnicianSchedulingConflict();
 
       allow delete: if false;
+    }
+
+    match /scheduling_conflicts/{conflictId} {
+      function validNewSchedulingConflict(data) {
+        return signedIn()
+          && data.keys().hasAll([
+            'bookingId',
+            'technicianId',
+            'customerId',
+            'serviceTitle',
+            'reason',
+            'status',
+            'createdAt'
+          ])
+          && data.keys().hasOnly([
+            'bookingId',
+            'technicianId',
+            'customerId',
+            'serviceTitle',
+            'reason',
+            'status',
+            'createdAt'
+          ])
+          && data.technicianId == request.auth.uid
+          && isApprovedTechnician(request.auth.uid)
+          && data.bookingId is string
+          && data.customerId is string
+          && data.serviceTitle is string
+          && data.reason is string
+          && data.reason.size() > 0
+          && data.status == 'pending_review'
+          && data.createdAt == request.time;
+      }
+
+      allow get: if signedIn()
+        && (resource.data.technicianId == request.auth.uid
+          || resource.data.customerId == request.auth.uid
+          || isAdmin());
+      allow list: if signedIn()
+        && (resource.data.technicianId == request.auth.uid
+          || resource.data.customerId == request.auth.uid
+          || isAdmin());
+      allow create: if validNewSchedulingConflict(request.resource.data);
+      allow update, delete: if false;
     }
 
     match /slot_reservations/{slotId} {

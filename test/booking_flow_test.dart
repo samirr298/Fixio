@@ -256,4 +256,11 @@ class _FailingBookingRepository implements BookingRepository {
     String newTime, [
     String? reason,
   ]) async => false;
+
+  @override
+  Future<void> reportSchedulingConflict({
+    required String bookingId,
+    required String technicianId,
+    required String reason,
+  }) async {}
 }

@@ -31,6 +31,8 @@ class BookingModel {
   final DateTime? createdAt;
   final String accessNotes;
   final String? rescheduleReason;
+  final String? schedulingConflictReason;
+  final String? schedulingConflictStatus;
 
   BookingModel({
     required this.id,
@@ -60,6 +62,8 @@ class BookingModel {
     this.createdAt,
     this.accessNotes = '',
     this.rescheduleReason,
+    this.schedulingConflictReason,
+    this.schedulingConflictStatus,
   });
 
   bool get hasValidCoordinates =>
@@ -149,6 +153,14 @@ class BookingModel {
     if (accessNotes.trim().isNotEmpty) map['accessNotes'] = accessNotes;
     if (rescheduleReason != null && rescheduleReason!.trim().isNotEmpty) {
       map['rescheduleReason'] = rescheduleReason;
+    }
+    if (schedulingConflictReason != null &&
+        schedulingConflictReason!.trim().isNotEmpty) {
+      map['schedulingConflictReason'] = schedulingConflictReason;
+    }
+    if (schedulingConflictStatus != null &&
+        schedulingConflictStatus!.trim().isNotEmpty) {
+      map['schedulingConflictStatus'] = schedulingConflictStatus;
     }
     if (latitude != null) map['latitude'] = latitude;
     if (longitude != null) map['longitude'] = longitude;
@@ -244,6 +256,12 @@ class BookingModel {
           : '',
       rescheduleReason: map['rescheduleReason'] is String
           ? map['rescheduleReason'] as String
+          : null,
+      schedulingConflictReason: map['schedulingConflictReason'] is String
+          ? map['schedulingConflictReason'] as String
+          : null,
+      schedulingConflictStatus: map['schedulingConflictStatus'] is String
+          ? map['schedulingConflictStatus'] as String
           : null,
     );
   }

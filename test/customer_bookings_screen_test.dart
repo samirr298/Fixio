@@ -205,4 +205,11 @@ class _BookingRepository implements BookingRepository {
   @override
   Future<void> updateAssignedBookingStatus(String bookingId, String status) =>
       Future<void>.error(UnimplementedError());
+
+  @override
+  Future<void> reportSchedulingConflict({
+    required String bookingId,
+    required String technicianId,
+    required String reason,
+  }) => Future<void>.error(UnimplementedError());
 }
