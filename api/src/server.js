@@ -8,6 +8,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { initializeFirebase } from './firebase.js';
 import { createAuthenticate } from './middleware/authenticate.js';
 import { createBookingsRouter } from './routes/bookings.js';
+import { createAdditionalChargesRouter } from './routes/additional_charges.js';
 import { createEmergencyRouter } from './routes/emergency.js';
 import { createTechniciansRouter } from './routes/technicians.js';
 
@@ -23,6 +24,7 @@ const HTTP_STATUS_BY_CODE = new Map([
   ['service_unavailable', 503],
   ['network_error', 503],
   ['failed-precondition', 409],
+  ['already-exists', 409],
   ['resource-exhausted', 429],
   ['unavailable', 503],
 ]);
@@ -159,6 +161,11 @@ export function createApp({
     '/api/bookings',
     authenticate,
     createBookingsRouter({ db, fieldValue, messaging }),
+  );
+  app.use(
+    '/api/additional-charges',
+    authenticate,
+    createAdditionalChargesRouter({ db, fieldValue }),
   );
   app.use(
     '/api/technicians',

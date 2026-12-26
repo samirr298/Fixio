@@ -1,5 +1,12 @@
+import { randomUUID } from 'node:crypto';
+
 import { sendUserNotification } from './notification_service.js';
 import { createPendingCompletionPayment } from './completion_payment_service.js';
+import {
+  activePricingRules,
+  calculatePricingSnapshot,
+  loadActivePricingRules,
+} from './pricing_service.js';
 
 const SERVICE_ID_BY_CATEGORY = new Map([
   ['plumbing', 'plumbing'],
@@ -122,6 +129,137 @@ export function distanceKm(latitudeA, longitudeA, latitudeB, longitudeB) {
   return 6371 * centralAngle;
 }
 
+export async function quoteEmergencyPrice({
+  db,
+  fieldValue,
+  uid,
+  category,
+  latitude,
+  longitude,
+}) {
+  if (typeof uid !== 'string' || uid.trim().length === 0) {
+    throw new DispatchError('unauthenticated', 'Authentication is required.');
+  }
+  const serviceId = serviceIdForEmergencyCategory(category);
+  if (serviceId == null || !isValidCoordinate(latitude, longitude)) {
+    throw new DispatchError(
+      'invalid-argument',
+      'Choose a supported emergency service and valid location.',
+    );
+  }
+
+  const request = { customerId: uid, category, latitude, longitude };
+  const canonicalSnapshot = await db
+    .collection('technicians')
+    .where('serviceIds', 'array-contains', serviceId)
+    .get();
+  let technicianDocs = canonicalSnapshot.docs;
+  let candidates = rankedEligibleTechnicians(
+    request,
+    technicianDocs,
+    serviceId,
+  );
+  if (candidates.length === 0) {
+    const allTechnicians = await db.collection('technicians').get();
+    technicianDocs = allTechnicians.docs;
+    candidates = rankedEligibleTechnicians(request, technicianDocs, serviceId);
+  }
+  if (candidates.length === 0) {
+    return { status: 'no_eligible_technician', serviceId };
+  }
+
+  const pricingRules = await loadActivePricingRules(db);
+  const techniciansById = new Map(
+    technicianDocs.map((document) => [document.id, document.data()]),
+  );
+  const estimates = candidates
+    .map((candidate) => {
+      const technician = techniciansById.get(candidate.id);
+      return technician == null
+        ? null
+        : calculatePricingSnapshot({
+            technician,
+            serviceId,
+            rules: pricingRules,
+            distanceKm: candidate.distance,
+            urgencyLevel: 'emergency',
+            scheduledAt: new Date(),
+          });
+    })
+    .filter((snapshot) => snapshot != null);
+  if (estimates.length !== candidates.length) {
+    return { status: 'estimate_unavailable', serviceId };
+  }
+
+  const componentValues = new Map();
+  for (const estimate of estimates) {
+    for (const component of estimate.components) {
+      if (!componentValues.has(component.key)) {
+        componentValues.set(component.key, {
+          label: component.label,
+          values: [],
+        });
+      }
+    }
+  }
+  for (const estimate of estimates) {
+    const amounts = new Map(
+      estimate.components.map((component) => [
+        component.key,
+        component.amountPaisa,
+      ]),
+    );
+    for (const [key, component] of componentValues) {
+      component.values.push(amounts.get(key) ?? 0);
+    }
+  }
+  const minimumPaisa = estimates.reduce(
+    (minimum, snapshot) => Math.min(minimum, snapshot.totalPaisa),
+    Number.POSITIVE_INFINITY,
+  );
+  const maximumPaisa = estimates.reduce(
+    (maximum, snapshot) => Math.max(maximum, snapshot.totalPaisa),
+    0,
+  );
+
+  const quoteId = randomUUID();
+  const quote = {
+    status: 'available',
+    serviceId,
+    currency: 'NPR',
+    minimumPaisa,
+    maximumPaisa,
+    technicianCount: estimates.length,
+    distanceMethod: 'straight_line_approximation',
+    componentBreakdown: [...componentValues].map(([key, component]) => ({
+      key,
+      label: component.label,
+      minimumPaisa: component.values.reduce(
+        (minimum, amount) => Math.min(minimum, amount),
+        Number.POSITIVE_INFINITY,
+      ),
+      maximumPaisa: component.values.reduce(
+        (maximum, amount) => Math.max(maximum, amount),
+        0,
+      ),
+    })),
+  };
+  await db.collection('pricing_quotes').doc(quoteId).set({
+    customerId: uid,
+    category,
+    serviceId,
+    latitude,
+    longitude,
+    minimumPaisa: quote.minimumPaisa,
+    maximumPaisa: quote.maximumPaisa,
+    currency: 'NPR',
+    status: 'available',
+    createdAt: fieldValue.serverTimestamp(),
+    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+  });
+  return { ...quote, quoteId };
+}
+
 function eligibleDistance(request, technician, requiredServiceId) {
   if (
     !isApprovedTechnician(technician) ||
@@ -153,8 +291,14 @@ function eligibleDistance(request, technician, requiredServiceId) {
 }
 
 function rankedEligibleTechnicians(request, technicianDocs, requiredServiceId) {
+  const declinedTechnicians = new Set(
+    Array.isArray(request.declinedTechnicianIds)
+      ? request.declinedTechnicianIds
+      : [],
+  );
   return technicianDocs
     .map((document) => {
+      if (declinedTechnicians.has(document.id)) return null;
       const technician = document.data();
       const distance = eligibleDistance(request, technician, requiredServiceId);
       return distance == null
@@ -166,6 +310,29 @@ function rankedEligibleTechnicians(request, technicianDocs, requiredServiceId) {
       (left, right) =>
         left.distance - right.distance || left.id.localeCompare(right.id),
     );
+}
+
+function quoteMatchesRequest(quote, request, serviceId, requestId) {
+  const expiresAt =
+    quote?.expiresAt != null && typeof quote.expiresAt.toDate === 'function'
+      ? quote.expiresAt.toDate()
+      : quote?.expiresAt;
+  return (
+    quote?.customerId === request.customerId &&
+    quote?.category === request.category &&
+    quote?.serviceId === serviceId &&
+    quote?.latitude === request.latitude &&
+    quote?.longitude === request.longitude &&
+    (quote?.status === 'available' ||
+      (quote?.status === 'consumed' && quote.requestId === requestId)) &&
+    Number.isSafeInteger(quote.minimumPaisa) &&
+    Number.isSafeInteger(quote.maximumPaisa) &&
+    quote.minimumPaisa >= 0 &&
+    quote.maximumPaisa >= quote.minimumPaisa &&
+    expiresAt instanceof Date &&
+    Number.isFinite(expiresAt.getTime()) &&
+    expiresAt.getTime() > Date.now()
+  );
 }
 
 async function setPendingDispatchState(db, fieldValue, requestRef, status) {
@@ -218,6 +385,44 @@ export async function dispatchEmergencyRequest({
     );
   }
 
+  let pricingQuoteRef = null;
+  let pricingQuote = null;
+  if (request.pricingQuoteId != null) {
+    if (
+      typeof request.pricingQuoteId !== 'string' ||
+      request.pricingQuoteId.trim().length === 0 ||
+      request.pricingQuoteId.includes('/')
+    ) {
+      return setPendingDispatchState(
+        db,
+        fieldValue,
+        requestRef,
+        'invalid_pricing_quote',
+      );
+    }
+    pricingQuoteRef = db
+      .collection('pricing_quotes')
+      .doc(request.pricingQuoteId);
+    const pricingQuoteSnapshot = await pricingQuoteRef.get();
+    pricingQuote = pricingQuoteSnapshot.data();
+    if (
+      !pricingQuoteSnapshot.exists ||
+      !quoteMatchesRequest(
+        pricingQuote,
+        request,
+        requiredServiceId,
+        requestId,
+      )
+    ) {
+      return setPendingDispatchState(
+        db,
+        fieldValue,
+        requestRef,
+        'invalid_pricing_quote',
+      );
+    }
+  }
+
   const technicianSnapshot = await db
     .collection('technicians')
     .where('serviceIds', 'array-contains', requiredServiceId)
@@ -267,13 +472,83 @@ export async function dispatchEmergencyRequest({
       const technicianSnapshot = await transaction.get(technicianRef);
       if (!technicianSnapshot.exists) return { status: 'skip_candidate' };
       const technician = technicianSnapshot.data();
-      if (
-        eligibleDistance(currentRequest, technician, requiredServiceId) == null
-      ) {
+      const distance = eligibleDistance(
+        currentRequest,
+        technician,
+        requiredServiceId,
+      );
+      if (distance == null) {
         return { status: 'skip_candidate' };
       }
 
+      const currentQuoteSnapshot =
+        pricingQuoteRef == null
+          ? null
+          : await transaction.get(pricingQuoteRef);
+      const currentQuote = currentQuoteSnapshot?.data();
+      if (
+        pricingQuoteRef != null &&
+        (!currentQuoteSnapshot?.exists ||
+          !quoteMatchesRequest(
+            currentQuote,
+            currentRequest,
+            requiredServiceId,
+            requestId,
+          ))
+      ) {
+        return { status: 'invalid_pricing_quote' };
+      }
+
+      const pricingRulesSnapshot = await transaction.get(
+        db.collection('pricing_rules').doc('default'),
+      );
+      const pricingRules = pricingRulesSnapshot.exists
+        ? activePricingRules(pricingRulesSnapshot.data())
+        : {};
       const serverTime = fieldValue.serverTimestamp();
+      const pricingSnapshot = calculatePricingSnapshot({
+        technician,
+        serviceId: requiredServiceId,
+        rules: pricingRules,
+        distanceKm: distance,
+        urgencyLevel: 'emergency',
+        scheduledAt: new Date(),
+      });
+      const acceptedQuote = currentQuote ?? pricingQuote;
+      if (acceptedQuote != null && pricingSnapshot == null) {
+        return { status: 'skip_candidate' };
+      }
+      if (
+        acceptedQuote != null &&
+        acceptedQuote.status === 'available'
+      ) {
+        transaction.update(pricingQuoteRef, {
+          status: 'consumed',
+          requestId,
+          consumedAt: serverTime,
+        });
+      }
+      if (
+        acceptedQuote != null &&
+        (pricingSnapshot.totalPaisa < acceptedQuote.minimumPaisa ||
+          pricingSnapshot.totalPaisa > acceptedQuote.maximumPaisa)
+      ) {
+        transaction.update(requestRef, {
+          status: 'pending_price_confirmation',
+          dispatchStatus: 'price_confirmation_required',
+          pendingPriceTechnicianId: candidate.id,
+          pendingPricingSnapshot: pricingSnapshot,
+          pendingPricingQuoteRangePaisa: {
+            minimumPaisa: acceptedQuote.minimumPaisa,
+            maximumPaisa: acceptedQuote.maximumPaisa,
+          },
+          updatedAt: serverTime,
+        });
+        return {
+          status: 'price_confirmation_required',
+          technicianId: candidate.id,
+        };
+      }
       transaction.update(requestRef, {
         assignedTechnicianId: candidate.id,
         assignedAt: serverTime,
@@ -281,7 +556,19 @@ export async function dispatchEmergencyRequest({
         dispatchStatus: 'assigned',
         dispatchAttemptedAt: serverTime,
         estimatedEtaMinutes: null,
-        estimatedCostNpr: null,
+        estimatedCostNpr: pricingSnapshot?.totalNpr ?? null,
+        estimatedCostPaisa: pricingSnapshot?.totalPaisa ?? null,
+        estimatedCostBasis: pricingSnapshot?.basis ?? null,
+        pricingSnapshot,
+        customerAcceptedPricingQuote:
+          acceptedQuote == null
+            ? null
+            : {
+                quoteId: request.pricingQuoteId,
+                minimumPaisa: acceptedQuote.minimumPaisa,
+                maximumPaisa: acceptedQuote.maximumPaisa,
+                currency: 'NPR',
+              },
         updatedAt: serverTime,
       });
       transaction.update(technicianRef, {
@@ -306,6 +593,20 @@ export async function dispatchEmergencyRequest({
           console.error('Notification delivery failed.', error?.code),
         );
       }
+      if (result.status === 'price_confirmation_required' && messaging) {
+        await sendUserNotification({
+          db,
+          messaging,
+          fieldValue,
+          recipientUid: request.customerId,
+          title: 'Emergency estimate needs approval',
+          body: 'Review the updated price in your emergency request to continue.',
+          eventType: 'emergency_price_confirmation_required',
+          emergencyRequestId: requestId,
+        }).catch((error) =>
+          console.error('Notification delivery failed.', error?.code),
+        );
+      }
       return result;
     }
   }
@@ -316,6 +617,198 @@ export async function dispatchEmergencyRequest({
     requestRef,
     'no_eligible_technician',
   );
+}
+
+export async function respondToEmergencyPriceConfirmation({
+  db,
+  fieldValue,
+  messaging,
+  uid,
+  requestId,
+  decision,
+}) {
+  if (typeof uid !== 'string' || uid.trim().length === 0) {
+    throw new DispatchError('unauthenticated', 'Authentication is required.');
+  }
+  if (
+    typeof requestId !== 'string' ||
+    requestId.trim().length === 0 ||
+    requestId.includes('/')
+  ) {
+    throw new DispatchError(
+      'invalid-argument',
+      'A valid emergency request ID is required.',
+    );
+  }
+  if (!['accept', 'decline'].includes(decision)) {
+    throw new DispatchError(
+      'invalid-argument',
+      'Choose whether to accept or decline the updated estimate.',
+    );
+  }
+
+  const requestRef = db.collection('emergency_requests').doc(requestId);
+  const result = await db.runTransaction(async (transaction) => {
+    const requestSnapshot = await transaction.get(requestRef);
+    const request = requestSnapshot.data();
+    if (!requestSnapshot.exists || request == null) {
+      throw new DispatchError('not-found', 'Emergency request was not found.');
+    }
+    if (request.customerId !== uid) {
+      throw new DispatchError(
+        'permission-denied',
+        'Only the requesting customer may decide on the updated estimate.',
+      );
+    }
+    if (request.status !== 'pending_price_confirmation') {
+      throw new DispatchError(
+        'failed-precondition',
+        'There is no pending price change for this request.',
+      );
+    }
+
+    const technicianId = request.pendingPriceTechnicianId;
+    const technicianRef =
+      typeof technicianId === 'string' && technicianId.trim().length > 0
+        ? db.collection('technicians').doc(technicianId)
+        : null;
+    if (technicianRef == null) {
+      throw new DispatchError(
+        'failed-precondition',
+        'The proposed technician is no longer available.',
+      );
+    }
+
+    if (decision === 'decline') {
+      transaction.update(requestRef, {
+        status: 'pending',
+        dispatchStatus: 'customer_declined_price',
+        declinedTechnicianIds: [
+          ...new Set([
+            ...(Array.isArray(request.declinedTechnicianIds)
+              ? request.declinedTechnicianIds
+              : []),
+            technicianId,
+          ]),
+        ],
+        pendingPriceTechnicianId: null,
+        pendingPricingSnapshot: null,
+        pendingPricingQuoteRangePaisa: null,
+        updatedAt: fieldValue.serverTimestamp(),
+      });
+      return { status: 'declined' };
+    }
+
+    const [technicianSnapshot, pricingRulesSnapshot, quoteSnapshot] =
+      await Promise.all([
+        transaction.get(technicianRef),
+        transaction.get(db.collection('pricing_rules').doc('default')),
+        request.pricingQuoteId == null
+          ? Promise.resolve(null)
+          : transaction.get(
+              db.collection('pricing_quotes').doc(request.pricingQuoteId),
+            ),
+      ]);
+    const technician = technicianSnapshot.data();
+    const serviceId = serviceIdForEmergencyCategory(request.category);
+    const quote = quoteSnapshot?.data();
+    const expectedSnapshot = request.pendingPricingSnapshot;
+    const distance =
+      serviceId == null || !technicianSnapshot.exists
+        ? null
+        : eligibleDistance(request, technician, serviceId);
+    if (
+      distance == null ||
+      serviceId == null ||
+      !quoteSnapshot?.exists ||
+      !quoteMatchesRequest(quote, request, serviceId, requestId) ||
+      expectedSnapshot == null
+    ) {
+      throw new DispatchError(
+        'failed-precondition',
+        'The proposed technician or pricing quote is no longer valid. Retry dispatch.',
+      );
+    }
+
+    const pricingRules = pricingRulesSnapshot.exists
+      ? activePricingRules(pricingRulesSnapshot.data())
+      : {};
+    const pricingSnapshot = calculatePricingSnapshot({
+      technician,
+      serviceId,
+      rules: pricingRules,
+      distanceKm: distance,
+      urgencyLevel: 'emergency',
+      scheduledAt: new Date(),
+    });
+    if (pricingSnapshot == null) {
+      throw new DispatchError(
+        'failed-precondition',
+        'The current service estimate is unavailable. Retry dispatch.',
+      );
+    }
+    if (pricingSnapshot.totalPaisa !== expectedSnapshot.totalPaisa) {
+      transaction.update(requestRef, {
+        pendingPricingSnapshot: pricingSnapshot,
+        updatedAt: fieldValue.serverTimestamp(),
+      });
+      return { status: 'price_changed', pricingSnapshot };
+    }
+
+    const serverTime = fieldValue.serverTimestamp();
+    transaction.update(requestRef, {
+      assignedTechnicianId: technicianId,
+      assignedAt: serverTime,
+      status: 'assigned',
+      dispatchStatus: 'assigned',
+      dispatchAttemptedAt: serverTime,
+      estimatedCostNpr: pricingSnapshot.totalNpr,
+      estimatedCostPaisa: pricingSnapshot.totalPaisa,
+      estimatedCostBasis: pricingSnapshot.basis,
+      pricingSnapshot,
+      customerAcceptedPricingQuote: {
+        quoteId: request.pricingQuoteId,
+        minimumPaisa: quote.minimumPaisa,
+        maximumPaisa: quote.maximumPaisa,
+        currency: 'NPR',
+      },
+      pendingPriceTechnicianId: null,
+      pendingPricingSnapshot: null,
+      pendingPricingQuoteRangePaisa: null,
+      updatedAt: serverTime,
+    });
+    transaction.update(technicianRef, {
+      activeEmergencyRequestId: requestId,
+      updatedAt: serverTime,
+    });
+    return { status: 'assigned', technicianId, pricingSnapshot };
+  });
+
+  if (result.status === 'declined') {
+    const dispatch = await requestEmergencyDispatch({
+      db,
+      fieldValue,
+      messaging,
+      uid,
+      requestId,
+    });
+    return { status: 'declined', dispatchStatus: dispatch.status };
+  }
+  if (result.status === 'assigned' && messaging) {
+    await sendUserNotification({
+      db,
+      messaging,
+      fieldValue,
+      recipientUid: result.technicianId,
+      title: 'New Emergency Request',
+      body: 'A new emergency request is available for your service.',
+      eventType: 'emergency_assigned',
+      emergencyRequestId: requestId,
+    }).catch((error) =>
+      console.error('Notification delivery failed.', error?.code),
+    );
+  }
+  return { status: result.status };
 }
 
 export async function requestEmergencyDispatch({
@@ -368,6 +861,7 @@ export async function updateEmergencyJobStatus({
   if (typeof uid !== 'string' || uid.trim().length === 0) {
     throw new DispatchError('unauthenticated', 'Authentication is required.');
   }
+
   if (typeof requestId !== 'string' || requestId.trim().length === 0) {
     throw new DispatchError(
       'invalid-argument',
@@ -426,6 +920,7 @@ export async function updateEmergencyJobStatus({
         technicianId: uid,
         serviceTitle: request.category || 'Emergency service',
         baseAmount: request.estimatedCostNpr,
+        baseAmountPaisa: request.estimatedCostPaisa,
       });
     }
 
@@ -476,6 +971,108 @@ export async function updateEmergencyJobStatus({
     }
     return { status: result.status };
   });
+}
+
+export async function declineEmergencyAssignment({
+  db,
+  fieldValue,
+  messaging,
+  uid,
+  requestId,
+}) {
+  if (typeof uid !== 'string' || uid.trim().length === 0) {
+    throw new DispatchError('unauthenticated', 'Authentication is required.');
+  }
+  if (typeof requestId !== 'string' || requestId.trim().length === 0) {
+    throw new DispatchError(
+      'invalid-argument',
+      'An emergency request ID is required.',
+    );
+  }
+
+  const requestRef = db.collection('emergency_requests').doc(requestId);
+  const technicianRef = db.collection('technicians').doc(uid);
+  const result = await db.runTransaction(async (transaction) => {
+    const requestSnapshot = await transaction.get(requestRef);
+    const technicianSnapshot = await transaction.get(technicianRef);
+    if (!requestSnapshot.exists || !technicianSnapshot.exists) {
+      throw new DispatchError('not-found', 'Emergency assignment was not found.');
+    }
+    const request = requestSnapshot.data();
+    const technician = technicianSnapshot.data();
+    if (
+      Array.isArray(request.declinedTechnicianIds) &&
+      request.declinedTechnicianIds.includes(uid) &&
+      request.assignedTechnicianId !== uid
+    ) {
+      return { alreadyDeclined: true, customerId: request.customerId };
+    }
+    if (
+      request.status !== 'assigned' ||
+      request.assignedTechnicianId !== uid ||
+      technician.activeEmergencyRequestId !== requestId ||
+      !isApprovedTechnician(technician)
+    ) {
+      throw new DispatchError(
+        'permission-denied',
+        'Only the assigned technician may decline this emergency request.',
+      );
+    }
+
+    transaction.update(requestRef, {
+      status: 'pending',
+      dispatchStatus: 'redispatching',
+      assignedTechnicianId: null,
+      assignedAt: null,
+      estimatedEtaMinutes: null,
+      estimatedCostNpr: null,
+      estimatedCostPaisa: null,
+      estimatedCostBasis: null,
+      pricingSnapshot: null,
+      declinedTechnicianIds: [
+        ...new Set([
+          ...(Array.isArray(request.declinedTechnicianIds)
+            ? request.declinedTechnicianIds
+            : []),
+          uid,
+        ]),
+      ],
+      dispatchAttemptedAt: fieldValue.serverTimestamp(),
+      updatedAt: fieldValue.serverTimestamp(),
+    });
+    transaction.update(technicianRef, {
+      activeEmergencyRequestId: null,
+      updatedAt: fieldValue.serverTimestamp(),
+    });
+    return { customerId: request.customerId };
+  });
+  if (result.alreadyDeclined) {
+    const current = await requestRef.get();
+    return { status: current.data()?.status ?? 'pending', alreadyDeclined: true };
+  }
+
+  const dispatchResult = await dispatchEmergencyRequest({
+    db,
+    fieldValue,
+    requestId,
+    messaging,
+  });
+  await sendUserNotification({
+    db,
+    messaging,
+    fieldValue,
+    recipientUid: result.customerId,
+    title: 'Technician unavailable',
+    body:
+      dispatchResult.status === 'assigned'
+        ? 'We are finding another available technician for your emergency request.'
+        : 'The technician could not take your request. We are still looking for an available technician.',
+    eventType: 'emergency_technician_declined',
+    emergencyRequestId: requestId,
+  }).catch((error) =>
+    console.error('Emergency decline notification failed.', error?.code),
+  );
+  return dispatchResult;
 }
 
 export async function updateEmergencyTechnicianLocation({

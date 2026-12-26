@@ -2,9 +2,14 @@ import { Router } from 'express';
 
 import {
   acceptRegularBooking,
+  cancelRegularBooking,
   completeRegularBooking,
+  declineRegularBooking,
   dispatchRegularBooking,
+  getBookingAvailability,
   listBookingOffers,
+  reportRegularBookingConflict,
+  rescheduleRegularBooking,
 } from '../services/booking_dispatch_service.js';
 
 export function createBookingsRouter({ db, fieldValue, messaging }) {
@@ -27,6 +32,26 @@ export function createBookingsRouter({ db, fieldValue, messaging }) {
         messaging,
         uid: req.auth.uid,
         bookingId: req.body?.bookingId,
+        releasePreferredTechnicianFallback:
+          req.body?.releasePreferredTechnicianFallback,
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/availability', async (req, res, next) => {
+    try {
+      const result = await getBookingAvailability({
+        db,
+        uid: req.auth.uid,
+        serviceId: req.body?.serviceId,
+        latitude: req.body?.latitude,
+        longitude: req.body?.longitude,
+        appointmentDateKey: req.body?.appointmentDateKey,
+        appointmentTimes: req.body?.appointmentTimes,
+        preferredTechnicianId: req.body?.preferredTechnicianId,
       });
       return res.status(200).json(result);
     } catch (error) {
@@ -42,6 +67,74 @@ export function createBookingsRouter({ db, fieldValue, messaging }) {
         messaging,
         uid: req.auth.uid,
         bookingId: req.body?.bookingId,
+        expectedEstimateNpr: req.body?.expectedEstimateNpr,
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/decline', async (req, res, next) => {
+    try {
+      const result = await declineRegularBooking({
+        db,
+        fieldValue,
+        messaging,
+        uid: req.auth.uid,
+        bookingId: req.body?.bookingId,
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/reschedule', async (req, res, next) => {
+    try {
+      const result = await rescheduleRegularBooking({
+        db,
+        fieldValue,
+        messaging,
+        uid: req.auth.uid,
+        bookingId: req.body?.bookingId,
+        appointmentDateKey: req.body?.appointmentDateKey,
+        appointmentTime: req.body?.appointmentTime,
+        reason: req.body?.reason,
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/cancel', async (req, res, next) => {
+    try {
+      const result = await cancelRegularBooking({
+        db,
+        fieldValue,
+        messaging,
+        uid: req.auth.uid,
+        bookingId: req.body?.bookingId,
+        reason: req.body?.reason,
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/conflict', async (req, res, next) => {
+    try {
+      const result = await reportRegularBookingConflict({
+        db,
+        fieldValue,
+        messaging,
+        uid: req.auth.uid,
+        bookingId: req.body?.bookingId,
+        reason: req.body?.reason,
+        proposedDateKey: req.body?.proposedDateKey,
+        proposedTime: req.body?.proposedTime,
       });
       return res.status(200).json(result);
     } catch (error) {

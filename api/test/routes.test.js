@@ -36,6 +36,11 @@ class DocumentReference {
     );
   }
 
+  set(value) {
+    this.db.put(this.collectionName, this.id, value);
+    return Promise.resolve();
+  }
+
   collection(collectionName) {
     return this.db.collection(
       `${this.collectionName}/${this.id}/${collectionName}`,
@@ -333,8 +338,20 @@ afterEach(async () => {
 describe('Express API callable migrations', () => {
   it('lists only the authenticated approved technician active booking offers', async () => {
     const db = new MemoryFirestore();
-    db.put('technicians', 'tech-1', technician());
-    db.put('technicians', 'tech-2', technician({ uid: 'tech-2' }));
+    db.put(
+      'technicians',
+      'tech-1',
+      technician({ serviceRates: { plumbing: 1200 }, calloutFee: 250 }),
+    );
+    db.put(
+      'technicians',
+      'tech-2',
+      technician({
+        uid: 'tech-2',
+        serviceRates: { plumbing: 1800 },
+        calloutFee: 50,
+      }),
+    );
     db.put(
       'technicians',
       'tech-unapproved',
@@ -394,6 +411,20 @@ describe('Express API callable migrations', () => {
         offers.body.bookings[0].createdAt,
         '2027-01-01T00:00:00.000Z',
       );
+      assert.equal(offers.body.bookings[0].estimatedTotalNpr, 1450);
+      assert.equal(offers.body.bookings[0].estimatedCostBasis, 'service_rate');
+
+      const otherTechnicianOffers = await post(
+        baseUrl,
+        '/api/bookings/offers',
+        {},
+        'other-technician-token',
+      );
+      assert.equal(otherTechnicianOffers.response.status, 200);
+      assert.equal(
+        otherTechnicianOffers.body.bookings[0].estimatedTotalNpr,
+        1850,
+      );
 
       const unapproved = await post(
         baseUrl,
@@ -406,6 +437,160 @@ describe('Express API callable migrations', () => {
     });
   });
 
+  it('checks saved-technician slots against schedule and existing reservations', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'users/customer-1/favourites',
+      'tech-1',
+      { technicianId: 'tech-1' },
+    );
+    db.put(
+      'technicians',
+      'tech-1',
+      technician({ serviceRates: { plumbing: 1000 } }),
+    );
+    db.put(
+      'technicians',
+      'tech-2',
+      technician({
+        uid: 'tech-2',
+        activeEmergencyRequestId: 'active-emergency',
+      }),
+    );
+    db.put('slot_reservations', 'tech-1_2027-01-15_11_30_am', {
+      bookingId: 'existing-booking',
+      technicianId: 'tech-1',
+      date: '2027-01-15',
+      time: '11:30 AM',
+    });
+    db.put('pricing_rules', 'default', {
+      enabled: true,
+      travelFeePaisaPerKm: 100,
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const result = await post(
+        baseUrl,
+        '/api/bookings/availability',
+        {
+          serviceId: 'plumbing',
+          latitude: 27.7,
+          longitude: 85.3,
+          appointmentDateKey: '2027-01-15',
+          appointmentTimes: ['10:00 AM', '11:30 AM', '05:30 PM'],
+          preferredTechnicianId: 'tech-1',
+        },
+      );
+
+      assert.equal(result.response.status, 200);
+      assert.deepEqual(result.body.availableTimes, ['10:00 AM']);
+      assert.deepEqual(result.body.savedTechnicianAvailableTimes, [
+        '10:00 AM',
+      ]);
+      assert.equal(
+        result.body.pricingEstimatesByTime['10:00 AM'].currency,
+        'NPR',
+      );
+      assert.ok(
+        result.body.pricingEstimatesByTime['10:00 AM'].minimumPaisa > 100000,
+      );
+      assert.match(
+        result.body.unavailableReasons['11:30 AM'],
+        /already have an appointment/i,
+      );
+      assert.match(
+        result.body.unavailableReasons['05:30 PM'],
+        /working at this time/i,
+      );
+    });
+  });
+
+  it('does not dispatch a booking to a technician with a reserved slot', async () => {
+    const db = new MemoryFirestore();
+    db.put('bookings', 'booking-1', regularBooking());
+    db.put('technicians', 'tech-1', technician());
+    db.put(
+      'technicians',
+      'tech-2',
+      technician({ uid: 'tech-2', name: 'Technician Two' }),
+    );
+    db.put('slot_reservations', 'tech-1_2027-01-15_10_00_am', {
+      bookingId: 'another-booking',
+      technicianId: 'tech-1',
+      date: '2027-01-15',
+      time: '10:00 AM',
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const result = await post(
+        baseUrl,
+        '/api/bookings/dispatch',
+        { bookingId: 'booking-1' },
+      );
+
+      assert.equal(result.response.status, 200);
+      assert.deepEqual(result.body, { status: 'offered', offeredCount: 1 });
+      assert.deepEqual(
+        db.getValue('bookings', 'booking-1').offeredTechnicianIds,
+        ['tech-2'],
+      );
+    });
+  });
+
+  it('quotes configured booking rules and snapshots the accepted estimate', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'bookings',
+      'booking-1',
+      regularBooking({
+        offeredTechnicianIds: ['tech-1'],
+        customerBudgetPaisa: 120000,
+      }),
+    );
+    db.put(
+      'technicians',
+      'tech-1',
+      technician({ serviceRates: { plumbing: 1000 } }),
+    );
+    db.put('pricing_rules', 'default', {
+      enabled: true,
+      travelFeePaisaPerKm: 100,
+      urgencySurchargesPaisa: { standard: 50 },
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const offers = await post(
+        baseUrl,
+        '/api/bookings/offers',
+        {},
+        'technician-token',
+      );
+      const offer = offers.body.bookings[0];
+      assert.equal(offers.response.status, 200);
+      assert.equal(offer.estimatedTotalPaisa, 100161);
+      assert.equal(offer.pricingSnapshot.currency, 'NPR');
+      assert.equal(offer.pricingSnapshot.totalPaisa, 100161);
+      assert.equal(offer.pricingSnapshot.customerBudgetPaisa, 120000);
+      assert.equal(offer.pricingSnapshot.withinBudget, true);
+
+      const accepted = await post(
+        baseUrl,
+        '/api/bookings/accept',
+        {
+          bookingId: 'booking-1',
+          expectedEstimateNpr: offer.estimatedTotalNpr,
+        },
+        'technician-token',
+      );
+      assert.equal(accepted.response.status, 200);
+      const saved = db.getValue('bookings', 'booking-1');
+      assert.equal(saved.estimatedTotalPaisa, 100161);
+      assert.equal(saved.pricingSnapshot.totalPaisa, 100161);
+      assert.equal(saved.pricingSnapshot.customerBudgetPaisa, 120000);
+      assert.equal(saved.pricingSnapshot.withinBudget, true);
+    });
+  });
+
   it('offers a future booking to eligible technicians and atomically assigns the first acceptor', async () => {
     const db = new MemoryFirestore();
     db.put(
@@ -413,7 +598,11 @@ describe('Express API callable migrations', () => {
       'booking-1',
       regularBooking({ estimatedTotalNpr: 1200 }),
     );
-    db.put('technicians', 'tech-1', technician());
+    db.put(
+      'technicians',
+      'tech-1',
+      technician({ serviceRates: { plumbing: 1200 } }),
+    );
     db.put(
       'technicians',
       'tech-2',
@@ -438,10 +627,24 @@ describe('Express API callable migrations', () => {
         ['tech-1', 'tech-2'],
       );
 
+      const staleAcceptance = await post(
+        baseUrl,
+        '/api/bookings/accept',
+        { bookingId: 'booking-1', expectedEstimateNpr: 1199 },
+        'technician-token',
+      );
+      assert.equal(staleAcceptance.response.status, 409);
+      assert.equal(staleAcceptance.body.error.code, 'failed-precondition');
+      assert.match(staleAcceptance.body.error.message, /estimate changed/i);
+      assert.equal(
+        db.getValue('bookings', 'booking-1').assignedTechnicianId,
+        null,
+      );
+
       const accepted = await post(
         baseUrl,
         '/api/bookings/accept',
-        { bookingId: 'booking-1' },
+        { bookingId: 'booking-1', expectedEstimateNpr: 1200 },
         'technician-token',
       );
       assert.equal(accepted.response.status, 200);
@@ -453,6 +656,14 @@ describe('Express API callable migrations', () => {
       assert.equal(
         db.getValue('bookings', 'booking-1').status,
         'accepted',
+      );
+      assert.equal(
+        db.getValue('bookings', 'booking-1').estimatedTotalNpr,
+        1200,
+      );
+      assert.equal(
+        db.getValue('bookings', 'booking-1').estimatedCostBasis,
+        'service_rate',
       );
       assert.equal(
         db.getValue(
@@ -505,6 +716,10 @@ describe('Express API callable migrations', () => {
         1500,
       );
       assert.equal(
+        db.getValue('payments', 'booking_booking-1').grossAmountPaisa,
+        150000,
+      );
+      assert.equal(
         db.getValue('payments', 'booking_booking-1').paymentStatus,
         'pending',
       );
@@ -526,6 +741,236 @@ describe('Express API callable migrations', () => {
       assert.equal(
         db.getValue('payments', 'booking_booking-1').grossAmount,
         1500,
+      );
+      assert.equal(
+        db.getValue('payments', 'booking_booking-1').grossAmountPaisa,
+        150000,
+      );
+    });
+  });
+
+  it('accepts legacy assigned bookings only through the trusted API', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'bookings',
+      'legacy-assigned',
+      regularBooking({
+        status: 'assigned',
+        assignedTechnicianId: 'tech-1',
+      }),
+    );
+    db.put('technicians', 'tech-1', technician());
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const response = await post(
+        baseUrl,
+        '/api/bookings/accept',
+        { bookingId: 'legacy-assigned' },
+        'technician-token',
+      );
+
+      assert.equal(response.response.status, 200);
+      assert.equal(response.body.status, 'accepted');
+      assert.equal(
+        db.getValue('bookings', 'legacy-assigned').status,
+        'accepted',
+      );
+      assert.equal(
+        db.getValue(
+          'slot_reservations',
+          'tech-1_2027-01-15_10_00_am',
+        ).bookingId,
+        'legacy-assigned',
+      );
+    });
+  });
+
+  it('offers a saved technician first and releases fallback only when requested', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'bookings',
+      'booking-1',
+      regularBooking({ preferredTechnicianId: 'tech-2' }),
+    );
+    db.put('technicians', 'tech-1', technician());
+    db.put(
+      'technicians',
+      'tech-2',
+      technician({ uid: 'tech-2', name: 'Technician Two' }),
+    );
+    db.put('users/customer-1/favourites', 'tech-2', {
+      technicianId: 'tech-2',
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const firstOffer = await post(
+        baseUrl,
+        '/api/bookings/dispatch',
+        { bookingId: 'booking-1' },
+      );
+      assert.equal(firstOffer.response.status, 200);
+      assert.deepEqual(firstOffer.body, {
+        status: 'offered',
+        offeredCount: 1,
+        preferredTechnicianStatus: 'waiting',
+      });
+      assert.deepEqual(
+        db.getValue('bookings', 'booking-1').offeredTechnicianIds,
+        ['tech-2'],
+      );
+      const preferredTechnicianOffers = await post(
+        baseUrl,
+        '/api/bookings/offers',
+        {},
+        'other-technician-token',
+      );
+      assert.equal(
+        'preferredTechnicianId' in
+          preferredTechnicianOffers.body.bookings[0],
+        false,
+      );
+
+      const stillWaiting = await post(
+        baseUrl,
+        '/api/bookings/dispatch',
+        { bookingId: 'booking-1' },
+      );
+      assert.deepEqual(stillWaiting.body, firstOffer.body);
+
+      const fallback = await post(
+        baseUrl,
+        '/api/bookings/dispatch',
+        {
+          bookingId: 'booking-1',
+          releasePreferredTechnicianFallback: true,
+        },
+      );
+      assert.equal(fallback.response.status, 200);
+      assert.deepEqual(fallback.body, {
+        status: 'offered',
+        offeredCount: 2,
+        preferredTechnicianStatus: 'fallback',
+      });
+      assert.deepEqual(
+        db.getValue('bookings', 'booking-1').offeredTechnicianIds,
+        ['tech-2', 'tech-1'],
+      );
+      const fallbackTechnicianOffers = await post(
+        baseUrl,
+        '/api/bookings/offers',
+        {},
+        'technician-token',
+      );
+      assert.equal(
+        'preferredTechnicianStatus' in
+          fallbackTechnicianOffers.body.bookings[0],
+        false,
+      );
+    });
+  });
+
+  it('falls back after a saved technician declines and when they are ineligible', async () => {
+    const declineDb = new MemoryFirestore();
+    declineDb.put(
+      'bookings',
+      'booking-1',
+      regularBooking({ preferredTechnicianId: 'tech-2' }),
+    );
+    declineDb.put('technicians', 'tech-1', technician());
+    declineDb.put(
+      'technicians',
+      'tech-2',
+      technician({ uid: 'tech-2', name: 'Technician Two' }),
+    );
+    declineDb.put('users/customer-1/favourites', 'tech-2', {
+      technicianId: 'tech-2',
+    });
+
+    await withServer(createTestApp(declineDb), async (baseUrl) => {
+      await post(baseUrl, '/api/bookings/dispatch', {
+        bookingId: 'booking-1',
+      });
+      const declined = await post(
+        baseUrl,
+        '/api/bookings/decline',
+        { bookingId: 'booking-1' },
+        'other-technician-token',
+      );
+      assert.equal(declined.response.status, 200);
+      assert.deepEqual(declined.body, {
+        status: 'declined',
+        bookingId: 'booking-1',
+        fallbackDispatchStatus: 'offered',
+      });
+      assert.deepEqual(
+        declineDb.getValue('bookings', 'booking-1').offeredTechnicianIds,
+        ['tech-1'],
+      );
+      assert.equal(
+        declineDb.getValue('bookings', 'booking-1')
+          .preferredTechnicianStatus,
+        'declined',
+      );
+    });
+
+    const unavailableDb = new MemoryFirestore();
+    unavailableDb.put(
+      'bookings',
+      'booking-1',
+      regularBooking({ preferredTechnicianId: 'tech-2' }),
+    );
+    unavailableDb.put('technicians', 'tech-1', technician());
+    unavailableDb.put(
+      'technicians',
+      'tech-2',
+      technician({ uid: 'tech-2', isAvailable: false }),
+    );
+    unavailableDb.put('users/customer-1/favourites', 'tech-2', {
+      technicianId: 'tech-2',
+    });
+
+    await withServer(createTestApp(unavailableDb), async (baseUrl) => {
+      const fallback = await post(baseUrl, '/api/bookings/dispatch', {
+        bookingId: 'booking-1',
+      });
+      assert.equal(fallback.response.status, 200);
+      assert.deepEqual(fallback.body, {
+        status: 'offered',
+        offeredCount: 1,
+        preferredTechnicianStatus: 'unavailable',
+      });
+      assert.deepEqual(
+        unavailableDb.getValue('bookings', 'booking-1').offeredTechnicianIds,
+        ['tech-1'],
+      );
+    });
+
+    const unsavedDb = new MemoryFirestore();
+    unsavedDb.put(
+      'bookings',
+      'booking-1',
+      regularBooking({ preferredTechnicianId: 'tech-2' }),
+    );
+    unsavedDb.put('technicians', 'tech-1', technician());
+    unsavedDb.put(
+      'technicians',
+      'tech-2',
+      technician({ uid: 'tech-2', name: 'Technician Two' }),
+    );
+
+    await withServer(createTestApp(unsavedDb), async (baseUrl) => {
+      const fallback = await post(baseUrl, '/api/bookings/dispatch', {
+        bookingId: 'booking-1',
+      });
+      assert.equal(fallback.response.status, 200);
+      assert.deepEqual(fallback.body, {
+        status: 'offered',
+        offeredCount: 2,
+        preferredTechnicianStatus: 'not_saved',
+      });
+      assert.deepEqual(
+        unsavedDb.getValue('bookings', 'booking-1').offeredTechnicianIds,
+        ['tech-1', 'tech-2'],
       );
     });
   });
@@ -575,11 +1020,460 @@ describe('Express API callable migrations', () => {
     });
   });
 
-  it('requires Firebase authentication on all twelve endpoints', async () => {
+  it('declines a regular offer once and excludes that technician from future offers', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'bookings',
+      'booking-decline',
+      regularBooking({
+        offeredTechnicianIds: ['tech-1', 'tech-2'],
+      }),
+    );
+    db.put('technicians', 'tech-1', technician());
+    db.put('technicians', 'tech-2', technician({ uid: 'tech-2' }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const declined = await post(
+        baseUrl,
+        '/api/bookings/decline',
+        { bookingId: 'booking-decline' },
+        'technician-token',
+      );
+      assert.equal(declined.response.status, 200);
+      assert.deepEqual(declined.body, {
+        status: 'declined',
+        bookingId: 'booking-decline',
+      });
+      assert.deepEqual(
+        db.getValue('bookings', 'booking-decline').declinedTechnicianIds,
+        ['tech-1'],
+      );
+      assert.deepEqual(
+        db.getValue('bookings', 'booking-decline').offeredTechnicianIds,
+        ['tech-2'],
+      );
+      const dispatch = await post(
+        baseUrl,
+        '/api/bookings/dispatch',
+        { bookingId: 'booking-decline' },
+      );
+      assert.equal(dispatch.response.status, 200);
+      assert.deepEqual(
+        db.getValue('bookings', 'booking-decline').offeredTechnicianIds,
+        ['tech-2'],
+      );
+      const acceptedByAnotherTechnician = await post(
+        baseUrl,
+        '/api/bookings/accept',
+        { bookingId: 'booking-decline' },
+        'other-technician-token',
+      );
+      assert.equal(acceptedByAnotherTechnician.response.status, 200);
+      assert.equal(acceptedByAnotherTechnician.body.status, 'accepted');
+      const retriedDecline = await post(
+        baseUrl,
+        '/api/bookings/decline',
+        { bookingId: 'booking-decline' },
+        'technician-token',
+      );
+      assert.equal(retriedDecline.response.status, 200);
+      assert.equal(retriedDecline.body.alreadyDeclined, true);
+      assert.equal(
+        db.getValue('bookings', 'booking-decline').assignedTechnicianId,
+        'tech-2',
+      );
+    });
+  });
+
+  it('reports conflicts and atomically reschedules or cancels an assigned booking', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'bookings',
+      'booking-conflict',
+      regularBooking({
+        status: 'accepted',
+        assignedTechnicianId: 'tech-1',
+      }),
+    );
+    db.put('technicians', 'tech-1', technician());
+    db.put('slot_reservations', 'tech-1_2027-01-15_10_00_am', {
+      bookingId: 'booking-conflict',
+      technicianId: 'tech-1',
+      date: '2027-01-15',
+      time: '10:00 AM',
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const report = await post(
+        baseUrl,
+        '/api/bookings/conflict',
+        {
+          bookingId: 'booking-conflict',
+          reason: 'A previous appointment is taking longer than expected.',
+          proposedDateKey: '2027-01-16',
+          proposedTime: '11:30 AM',
+        },
+        'technician-token',
+      );
+      assert.equal(report.response.status, 200);
+      assert.equal(report.body.status, 'pending_customer_response');
+      assert.equal(
+        db.getValue('bookings', 'booking-conflict')
+          .schedulingConflictStatus,
+        'pending_customer_response',
+      );
+      assert.equal(
+        db.getValue('scheduling_conflicts', 'booking-conflict').status,
+        'pending_customer_response',
+      );
+
+      const rescheduled = await post(
+        baseUrl,
+        '/api/bookings/reschedule',
+        {
+          bookingId: 'booking-conflict',
+          appointmentDateKey: '2027-01-16',
+          appointmentTime: '11:30 AM',
+          reason: 'Accepted the technician’s proposed time.',
+        },
+      );
+      assert.equal(rescheduled.response.status, 200);
+      assert.equal(rescheduled.body.status, 'rescheduled');
+      assert.equal(
+        db.getValue('bookings', 'booking-conflict').status,
+        'accepted',
+      );
+      assert.equal(
+        db.getValue('bookings', 'booking-conflict').appointmentDateKey,
+        '2027-01-16',
+      );
+      assert.equal(
+        db.getValue('bookings', 'booking-conflict')
+          .schedulingConflictStatus,
+        'rescheduled',
+      );
+      assert.equal(
+        db.getValue('slot_reservations', 'tech-1_2027-01-15_10_00_am'),
+        undefined,
+      );
+      assert.equal(
+        db.getValue('slot_reservations', 'tech-1_2027-01-16_11_30_am')
+          .bookingId,
+        'booking-conflict',
+      );
+      assert.equal(
+        db.getValue('scheduling_conflicts', 'booking-conflict').status,
+        'rescheduled',
+      );
+
+      const cancelled = await post(
+        baseUrl,
+        '/api/bookings/cancel',
+        { bookingId: 'booking-conflict', reason: 'Customer changed plans.' },
+      );
+      assert.equal(cancelled.response.status, 200);
+      assert.equal(cancelled.body.status, 'cancelled');
+      assert.equal(
+        db.getValue('bookings', 'booking-conflict').status,
+        'cancelled',
+      );
+      assert.equal(
+        db.getValue('slot_reservations', 'tech-1_2027-01-16_11_30_am'),
+        undefined,
+      );
+      assert.equal(
+        db.getValue('scheduling_conflicts', 'booking-conflict').status,
+        'cancelled',
+      );
+    });
+  });
+
+  it('rejects an occupied replacement slot without changing the assignment', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'bookings',
+      'booking-reschedule',
+      regularBooking({
+        status: 'accepted',
+        assignedTechnicianId: 'tech-1',
+      }),
+    );
+    db.put('technicians', 'tech-1', technician());
+    db.put('slot_reservations', 'old-slot', {
+      bookingId: 'booking-reschedule',
+      technicianId: 'tech-1',
+      date: '2027-01-15',
+      time: '10:00 AM',
+    });
+    db.put(
+      'slot_reservations',
+      'tech-1_2027-01-16_11_30_am',
+      {
+        bookingId: 'another-booking',
+        technicianId: 'tech-1',
+        date: '2027-01-16',
+        time: '11:30 AM',
+      },
+    );
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const response = await post(
+        baseUrl,
+        '/api/bookings/reschedule',
+        {
+          bookingId: 'booking-reschedule',
+          appointmentDateKey: '2027-01-16',
+          appointmentTime: '11:30 AM',
+          reason: 'Choose another slot.',
+        },
+      );
+      assert.equal(response.response.status, 409);
+      assert.match(response.body.error.message, /already booked/i);
+      assert.equal(
+        db.getValue('bookings', 'booking-reschedule').appointmentDateKey,
+        '2027-01-15',
+      );
+      assert.equal(db.getValue('slot_reservations', 'old-slot').bookingId, 'booking-reschedule');
+    });
+  });
+
+  it('creates and approves additional charges through trusted transactions', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'bookings',
+      'booking-1',
+      regularBooking({
+        status: 'accepted',
+        assignedTechnicianId: 'tech-1',
+        estimatedTotalNpr: 1200,
+        estimatedTotalPaisa: 120000,
+      }),
+    );
+    db.put('technicians', 'tech-1', technician());
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const proposed = await post(baseUrl, '/api/additional-charges/request', {
+        chargeId: 'charge-1',
+        bookingId: 'booking-1',
+        description: 'Replace damaged connector.',
+        category: 'Parts & Materials',
+        reason: 'The existing connector is cracked.',
+        labourCostPaisa: 20000,
+        materialCostPaisa: 30000,
+        otherCostPaisa: 0,
+        totalAmountPaisa: 50000,
+      }, 'technician-token');
+      assert.equal(proposed.response.status, 200);
+      assert.equal(proposed.body.status, 'pending');
+      const charge = db.getValue('additional_charge_requests', 'charge-1');
+      assert.equal(charge.customerId, 'customer-1');
+      assert.equal(charge.technicianId, 'tech-1');
+      assert.equal(charge.originalBookingAmountPaisa, 120000);
+      assert.equal(charge.totalAmountPaisa, 50000);
+      assert.equal('totalAmount' in charge, false);
+
+      const duplicate = await post(
+        baseUrl,
+        '/api/additional-charges/request',
+        {
+          chargeId: 'charge-2',
+          bookingId: 'booking-1',
+          description: 'A second charge.',
+          category: 'Parts & Materials',
+          reason: 'Additional work.',
+          labourCostPaisa: 100,
+          materialCostPaisa: 0,
+          otherCostPaisa: 0,
+          totalAmountPaisa: 100,
+        },
+        'technician-token',
+      );
+      assert.equal(duplicate.response.status, 409);
+
+      const denied = await post(
+        baseUrl,
+        '/api/additional-charges/respond',
+        { requestId: 'charge-1', status: 'approved' },
+        'other-token',
+      );
+      assert.equal(denied.response.status, 403);
+
+      const approved = await post(
+        baseUrl,
+        '/api/additional-charges/respond',
+        { requestId: 'charge-1', status: 'approved' },
+      );
+      assert.equal(approved.response.status, 200);
+      assert.equal(approved.body.status, 'approved');
+
+      const completed = await post(
+        baseUrl,
+        '/api/bookings/complete',
+        { bookingId: 'booking-1' },
+        'technician-token',
+      );
+      assert.equal(completed.response.status, 200);
+      assert.equal(
+        db.getValue('payments', 'booking_booking-1').grossAmountPaisa,
+        170000,
+      );
+    });
+  });
+
+  it('allows only the requesting technician to cancel a pending charge', async () => {
+    const db = new MemoryFirestore();
+    db.put('additional_charge_requests', 'charge-1', {
+      bookingId: 'booking-1',
+      customerId: 'customer-1',
+      technicianId: 'tech-1',
+      status: 'pending',
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const denied = await post(
+        baseUrl,
+        '/api/additional-charges/cancel',
+        { requestId: 'charge-1' },
+        'other-token',
+      );
+      assert.equal(denied.response.status, 403);
+
+      const cancelled = await post(
+        baseUrl,
+        '/api/additional-charges/cancel',
+        { requestId: 'charge-1' },
+        'technician-token',
+      );
+      assert.equal(cancelled.response.status, 200);
+      assert.equal(
+        db.getValue('additional_charge_requests', 'charge-1').status,
+        'cancelled',
+      );
+    });
+  });
+
+  it('rejects job completion while an additional charge is awaiting approval', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'bookings',
+      'booking-1',
+      regularBooking({ status: 'accepted', assignedTechnicianId: 'tech-1' }),
+    );
+    db.put('technicians', 'tech-1', technician());
+    db.put('additional_charge_requests', 'charge-1', {
+      bookingId: 'booking-1',
+      status: 'pending',
+      totalAmountPaisa: 100,
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const completed = await post(
+        baseUrl,
+        '/api/bookings/complete',
+        { bookingId: 'booking-1' },
+        'technician-token',
+      );
+      assert.equal(completed.response.status, 409);
+      assert.match(completed.body.error.message, /resolve pending additional charge/i);
+      assert.equal(db.getValue('bookings', 'booking-1').status, 'accepted');
+      assert.equal(db.getValue('payments', 'booking_booking-1'), undefined);
+    });
+  });
+
+  it('rejects additional-charge amounts that are not whole paisa values', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'bookings',
+      'booking-1',
+      regularBooking({ status: 'accepted', assignedTechnicianId: 'tech-1' }),
+    );
+    db.put('technicians', 'tech-1', technician());
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const result = await post(
+        baseUrl,
+        '/api/additional-charges/request',
+        {
+          chargeId: 'charge-fraction',
+          bookingId: 'booking-1',
+          description: 'Replace damaged connector.',
+          category: 'Parts & Materials',
+          reason: 'The existing connector is cracked.',
+          labourCostPaisa: 100.5,
+          materialCostPaisa: 0,
+          otherCostPaisa: 0,
+          totalAmountPaisa: 100.5,
+        },
+        'technician-token',
+      );
+
+      assert.equal(result.response.status, 400);
+      assert.equal(result.body.error.code, 'invalid-argument');
+      assert.equal(
+        db.getValue('additional_charge_requests', 'charge-fraction'),
+        undefined,
+      );
+    });
+  });
+
+  it('returns a trusted emergency estimate from eligible technicians', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'technicians',
+      'tech-1',
+      technician({ serviceRates: { plumbing: 1200 }, calloutFee: 250 }),
+    );
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(baseUrl, '/api/emergency/quote', {
+        category: 'Burst Pipe / Flooding',
+        latitude: 27.7,
+        longitude: 85.3,
+      });
+      assert.equal(response.status, 200);
+      assert.equal(body.status, 'available');
+      assert.equal(body.currency, 'NPR');
+      assert.equal(body.minimumPaisa, 145000);
+      assert.equal(body.maximumPaisa, 145000);
+      assert.equal(body.distanceMethod, 'straight_line_approximation');
+      const quote = db.getValue('pricing_quotes', body.quoteId);
+      assert.equal(quote.customerId, 'customer-1');
+      assert.equal(quote.minimumPaisa, body.minimumPaisa);
+      assert.equal(quote.category, 'Burst Pipe / Flooding');
+      assert.deepEqual(
+        body.componentBreakdown.map(
+          ({ key, minimumPaisa, maximumPaisa }) => [
+            key,
+            minimumPaisa,
+            maximumPaisa,
+          ],
+        ),
+        [
+          ['base_service', 120000, 120000],
+          ['callout_fee', 25000, 25000],
+        ],
+      );
+    });
+  });
+
+  it('requires Firebase authentication on all twenty-three endpoints', async () => {
     const endpoints = [
+      ['/api/additional-charges/request', {}],
+      ['/api/additional-charges/respond', {}],
+      ['/api/additional-charges/cancel', {}],
+      ['/api/emergency/quote', {
+        category: 'plumbing',
+        latitude: 27.7,
+        longitude: 85.3,
+      }],
       ['/api/emergency/dispatch', { requestId: 'request-1' }],
+      ['/api/emergency/price-confirmation', {
+        requestId: 'request-1',
+        decision: 'accept',
+      }],
       ['/api/emergency/status', { requestId: 'request-1', status: 'accepted' }],
       ['/api/emergency/review', { requestId: 'request-1', stars: 5 }],
+      ['/api/emergency/decline', { requestId: 'request-1' }],
       ['/api/emergency/location', {
         requestId: 'request-1',
         latitude: 27.7,
@@ -588,8 +1482,13 @@ describe('Express API callable migrations', () => {
       ['/api/emergency/location/stop', { requestId: 'request-1' }],
       ['/api/emergency/cancel', { requestId: 'request-1' }],
       ['/api/bookings/dispatch', { bookingId: 'booking-1' }],
+      ['/api/bookings/availability', {}],
       ['/api/bookings/offers', {}],
       ['/api/bookings/accept', { bookingId: 'booking-1' }],
+      ['/api/bookings/decline', { bookingId: 'booking-1' }],
+      ['/api/bookings/reschedule', { bookingId: 'booking-1' }],
+      ['/api/bookings/cancel', { bookingId: 'booking-1' }],
+      ['/api/bookings/conflict', { bookingId: 'booking-1' }],
       ['/api/bookings/complete', { bookingId: 'booking-1' }],
       ['/api/technicians/discover', {}],
       ['/api/technicians/assigned-profile', {
@@ -607,11 +1506,24 @@ describe('Express API callable migrations', () => {
     });
   });
 
-  it('rejects invalid and expired Firebase tokens on all twelve endpoints', async () => {
+  it('rejects invalid and expired Firebase tokens on all twenty-three endpoints', async () => {
     const endpoints = [
+      ['/api/additional-charges/request', {}],
+      ['/api/additional-charges/respond', {}],
+      ['/api/additional-charges/cancel', {}],
+      ['/api/emergency/quote', {
+        category: 'plumbing',
+        latitude: 27.7,
+        longitude: 85.3,
+      }],
       ['/api/emergency/dispatch', { requestId: 'request-1' }],
+      ['/api/emergency/price-confirmation', {
+        requestId: 'request-1',
+        decision: 'accept',
+      }],
       ['/api/emergency/status', { requestId: 'request-1', status: 'accepted' }],
       ['/api/emergency/review', { requestId: 'request-1', stars: 5 }],
+      ['/api/emergency/decline', { requestId: 'request-1' }],
       ['/api/emergency/location', {
         requestId: 'request-1',
         latitude: 27.7,
@@ -620,8 +1532,13 @@ describe('Express API callable migrations', () => {
       ['/api/emergency/location/stop', { requestId: 'request-1' }],
       ['/api/emergency/cancel', { requestId: 'request-1' }],
       ['/api/bookings/dispatch', { bookingId: 'booking-1' }],
+      ['/api/bookings/availability', {}],
       ['/api/bookings/offers', {}],
       ['/api/bookings/accept', { bookingId: 'booking-1' }],
+      ['/api/bookings/decline', { bookingId: 'booking-1' }],
+      ['/api/bookings/reschedule', { bookingId: 'booking-1' }],
+      ['/api/bookings/cancel', { bookingId: 'booking-1' }],
+      ['/api/bookings/conflict', { bookingId: 'booking-1' }],
       ['/api/bookings/complete', { bookingId: 'booking-1' }],
       ['/api/technicians/discover', {}],
       ['/api/technicians/assigned-profile', {
@@ -648,9 +1565,35 @@ describe('Express API callable migrations', () => {
 
   it('rejects invalid input on endpoints with validated request fields', async () => {
     const endpoints = [
+      ['/api/additional-charges/request', {
+        chargeId: '',
+        bookingId: 'booking-1',
+        description: '',
+        reason: '',
+        category: 'Parts',
+        labourCostPaisa: -1,
+        materialCostPaisa: 0,
+        otherCostPaisa: 0,
+        totalAmountPaisa: -1,
+      }],
+      ['/api/additional-charges/respond', {
+        requestId: '',
+        status: 'approved',
+      }],
+      ['/api/additional-charges/cancel', { requestId: '' }],
+      ['/api/emergency/quote', {
+        category: 'unsupported',
+        latitude: 91,
+        longitude: 0,
+      }],
       ['/api/emergency/dispatch', { requestId: '' }],
+      ['/api/emergency/price-confirmation', {
+        requestId: '',
+        decision: 'ignore',
+      }],
       ['/api/emergency/status', { requestId: '', status: 'accepted' }],
       ['/api/emergency/review', { requestId: 'request-1', stars: 6 }],
+      ['/api/emergency/decline', { requestId: '' }],
       ['/api/emergency/location', {
         requestId: 'request-1',
         latitude: 91,
@@ -659,7 +1602,22 @@ describe('Express API callable migrations', () => {
       ['/api/emergency/location/stop', {}],
       ['/api/emergency/cancel', { requestId: '' }],
       ['/api/bookings/dispatch', { bookingId: '' }],
+      ['/api/bookings/availability', {
+        serviceId: 'invalid',
+        latitude: 91,
+        longitude: 0,
+        appointmentDateKey: '2027-02-30',
+        appointmentTimes: [],
+      }],
       ['/api/bookings/accept', { bookingId: '' }],
+      ['/api/bookings/decline', { bookingId: '' }],
+      ['/api/bookings/reschedule', {
+        bookingId: '',
+        appointmentDateKey: '2027-02-20',
+        appointmentTime: '11:00 AM',
+      }],
+      ['/api/bookings/cancel', { bookingId: '' }],
+      ['/api/bookings/conflict', { bookingId: '' }],
       ['/api/bookings/complete', { bookingId: '' }],
       ['/api/technicians/discover', { pageSize: 21 }],
       ['/api/technicians/assigned-profile', { technicianId: 'tech-1' }],
@@ -722,6 +1680,172 @@ describe('Express API callable migrations', () => {
       );
       assert.equal(response.status, 200);
       assert.deepEqual(body, { status: 'assigned', technicianId: 'tech-1' });
+    });
+  });
+
+  it('requires customer confirmation when emergency assignment exceeds the quote', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'priced-request', emergencyRequest({
+      pricingQuoteId: 'quote-1',
+    }));
+    db.put('pricing_quotes', 'quote-1', {
+      customerId: 'customer-1',
+      category: 'Burst Pipe / Flooding',
+      serviceId: 'plumbing',
+      latitude: 27.7,
+      longitude: 85.3,
+      status: 'available',
+      currency: 'NPR',
+      minimumPaisa: 5000,
+      maximumPaisa: 10000,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    db.put('technicians', 'tech-1', technician({
+      serviceRates: { plumbing: 1200 },
+      calloutFee: 250,
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const dispatched = await post(
+        baseUrl,
+        '/api/emergency/dispatch',
+        { requestId: 'priced-request' },
+      );
+      assert.equal(dispatched.response.status, 200);
+      assert.deepEqual(dispatched.body, {
+        status: 'price_confirmation_required',
+        technicianId: 'tech-1',
+      });
+      const pending = db.getValue('emergency_requests', 'priced-request');
+      assert.equal(pending.status, 'pending_price_confirmation');
+      assert.equal(pending.pendingPricingSnapshot.totalPaisa, 145000);
+      assert.equal(
+        db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
+        null,
+      );
+
+      db.put('technicians', 'tech-1', technician({
+        serviceRates: { plumbing: 1300 },
+        calloutFee: 250,
+      }));
+      const assigned = await post(
+        baseUrl,
+        '/api/emergency/price-confirmation',
+        { requestId: 'priced-request', decision: 'accept' },
+      );
+      assert.equal(assigned.response.status, 200);
+      assert.deepEqual(assigned.body, { status: 'price_changed' });
+      assert.equal(
+        db.getValue('emergency_requests', 'priced-request')
+          .pendingPricingSnapshot.totalPaisa,
+        155000,
+      );
+
+      const confirmed = await post(
+        baseUrl,
+        '/api/emergency/price-confirmation',
+        { requestId: 'priced-request', decision: 'accept' },
+      );
+      assert.equal(confirmed.response.status, 200);
+      assert.deepEqual(confirmed.body, { status: 'assigned' });
+      const request = db.getValue('emergency_requests', 'priced-request');
+      assert.equal(request.status, 'assigned');
+      assert.equal(request.assignedTechnicianId, 'tech-1');
+      assert.equal(request.estimatedCostPaisa, 155000);
+      assert.equal(db.getValue('pricing_quotes', 'quote-1').status, 'consumed');
+      assert.equal(
+        db.getValue('pricing_quotes', 'quote-1').requestId,
+        'priced-request',
+      );
+      assert.equal(
+        db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
+        'priced-request',
+      );
+      db.put(
+        'emergency_requests',
+        'replayed-request',
+        emergencyRequest({ pricingQuoteId: 'quote-1' }),
+      );
+      const replayed = await post(
+        baseUrl,
+        '/api/emergency/dispatch',
+        { requestId: 'replayed-request' },
+      );
+      assert.equal(replayed.body.status, 'invalid_pricing_quote');
+      assert.equal(
+        db.getValue('emergency_requests', 'replayed-request')
+          .assignedTechnicianId,
+        null,
+      );
+    });
+  });
+
+  it('does not let another customer decide on a pending emergency price', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'priced-request', emergencyRequest({
+      status: 'pending_price_confirmation',
+      pricingQuoteId: 'quote-1',
+      pendingPriceTechnicianId: 'tech-1',
+      pendingPricingSnapshot: { totalPaisa: 10000 },
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const denied = await post(
+        baseUrl,
+        '/api/emergency/price-confirmation',
+        { requestId: 'priced-request', decision: 'accept' },
+        'other-token',
+      );
+      assert.equal(denied.response.status, 403);
+      assert.equal(
+        db.getValue('emergency_requests', 'priced-request').status,
+        'pending_price_confirmation',
+      );
+    });
+  });
+
+  it('declines the price proposal and redispatches without that technician', async () => {
+    const db = new MemoryFirestore();
+    db.put('emergency_requests', 'priced-request', emergencyRequest({
+      status: 'pending_price_confirmation',
+      pricingQuoteId: 'quote-1',
+      pendingPriceTechnicianId: 'tech-1',
+      pendingPricingSnapshot: { totalPaisa: 145000 },
+      pendingPricingQuoteRangePaisa: {
+        minimumPaisa: 5000,
+        maximumPaisa: 10000,
+      },
+    }));
+    db.put('pricing_quotes', 'quote-1', {
+      customerId: 'customer-1',
+      category: 'Burst Pipe / Flooding',
+      serviceId: 'plumbing',
+      latitude: 27.7,
+      longitude: 85.3,
+      status: 'available',
+      currency: 'NPR',
+      minimumPaisa: 5000,
+      maximumPaisa: 10000,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    db.put('technicians', 'tech-1', technician());
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const declined = await post(
+        baseUrl,
+        '/api/emergency/price-confirmation',
+        { requestId: 'priced-request', decision: 'decline' },
+      );
+      assert.equal(declined.response.status, 200);
+      assert.deepEqual(declined.body, {
+        status: 'declined',
+        dispatchStatus: 'no_eligible_technician',
+      });
+      const request = db.getValue('emergency_requests', 'priced-request');
+      assert.equal(request.status, 'pending');
+      assert.deepEqual(request.declinedTechnicianIds, ['tech-1']);
+      assert.equal(request.pendingPricingSnapshot, null);
+      assert.equal(request.assignedTechnicianId, null);
     });
   });
 
@@ -858,8 +1982,103 @@ describe('Express API callable migrations', () => {
         1150,
       );
       assert.equal(
+        db.getValue('payments', 'emergency_request-1').grossAmountPaisa,
+        115000,
+      );
+      assert.equal(
         db.getValue('emergency_requests/request-1/tracking', 'latest'),
         undefined,
+      );
+    });
+  });
+
+  it('declines and redispatches an emergency assignment with the next technician pricing', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'emergency_requests',
+      'request-decline',
+      emergencyRequest({
+        status: 'assigned',
+        assignedTechnicianId: 'tech-1',
+      }),
+    );
+    db.put(
+      'technicians',
+      'tech-1',
+      technician({ activeEmergencyRequestId: 'request-decline' }),
+    );
+    db.put(
+      'technicians',
+      'tech-2',
+      technician({
+        uid: 'tech-2',
+        activeEmergencyRequestId: null,
+        serviceRates: { plumbing: 1400 },
+        calloutFee: 200,
+      }),
+    );
+    db.put('pricing_rules', 'default', {
+      enabled: true,
+      emergencySurchargePaisa: 50000,
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const { response, body } = await post(
+        baseUrl,
+        '/api/emergency/decline',
+        { requestId: 'request-decline' },
+        'technician-token',
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(body, { status: 'assigned', technicianId: 'tech-2' });
+      assert.equal(
+        db.getValue('emergency_requests', 'request-decline')
+          .assignedTechnicianId,
+        'tech-2',
+      );
+      assert.deepEqual(
+        db.getValue('emergency_requests', 'request-decline')
+          .declinedTechnicianIds,
+        ['tech-1'],
+      );
+      assert.equal(
+        db.getValue('emergency_requests', 'request-decline').estimatedCostNpr,
+        2100,
+      );
+      assert.equal(
+        db.getValue('emergency_requests', 'request-decline').estimatedCostPaisa,
+        210000,
+      );
+      assert.equal(
+        db.getValue('emergency_requests', 'request-decline')
+          .pricingSnapshot.totalPaisa,
+        210000,
+      );
+      assert.equal(
+        db.getValue('emergency_requests', 'request-decline').estimatedCostBasis,
+        'service_rate',
+      );
+      assert.equal(
+        db.getValue('technicians', 'tech-1').activeEmergencyRequestId,
+        null,
+      );
+      assert.equal(
+        db.getValue('technicians', 'tech-2').activeEmergencyRequestId,
+        'request-decline',
+      );
+      const repeated = await post(
+        baseUrl,
+        '/api/emergency/decline',
+        { requestId: 'request-decline' },
+        'technician-token',
+      );
+      assert.equal(repeated.response.status, 200);
+      assert.equal(repeated.body.alreadyDeclined, true);
+      assert.equal(repeated.body.status, 'assigned');
+      assert.equal(
+        db.getValue('emergency_requests', 'request-decline')
+          .assignedTechnicianId,
+        'tech-2',
       );
     });
   });
