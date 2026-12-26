@@ -21,6 +21,7 @@ class TechnicianViewModel extends ChangeNotifier {
   bool isLoadingMoreTechnicians = false;
   bool isSavingProfile = false;
   bool isSavingHours = false;
+  bool isSavingPricing = false;
   String? errorMessage;
   String? loadMoreError;
   String? nextTechnicianCursor;
@@ -486,6 +487,48 @@ class TechnicianViewModel extends ChangeNotifier {
       return false;
     } finally {
       isSavingProfile = false;
+      notifyListeners();
+    }
+  }
+
+  // US-41: Save or Update Service Pricing Records
+  Future<bool> saveServicePricing({
+    required String uid,
+    required double hourlyRate,
+    required double calloutFee,
+    required Map<String, double> serviceRates,
+  }) async {
+    isSavingPricing = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      await technicianRepository.saveServicePricing(
+        uid: uid,
+        hourlyRate: hourlyRate,
+        calloutFee: calloutFee,
+        serviceRates: serviceRates,
+      );
+
+      final updatedProfile = await technicianRepository.getTechnicianById(uid);
+      if (updatedProfile != null) {
+        currentTechnicianProfile = updatedProfile;
+      } else if (currentTechnicianProfile != null) {
+        currentTechnicianProfile = currentTechnicianProfile!
+            .copyWithServicePricing(
+              newHourlyRate: hourlyRate,
+              newCalloutFee: calloutFee,
+              newServiceRates: serviceRates,
+            );
+      }
+      return true;
+    } catch (e) {
+      final errorStr = e.toString().replaceAll('Exception: ', '');
+      errorMessage = 'Failed to save service pricing: $errorStr';
+      debugPrint('SAVE SERVICE PRICING ERROR: $e');
+      return false;
+    } finally {
+      isSavingPricing = false;
       notifyListeners();
     }
   }

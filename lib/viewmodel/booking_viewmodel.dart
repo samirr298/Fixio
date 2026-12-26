@@ -17,6 +17,10 @@ class BookingViewModel extends ChangeNotifier {
     return bookingRepository.watchCustomerBookings(customerId);
   }
 
+  Stream<List<BookingModel>> watchAssignedBookings(String technicianId) {
+    return bookingRepository.watchAssignedBookings(technicianId);
+  }
+
   Future<BookingModel?> getBookingById(String bookingId) {
     if (bookingId.trim().isEmpty) {
       throw ArgumentError('A booking ID is required.');
@@ -26,10 +30,6 @@ class BookingViewModel extends ChangeNotifier {
 
   Stream<List<BookingModel>> watchBookingOffers(String technicianId) {
     return bookingRepository.watchBookingOffers(technicianId);
-  }
-
-  Stream<List<BookingModel>> watchAssignedBookings(String technicianId) {
-    return bookingRepository.watchAssignedBookings(technicianId);
   }
 
   Future<String?> dispatchBooking(String bookingId) async {
