@@ -6,7 +6,7 @@ import {
   respondToAdditionalCharge,
 } from '../services/additional_charge_service.js';
 
-export function createAdditionalChargesRouter({ db, fieldValue }) {
+export function createAdditionalChargesRouter({ db, fieldValue, messaging }) {
   const router = Router();
 
   router.post('/request', async (req, res, next) => {
@@ -14,6 +14,7 @@ export function createAdditionalChargesRouter({ db, fieldValue }) {
       const result = await createAdditionalChargeRequest({
         db,
         fieldValue,
+        messaging,
         uid: req.auth.uid,
         chargeId: req.body?.chargeId,
         bookingId: req.body?.bookingId,
@@ -37,6 +38,7 @@ export function createAdditionalChargesRouter({ db, fieldValue }) {
       const result = await respondToAdditionalCharge({
         db,
         fieldValue,
+        messaging,
         uid: req.auth.uid,
         requestId: req.body?.requestId,
         status: req.body?.status,
@@ -52,6 +54,7 @@ export function createAdditionalChargesRouter({ db, fieldValue }) {
       const result = await cancelAdditionalChargeRequest({
         db,
         fieldValue,
+        messaging,
         uid: req.auth.uid,
         requestId: req.body?.requestId,
       });

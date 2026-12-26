@@ -3,6 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fixio/repository/booking_repository.dart';
 import 'package:fixio/repository/booking_repository_impl.dart';
+import 'package:fixio/repository/additional_charge_repository.dart';
+import 'package:fixio/repository/additional_charge_repository_impl.dart';
 import 'package:fixio/repository/emergency_repository.dart';
 import 'package:fixio/repository/emergency_repository_impl.dart';
 import 'package:fixio/repository/favourite_repository.dart';
@@ -13,6 +15,7 @@ import 'package:fixio/repository/technician_repository.dart';
 import 'package:fixio/repository/user_repository.dart';
 import 'package:fixio/repository/user_repository_impl.dart';
 import 'package:fixio/services/booking_firestore_service.dart';
+import 'package:fixio/services/additional_charge_firestore_service.dart';
 import 'package:fixio/services/emergency_firestore_service.dart';
 import 'package:fixio/services/favourite_firestore_service.dart';
 import 'package:fixio/services/fixio_api_client.dart';
@@ -35,12 +38,14 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:fixio/services/technician_firestore_service.dart';
 import 'package:fixio/repository/technician_repository_impl.dart';
 import 'package:fixio/viewmodel/technician_viewmodel.dart';
+
 import 'theme/app_theme.dart';
 import 'viewmodel/appearance_viewmodel.dart';
 
 import 'firebase_options.dart';
 import 'services/push_notification_service.dart';
 import 'constants/app_config.dart';
+
 import 'package:galli_maps_package/galli_maps_package.dart';
 
 final fixioNavigatorKey = GlobalKey<NavigatorState>();
@@ -49,8 +54,8 @@ final Set<String> fixioPushInitializedUsers = {};
 
 @pragma('vm:entry-point')
 Future<void> fixioFirebaseMessagingBackgroundHandler(
-    RemoteMessage message,
-    ) async {}
+  RemoteMessage message,
+) async {}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -63,7 +68,9 @@ void main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   final preferences = await SharedPreferences.getInstance();
   final appearance = AppearanceViewModel(preferences)..load();
-  FirebaseMessaging.onBackgroundMessage(fixioFirebaseMessagingBackgroundHandler);
+  FirebaseMessaging.onBackgroundMessage(
+    fixioFirebaseMessagingBackgroundHandler,
+  );
   fixioPushNotifications = PushNotificationService.withNavigator(
     navigatorKey: fixioNavigatorKey,
   );
@@ -96,6 +103,13 @@ void main() async {
           ),
           Provider<BookingRepository>(
             create: (_) => BookingRepositoryImpl(BookingFirestoreService()),
+          ),
+          Provider<AdditionalChargeRepository>(
+            create: (context) => AdditionalChargeRepositoryImpl(
+              AdditionalChargeFirestoreService(
+                apiClient: context.read<FixioApiClient>(),
+              ),
+            ),
           ),
           Provider<EmergencyRepository>(
             create: (context) => EmergencyRepositoryImpl(

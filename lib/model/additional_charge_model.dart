@@ -1,11 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-enum AdditionalChargeStatus {
-  pending,
-  approved,
-  rejected,
-  cancelled,
-}
+enum AdditionalChargeStatus { pending, approved, rejected, cancelled }
 
 class AdditionalChargeModel {
   final String id;
@@ -51,33 +46,97 @@ class AdditionalChargeModel {
     this.respondedAt,
     this.respondedBy,
   }) {
-    if (bookingId == null && emergencyRequestId == null) {
+    final hasBooking = bookingId?.trim().isNotEmpty == true;
+    final hasEmergency = emergencyRequestId?.trim().isNotEmpty == true;
+    if (hasBooking == hasEmergency) {
       throw ArgumentError(
-          'Request must belong to exactly one booking or emergency request.');
+        'Request must belong to exactly one booking or emergency request.',
+      );
     }
   }
 
   static double calculateTotal(double labour, double material, double other) {
-    return (labour >= 0 ? labour : 0) +
-        (material >= 0 ? material : 0) +
-        (other >= 0 ? other : 0);
+    return labour + material + other;
   }
 
+  static int? _toPaisa(double npr) {
+    if (!npr.isFinite) return null;
+    final scaled = npr * 100;
+    if (!scaled.isFinite) return null;
+    final rounded = scaled.round();
+    if ((scaled - rounded).abs() > 0.000001 ||
+        rounded.abs() > 9007199254740991) {
+      return null;
+    }
+    return rounded;
+  }
+
+  static double _nprFromMap(
+    Map<String, dynamic> map,
+    String paisaKey,
+    String legacyNprKey, {
+    double fallback = 0,
+  }) {
+    final paisa = map[paisaKey];
+    if (paisa is int && paisa.abs() <= 9007199254740991) {
+      return paisa / 100;
+    }
+    if (!map.containsKey(paisaKey)) {
+      final legacyNpr = map[legacyNprKey];
+      if (legacyNpr is num && legacyNpr.isFinite) {
+        return legacyNpr.toDouble();
+      }
+    }
+    return fallback;
+  }
+
+  int get labourCostPaisa => _toPaisa(labourCost)!;
+  int get materialCostPaisa => _toPaisa(materialCost)!;
+  int get otherCostPaisa => _toPaisa(otherCost)!;
+  int get totalAmountPaisa => _toPaisa(totalAmount)!;
+  int get originalBookingAmountPaisa => _toPaisa(originalBookingAmount)!;
+
   String? validate() {
+    if (id.trim().isEmpty || id.contains('/')) {
+      return 'A valid additional charge request ID is required.';
+    }
+    if (customerId.trim().isEmpty || technicianId.trim().isEmpty) {
+      return 'Customer and technician are required.';
+    }
     if (description.trim().isEmpty) {
       return 'Additional work description is required.';
     }
     if (reason.trim().isEmpty) {
       return 'Reason for additional charges is required.';
     }
-    if (labourCost < 0 || materialCost < 0 || otherCost < 0) {
-      return 'Cost amounts cannot be negative.';
+    final costsPaisa = [
+      _toPaisa(labourCost),
+      _toPaisa(materialCost),
+      _toPaisa(otherCost),
+    ];
+    if (costsPaisa.any((cost) => cost == null || cost < 0)) {
+      return 'Costs cannot be negative and may have at most two decimal places.';
     }
-    if (totalAmount <= 0) {
+    final originalAmountPaisa = _toPaisa(originalBookingAmount);
+    if (originalAmountPaisa == null || originalAmountPaisa < 0) {
+      return 'Original booking amount must be a safe non-negative NPR amount with at most two decimal places.';
+    }
+    final chargeAmountPaisa = _toPaisa(totalAmount);
+    if (chargeAmountPaisa == null) {
+      return 'The additional amount must use no more than two decimal places.';
+    }
+    if (chargeAmountPaisa <= 0) {
       return 'Total additional amount must be greater than zero.';
     }
-    if (totalAmount > 50000) {
-      return 'Additional charge exceeds maximum allowed limit (Rs. 50,000).';
+    if (chargeAmountPaisa > 5000000) {
+      return 'Additional charge exceeds maximum allowed limit (NPR 50,000).';
+    }
+    if (chargeAmountPaisa !=
+        costsPaisa.fold<int>(
+          0,
+          (runningTotal, amount) => runningTotal + amount!,
+        )) {
+      return 'Total additional amount must match the cost breakdown.';
     }
     return null;
   }
@@ -93,16 +152,19 @@ class AdditionalChargeModel {
       'description': description,
       'category': category,
       'reason': reason,
-      'labourCost': labourCost,
-      'materialCost': materialCost,
-      'otherCost': otherCost,
-      'totalAmount': totalAmount,
-      'originalBookingAmount': originalBookingAmount,
+      'labourCostPaisa': labourCostPaisa,
+      'materialCostPaisa': materialCostPaisa,
+      'otherCostPaisa': otherCostPaisa,
+      'totalAmountPaisa': totalAmountPaisa,
+      'originalBookingAmountPaisa': originalBookingAmountPaisa,
+      'currency': 'NPR',
       'attachmentUrl': attachmentUrl,
       'status': status.name,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': updatedAt != null ? Timestamp.fromDate(updatedAt!) : null,
-      'respondedAt': respondedAt != null ? Timestamp.fromDate(respondedAt!) : null,
+      'respondedAt': respondedAt != null
+          ? Timestamp.fromDate(respondedAt!)
+          : null,
       'respondedBy': respondedBy,
     };
   }
@@ -128,9 +190,9 @@ class AdditionalChargeModel {
       }
     }
 
-    final labour = (map['labourCost'] ?? 0.0).toDouble();
-    final material = (map['materialCost'] ?? 0.0).toDouble();
-    final other = (map['otherCost'] ?? 0.0).toDouble();
+    final labour = _nprFromMap(map, 'labourCostPaisa', 'labourCost');
+    final material = _nprFromMap(map, 'materialCostPaisa', 'materialCost');
+    final other = _nprFromMap(map, 'otherCostPaisa', 'otherCost');
     final computedTotal = calculateTotal(labour, material, other);
 
     return AdditionalChargeModel(
@@ -146,13 +208,26 @@ class AdditionalChargeModel {
       labourCost: labour,
       materialCost: material,
       otherCost: other,
-      totalAmount: (map['totalAmount'] ?? computedTotal).toDouble(),
-      originalBookingAmount: (map['originalBookingAmount'] ?? 0.0).toDouble(),
+      totalAmount: _nprFromMap(
+        map,
+        'totalAmountPaisa',
+        'totalAmount',
+        fallback: computedTotal,
+      ),
+      originalBookingAmount: _nprFromMap(
+        map,
+        'originalBookingAmountPaisa',
+        'originalBookingAmount',
+      ),
       attachmentUrl: map['attachmentUrl'] as String?,
       status: parseStatus(map['status'] as String?),
       createdAt: parseTimestamp(map['createdAt']),
-      updatedAt: map['updatedAt'] != null ? parseTimestamp(map['updatedAt']) : null,
-      respondedAt: map['respondedAt'] != null ? parseTimestamp(map['respondedAt']) : null,
+      updatedAt: map['updatedAt'] != null
+          ? parseTimestamp(map['updatedAt'])
+          : null,
+      respondedAt: map['respondedAt'] != null
+          ? parseTimestamp(map['respondedAt'])
+          : null,
       respondedBy: map['respondedBy'] as String?,
     );
   }

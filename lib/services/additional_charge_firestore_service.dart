@@ -1,113 +1,131 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../model/additional_charge_model.dart';
+import 'fixio_api_client.dart';
 
 class AdditionalChargeFirestoreService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore;
+  final FixioApiClient? _configuredApiClient;
+  final String? Function() _currentUserId;
+
+  AdditionalChargeFirestoreService({
+    FirebaseFirestore? firestore,
+    FixioApiClient? apiClient,
+    String? Function()? currentUserId,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _configuredApiClient = apiClient,
+       _currentUserId =
+           currentUserId ?? (() => FirebaseAuth.instance.currentUser?.uid);
+
+  late final FixioApiClient _apiClient =
+      _configuredApiClient ?? FixioApiClient();
 
   // Submit additional charge request from assigned technician
   Future<void> createAdditionalChargeRequest(
-      AdditionalChargeModel request) async {
+    AdditionalChargeModel request,
+  ) async {
     final validationError = request.validate();
     if (validationError != null) {
       throw ArgumentError(validationError);
     }
 
     try {
-      // Check for existing active pending request for this booking/emergency
-      final collection = _firestore.collection('additional_charge_requests');
-      Query query = collection.where('status', isEqualTo: 'pending');
-
-      if (request.bookingId != null && request.bookingId!.isNotEmpty) {
-        query = query.where('bookingId', isEqualTo: request.bookingId);
-      } else if (request.emergencyRequestId != null &&
-          request.emergencyRequestId!.isNotEmpty) {
-        query =
-            query.where('emergencyRequestId', isEqualTo: request.emergencyRequestId);
-      }
-
-      final existingPending = await query.get();
-      if (existingPending.docs.isNotEmpty) {
+      final uid = _requireCurrentUserId();
+      if (request.technicianId != uid) {
         throw StateError(
-            'An active additional charge request is already pending approval for this job.');
+          'Only the assigned technician can request additional charges.',
+        );
+      }
+      final response = await _apiClient.post(
+        '/api/additional-charges/request',
+        {
+          'chargeId': request.id,
+          'bookingId': request.bookingId,
+          'emergencyRequestId': request.emergencyRequestId,
+          'description': request.description,
+          'category': request.category,
+          'reason': request.reason,
+          'labourCostPaisa': request.labourCostPaisa,
+          'materialCostPaisa': request.materialCostPaisa,
+          'otherCostPaisa': request.otherCostPaisa,
+          'totalAmountPaisa': request.totalAmountPaisa,
+        },
+      );
+      if (response['status'] != 'pending' ||
+          response['chargeId'] != request.id) {
+        throw StateError(
+          'The server did not confirm the additional charge request.',
+        );
       }
 
-      final data = request.toMap();
-      data['createdAt'] = FieldValue.serverTimestamp();
-      data['updatedAt'] = FieldValue.serverTimestamp();
-
-      await collection.doc(request.id).set(data);
-
-      // Create notification for customer
-      await _firestore
-          .collection('users')
-          .doc(request.customerId)
-          .collection('notifications')
-          .add({
-        'title': 'Additional Charges Requested',
-        'body':
-            'Technician ${request.technicianName} submitted an additional charge request of Rs. ${request.totalAmount.toStringAsFixed(0)} for "${request.description}".',
-        'type': 'ADDITIONAL_CHARGE_REQUEST',
-        'requestId': request.id,
-        'bookingId': request.bookingId,
-        'emergencyRequestId': request.emergencyRequestId,
-        'createdAt': FieldValue.serverTimestamp(),
-        'read': false,
-      });
-
-      debugPrint('Additional charge request ${request.id} created successfully.');
+      debugPrint(
+        'Additional charge request ${request.id} created successfully.',
+      );
     } catch (e) {
-      debugPrint('CREATE ADDITIONAL CHARGE FIRESTORE ERROR: $e');
+      debugPrint('CREATE ADDITIONAL CHARGE API ERROR: $e');
       rethrow;
     }
   }
 
   // Watch additional charge requests for a specific booking
-  Stream<List<AdditionalChargeModel>> watchChargesForBooking(String bookingId) {
+  Stream<List<AdditionalChargeModel>> watchChargesForBooking(
+    String bookingId, {
+    required String participantId,
+    required bool isTechnician,
+  }) {
     return _firestore
         .collection('additional_charge_requests')
-        .where('bookingId', isEqualTo: bookingId)
+        .where(
+          isTechnician ? 'technicianId' : 'customerId',
+          isEqualTo: participantId,
+        )
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        return AdditionalChargeModel.fromMap(doc.id, doc.data());
-      }).toList();
-    }).handleError((e) {
-      debugPrint('WATCH CHARGES FOR BOOKING ERROR: $e');
-      return <AdditionalChargeModel>[];
-    });
+          return snapshot.docs
+              .map((doc) => AdditionalChargeModel.fromMap(doc.id, doc.data()))
+              .where((request) => request.bookingId == bookingId)
+              .toList(growable: false);
+        });
   }
 
   // Watch additional charge requests for an emergency request
   Stream<List<AdditionalChargeModel>> watchChargesForEmergency(
-      String emergencyRequestId) {
+    String emergencyRequestId, {
+    required String participantId,
+    required bool isTechnician,
+  }) {
     return _firestore
         .collection('additional_charge_requests')
-        .where('emergencyRequestId', isEqualTo: emergencyRequestId)
+        .where(
+          isTechnician ? 'technicianId' : 'customerId',
+          isEqualTo: participantId,
+        )
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        return AdditionalChargeModel.fromMap(doc.id, doc.data());
-      }).toList();
-    }).handleError((e) {
-      debugPrint('WATCH CHARGES FOR EMERGENCY ERROR: $e');
-      return <AdditionalChargeModel>[];
-    });
+          return snapshot.docs
+              .map((doc) => AdditionalChargeModel.fromMap(doc.id, doc.data()))
+              .where(
+                (request) => request.emergencyRequestId == emergencyRequestId,
+              )
+              .toList(growable: false);
+        });
   }
 
   // Watch additional charge requests for customer
   Stream<List<AdditionalChargeModel>> watchChargesForCustomer(
-      String customerId) {
+    String customerId,
+  ) {
     return _firestore
         .collection('additional_charge_requests')
         .where('customerId', isEqualTo: customerId)
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        return AdditionalChargeModel.fromMap(doc.id, doc.data());
-      }).toList();
-    });
+          return snapshot.docs.map((doc) {
+            return AdditionalChargeModel.fromMap(doc.id, doc.data());
+          }).toList();
+        });
   }
 
   // Customer responds: Approve or Reject
@@ -117,55 +135,26 @@ class AdditionalChargeFirestoreService {
     required String customerId,
   }) async {
     try {
-      final docRef =
-          _firestore.collection('additional_charge_requests').doc(requestId);
-      final doc = await docRef.get();
-
-      if (!doc.exists) {
-        throw StateError('Additional charge request not found.');
-      }
-
-      final data = doc.data()!;
-      if (data['customerId'] != customerId) {
-        throw StateError('Unauthorized customer account for this charge request.');
-      }
-
-      final currentStatus = data['status'] as String? ?? 'pending';
-      if (currentStatus != 'pending') {
+      final uid = _requireCurrentUserId();
+      if (customerId != uid) {
         throw StateError(
-            'This additional charge request has already been $currentStatus.');
+          'Only the signed-in customer can respond to this charge request.',
+        );
       }
-
-      await docRef.update({
-        'status': status,
-        'updatedAt': FieldValue.serverTimestamp(),
-        'respondedAt': FieldValue.serverTimestamp(),
-        'respondedBy': customerId,
-      });
-
-      final technicianId = data['technicianId'] as String;
-      final totalAmount = data['totalAmount'] as num;
-
-      // Create notification for technician
-      await _firestore
-          .collection('users')
-          .doc(technicianId)
-          .collection('notifications')
-          .add({
-        'title': status == 'approved'
-            ? 'Additional Charge Approved!'
-            : 'Additional Charge Rejected',
-        'body': status == 'approved'
-            ? 'Customer approved your additional charge of Rs. ${totalAmount.toStringAsFixed(0)}.'
-            : 'Customer declined your additional charge request.',
-        'type': 'ADDITIONAL_CHARGE_RESPONSE',
-        'requestId': requestId,
-        'status': status,
-        'createdAt': FieldValue.serverTimestamp(),
-        'read': false,
-      });
+      if (status != 'approved' && status != 'rejected') {
+        throw ArgumentError(
+          'A charge request can only be approved or rejected.',
+        );
+      }
+      final response = await _apiClient.post(
+        '/api/additional-charges/respond',
+        {'requestId': requestId, 'status': status},
+      );
+      if (response['status'] != status || response['chargeId'] != requestId) {
+        throw StateError('The server did not confirm your charge decision.');
+      }
     } catch (e) {
-      debugPrint('RESPOND TO CHARGE FIRESTORE ERROR: $e');
+      debugPrint('RESPOND TO CHARGE API ERROR: $e');
       rethrow;
     }
   }
@@ -176,33 +165,30 @@ class AdditionalChargeFirestoreService {
     required String technicianId,
   }) async {
     try {
-      final docRef =
-          _firestore.collection('additional_charge_requests').doc(requestId);
-      final doc = await docRef.get();
-
-      if (!doc.exists) {
-        throw StateError('Additional charge request not found.');
-      }
-
-      final data = doc.data()!;
-      if (data['technicianId'] != technicianId) {
+      final uid = _requireCurrentUserId();
+      if (technicianId != uid) {
         throw StateError(
-            'Only the assigned technician can cancel this charge request.');
+          'Only the signed-in assigned technician can cancel this request.',
+        );
       }
-
-      final currentStatus = data['status'] as String? ?? 'pending';
-      if (currentStatus != 'pending') {
-        throw StateError(
-            'Only pending charge requests can be cancelled.');
-      }
-
-      await docRef.update({
-        'status': 'cancelled',
-        'updatedAt': FieldValue.serverTimestamp(),
+      final response = await _apiClient.post('/api/additional-charges/cancel', {
+        'requestId': requestId,
       });
+      if (response['status'] != 'cancelled' ||
+          response['chargeId'] != requestId) {
+        throw StateError('The server did not confirm charge cancellation.');
+      }
     } catch (e) {
-      debugPrint('CANCEL CHARGE FIRESTORE ERROR: $e');
+      debugPrint('CANCEL CHARGE API ERROR: $e');
       rethrow;
     }
+  }
+
+  String _requireCurrentUserId() {
+    final uid = _currentUserId();
+    if (uid == null || uid.trim().isEmpty) {
+      throw StateError('Authentication is required.');
+    }
+    return uid;
   }
 }

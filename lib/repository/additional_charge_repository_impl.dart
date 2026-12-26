@@ -13,19 +13,35 @@ class AdditionalChargeRepositoryImpl implements AdditionalChargeRepository {
   }
 
   @override
-  Stream<List<AdditionalChargeModel>> watchChargesForBooking(String bookingId) {
-    return _service.watchChargesForBooking(bookingId);
+  Stream<List<AdditionalChargeModel>> watchChargesForBooking(
+    String bookingId, {
+    required String participantId,
+    required bool isTechnician,
+  }) {
+    return _service.watchChargesForBooking(
+      bookingId,
+      participantId: participantId,
+      isTechnician: isTechnician,
+    );
   }
 
   @override
   Stream<List<AdditionalChargeModel>> watchChargesForEmergency(
-      String emergencyRequestId) {
-    return _service.watchChargesForEmergency(emergencyRequestId);
+    String emergencyRequestId, {
+    required String participantId,
+    required bool isTechnician,
+  }) {
+    return _service.watchChargesForEmergency(
+      emergencyRequestId,
+      participantId: participantId,
+      isTechnician: isTechnician,
+    );
   }
 
   @override
   Stream<List<AdditionalChargeModel>> watchChargesForCustomer(
-      String customerId) {
+    String customerId,
+  ) {
     return _service.watchChargesForCustomer(customerId);
   }
 

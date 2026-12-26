@@ -19,13 +19,197 @@ class CustomerAdditionalChargeCard extends StatefulWidget {
       _CustomerAdditionalChargeCardState();
 }
 
+class AdditionalChargeRequestsPanel extends StatelessWidget {
+  const AdditionalChargeRequestsPanel({
+    super.key,
+    this.bookingId,
+    this.emergencyRequestId,
+    this.baseAmountNpr,
+    required this.currentUserId,
+    this.isTechnician = false,
+  }) : assert(
+         (bookingId == null) != (emergencyRequestId == null),
+         'Provide exactly one job reference.',
+       );
+
+  final String? bookingId;
+  final String? emergencyRequestId;
+  final double? baseAmountNpr;
+  final String currentUserId;
+  final bool isTechnician;
+
+  @override
+  Widget build(BuildContext context) {
+    final repository = context.read<AdditionalChargeRepository>();
+    final charges = bookingId != null
+        ? repository.watchChargesForBooking(
+            bookingId!,
+            participantId: currentUserId,
+            isTechnician: isTechnician,
+          )
+        : repository.watchChargesForEmergency(
+            emergencyRequestId!,
+            participantId: currentUserId,
+            isTechnician: isTechnician,
+          );
+    return StreamBuilder<List<AdditionalChargeModel>>(
+      stream: charges,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Unable to load additional charge requests.',
+              style: TextStyle(color: Color(0xFFB91C1C)),
+            ),
+          );
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final requests = snapshot.data ?? const <AdditionalChargeModel>[];
+        if (requests.isEmpty && baseAmountNpr == null) {
+          return const SizedBox.shrink();
+        }
+        final approvedPaisa = requests
+            .where(
+              (request) => request.status == AdditionalChargeStatus.approved,
+            )
+            .fold<int>(0, (total, request) => total + request.totalAmountPaisa);
+        final pendingPaisa = requests
+            .where(
+              (request) => request.status == AdditionalChargeStatus.pending,
+            )
+            .fold<int>(0, (total, request) => total + request.totalAmountPaisa);
+        final basePaisa =
+            baseAmountNpr != null &&
+                baseAmountNpr!.isFinite &&
+                baseAmountNpr! >= 0
+            ? (baseAmountNpr! * 100).round()
+            : null;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (basePaisa != null && requests.isNotEmpty)
+              _ApprovedChargesSummary(
+                basePaisa: basePaisa,
+                approvedPaisa: approvedPaisa,
+                pendingPaisa: pendingPaisa,
+              ),
+            ...requests.map(
+              (request) => CustomerAdditionalChargeCard(
+                request: request,
+                currentCustomerId: isTechnician ? '' : currentUserId,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ApprovedChargesSummary extends StatelessWidget {
+  const _ApprovedChargesSummary({
+    required this.basePaisa,
+    required this.approvedPaisa,
+    required this.pendingPaisa,
+  });
+
+  final int basePaisa;
+  final int approvedPaisa;
+  final int pendingPaisa;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 8),
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF8FAFC),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: const Color(0xFFE2E8F0)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Approved price summary (not a payment)',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        _AmountRow(label: 'Original estimate', paisa: basePaisa),
+        _AmountRow(
+          label: 'Approved additional charges',
+          paisa: approvedPaisa,
+          prefix: '+ ',
+        ),
+        const Divider(height: 16),
+        _AmountRow(
+          label: 'Current estimated total',
+          paisa: basePaisa + approvedPaisa,
+          emphasized: true,
+        ),
+        if (pendingPaisa > 0) ...[
+          const SizedBox(height: 6),
+          _AmountRow(
+            label: 'Pending proposals (excluded)',
+            paisa: pendingPaisa,
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _AmountRow extends StatelessWidget {
+  const _AmountRow({
+    required this.label,
+    required this.paisa,
+    this.prefix = '',
+    this.emphasized = false,
+  });
+
+  final String label;
+  final int paisa;
+  final String prefix;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 3),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontWeight: emphasized ? FontWeight.w700 : FontWeight.normal,
+            ),
+          ),
+        ),
+        Text(
+          '${prefix}NPR ${(paisa / 100).toStringAsFixed(2)}',
+          style: TextStyle(
+            fontWeight: emphasized ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _CustomerAdditionalChargeCardState
     extends State<CustomerAdditionalChargeCard> {
   bool _isProcessing = false;
 
   void _handleRespond(AdditionalChargeStatus newStatus) {
-    final actionName =
-        newStatus == AdditionalChargeStatus.approved ? 'Approve' : 'Reject';
+    final actionName = newStatus == AdditionalChargeStatus.approved
+        ? 'Approve'
+        : 'Reject';
 
     showDialog(
       context: context,
@@ -33,8 +217,8 @@ class _CustomerAdditionalChargeCardState
         title: Text('$actionName Additional Charge?'),
         content: Text(
           newStatus == AdditionalChargeStatus.approved
-              ? 'You are approving an additional charge of Rs. ${widget.request.totalAmount.toStringAsFixed(0)} for "${widget.request.description}".'
-              : 'You are rejecting the additional charge request of Rs. ${widget.request.totalAmount.toStringAsFixed(0)}.',
+              ? 'You are approving an additional charge of NPR ${widget.request.totalAmount.toStringAsFixed(2)} for "${widget.request.description}".'
+              : 'You are rejecting the additional charge request of NPR ${widget.request.totalAmount.toStringAsFixed(2)}.',
         ),
         actions: [
           TextButton(
@@ -47,7 +231,7 @@ class _CustomerAdditionalChargeCardState
               setState(() => _isProcessing = true);
               try {
                 final chargeRepo = Provider.of<AdditionalChargeRepository>(
-                  context,
+                  this.context,
                   listen: false,
                 );
                 await chargeRepo.respondToChargeRequest(
@@ -56,7 +240,7 @@ class _CustomerAdditionalChargeCardState
                   customerId: widget.currentCustomerId,
                 );
                 if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
+                ScaffoldMessenger.of(this.context).showSnackBar(
                   SnackBar(
                     content: Text(
                       newStatus == AdditionalChargeStatus.approved
@@ -65,13 +249,13 @@ class _CustomerAdditionalChargeCardState
                     ),
                     backgroundColor:
                         newStatus == AdditionalChargeStatus.approved
-                            ? const Color(0xFF16A34A)
-                            : const Color(0xFFDC2626),
+                        ? const Color(0xFF16A34A)
+                        : const Color(0xFFDC2626),
                   ),
                 );
               } catch (e) {
                 if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
+                ScaffoldMessenger.of(this.context).showSnackBar(
                   SnackBar(
                     content: Text('Action failed: $e'),
                     backgroundColor: const Color(0xFFDC2626),
@@ -97,8 +281,8 @@ class _CustomerAdditionalChargeCardState
   @override
   Widget build(BuildContext context) {
     final req = widget.request;
-    final overallTotal = req.originalBookingAmount + req.totalAmount;
     final isPending = req.status == AdditionalChargeStatus.pending;
+    final canRespond = widget.currentCustomerId == req.customerId;
 
     Color statusColor;
     String statusLabel;
@@ -116,7 +300,6 @@ class _CustomerAdditionalChargeCardState
         statusLabel = 'CANCELLED';
         break;
       case AdditionalChargeStatus.pending:
-      default:
         statusColor = const Color(0xFFD97706);
         statusLabel = 'PENDING APPROVAL';
         break;
@@ -149,8 +332,11 @@ class _CustomerAdditionalChargeCardState
             children: [
               Row(
                 children: [
-                  const Icon(Icons.engineering_outlined,
-                      color: Color(0xFF0066FF), size: 20),
+                  const Icon(
+                    Icons.engineering_outlined,
+                    color: Color(0xFF0066FF),
+                    size: 20,
+                  ),
                   const SizedBox(width: 8),
                   Text(
                     req.technicianName,
@@ -220,7 +406,7 @@ class _CustomerAdditionalChargeCardState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Additional Requested:',
                       style: TextStyle(
                         fontSize: 13,
@@ -229,7 +415,7 @@ class _CustomerAdditionalChargeCardState
                       ),
                     ),
                     Text(
-                      '+ Rs. ${req.totalAmount.toStringAsFixed(0)}',
+                      '+ NPR ${req.totalAmount.toStringAsFixed(2)}',
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -247,29 +433,10 @@ class _CustomerAdditionalChargeCardState
                       style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                     ),
                     Text(
-                      'Rs. ${req.originalBookingAmount.toStringAsFixed(0)}',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-                    ),
-                  ],
-                ),
-                const Divider(height: 12, color: Color(0xFFBFDBFE)),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Total Payable Amount:',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    Text(
-                      'Rs. ${overallTotal.toStringAsFixed(0)}',
+                      'NPR ${req.originalBookingAmount.toStringAsFixed(2)}',
                       style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                        fontSize: 12,
+                        color: Color(0xFF475569),
                       ),
                     ),
                   ],
@@ -281,7 +448,7 @@ class _CustomerAdditionalChargeCardState
           const SizedBox(height: 14),
 
           // Actions for Customer
-          if (isPending)
+          if (isPending && canRespond)
             _isProcessing
                 ? const Center(child: CircularProgressIndicator())
                 : Row(
@@ -330,10 +497,14 @@ class _CustomerAdditionalChargeCardState
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-          Text('Rs. ${amount.toStringAsFixed(0)}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF334155))),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          ),
+          Text(
+            'NPR ${amount.toStringAsFixed(2)}',
+            style: const TextStyle(fontSize: 12, color: Color(0xFF334155)),
+          ),
         ],
       ),
     );

@@ -62,7 +62,6 @@ class _RequestAdditionalChargeDialogState
   final _otherCostController = TextEditingController(text: '0');
 
   String _selectedCategory = 'Parts & Materials';
-  bool _isAttachmentAdded = false;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -88,8 +87,11 @@ class _RequestAdditionalChargeDialogState
       double.tryParse(_materialCostController.text) ?? 0.0;
   double get _otherCost => double.tryParse(_otherCostController.text) ?? 0.0;
 
-  double get _calculatedTotal =>
-      AdditionalChargeModel.calculateTotal(_labourCost, _materialCost, _otherCost);
+  double get _calculatedTotal => AdditionalChargeModel.calculateTotal(
+    _labourCost,
+    _materialCost,
+    _otherCost,
+  );
 
   void _handleSubmit() async {
     setState(() {
@@ -102,16 +104,14 @@ class _RequestAdditionalChargeDialogState
 
     if (_calculatedTotal <= 0) {
       setState(() {
-        _errorMessage =
-            'At least one additional cost (Labour, Material, or Other) must be greater than zero.';
+        _errorMessage = 'At least one additional cost (Labour, Material, or Other) must be greater than zero.';
       });
       return;
     }
 
     if (_calculatedTotal > 50000) {
       setState(() {
-        _errorMessage =
-            'Total additional amount exceeds maximum allowed limit (Rs. 50,000).';
+        _errorMessage = 'Total additional amount exceeds maximum allowed limit (NPR 50,000).';
       });
       return;
     }
@@ -121,8 +121,10 @@ class _RequestAdditionalChargeDialogState
     });
 
     try {
-      final chargeRepo =
-          Provider.of<AdditionalChargeRepository>(context, listen: false);
+      final chargeRepo = Provider.of<AdditionalChargeRepository>(
+        context,
+        listen: false,
+      );
 
       final newChargeRequest = AdditionalChargeModel(
         id: 'CHG-${DateTime.now().millisecondsSinceEpoch}',
@@ -139,7 +141,6 @@ class _RequestAdditionalChargeDialogState
         otherCost: _otherCost,
         totalAmount: _calculatedTotal,
         originalBookingAmount: widget.originalBookingAmount,
-        attachmentUrl: _isAttachmentAdded ? 'attached_photo_evidence.jpg' : null,
         createdAt: DateTime.now(),
       );
 
@@ -208,7 +209,7 @@ class _RequestAdditionalChargeDialogState
                       style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                     ),
                     Text(
-                      'Rs. ${widget.originalBookingAmount.toStringAsFixed(0)}',
+                      'NPR ${widget.originalBookingAmount.toStringAsFixed(2)}',
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
@@ -231,8 +232,11 @@ class _RequestAdditionalChargeDialogState
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.error_outline,
-                          color: Color(0xFFDC2626), size: 20),
+                      const Icon(
+                        Icons.error_outline,
+                        color: Color(0xFFDC2626),
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -256,9 +260,11 @@ class _RequestAdditionalChargeDialogState
               ),
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
-                value: _selectedCategory,
+                initialValue: _selectedCategory,
                 items: _categories
-                    .map((cat) => DropdownMenuItem(value: cat, child: Text(cat)))
+                    .map(
+                      (cat) => DropdownMenuItem(value: cat, child: Text(cat)),
+                    )
                     .toList(),
                 onChanged: (val) {
                   if (val != null) setState(() => _selectedCategory = val);
@@ -266,8 +272,10 @@ class _RequestAdditionalChargeDialogState
                 decoration: InputDecoration(
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -286,7 +294,8 @@ class _RequestAdditionalChargeDialogState
                 controller: _descriptionController,
                 maxLines: 2,
                 decoration: InputDecoration(
-                  hintText: 'e.g. Replaced eroded 2-inch PVC junction elbow pipe.',
+                  hintText:
+                      'e.g. Replaced eroded 2-inch PVC junction elbow pipe.',
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
                   contentPadding: const EdgeInsets.all(12),
@@ -313,7 +322,8 @@ class _RequestAdditionalChargeDialogState
               TextFormField(
                 controller: _reasonController,
                 decoration: InputDecoration(
-                  hintText: 'e.g. Unforeseen pipe corrosion discovered behind wall.',
+                  hintText:
+                      'e.g. Unforeseen pipe corrosion discovered behind wall.',
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
                   contentPadding: const EdgeInsets.all(12),
@@ -338,9 +348,13 @@ class _RequestAdditionalChargeDialogState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Labour (Rs.)',
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold)),
+                        const Text(
+                          'Labour (NPR)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         const SizedBox(height: 4),
                         TextFormField(
                           controller: _labourCostController,
@@ -370,9 +384,13 @@ class _RequestAdditionalChargeDialogState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Material (Rs.)',
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold)),
+                        const Text(
+                          'Material (NPR)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         const SizedBox(height: 4),
                         TextFormField(
                           controller: _materialCostController,
@@ -402,9 +420,13 @@ class _RequestAdditionalChargeDialogState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Other (Rs.)',
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold)),
+                        const Text(
+                          'Other (NPR)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         const SizedBox(height: 4),
                         TextFormField(
                           controller: _otherCostController,
@@ -454,7 +476,7 @@ class _RequestAdditionalChargeDialogState
                       ),
                     ),
                     Text(
-                      'Rs. ${_calculatedTotal.toStringAsFixed(0)}',
+                      'NPR ${_calculatedTotal.toStringAsFixed(2)}',
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -466,36 +488,6 @@ class _RequestAdditionalChargeDialogState
               ),
 
               const SizedBox(height: 14),
-
-              // Optional Attachment
-              Row(
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _isAttachmentAdded = !_isAttachmentAdded;
-                      });
-                    },
-                    icon: Icon(
-                      _isAttachmentAdded
-                          ? Icons.check_circle
-                          : Icons.camera_alt_outlined,
-                      color: _isAttachmentAdded
-                          ? const Color(0xFF16A34A)
-                          : const Color(0xFF64748B),
-                      size: 18,
-                    ),
-                    label: Text(
-                      _isAttachmentAdded ? 'Photo Attached' : 'Attach Photo Evidence',
-                      style: TextStyle(
-                        color: _isAttachmentAdded
-                            ? const Color(0xFF16A34A)
-                            : const Color(0xFF475569),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
 
               const SizedBox(height: 20),
 

@@ -1,3 +1,5 @@
+import { sendUserNotification } from './notification_service.js';
+
 const ACTIVE_JOB_STATUSES = new Set([
   'assigned',
   'accepted',
@@ -28,6 +30,37 @@ function validId(value) {
 
 function validPaisa(value) {
   return Number.isSafeInteger(value) && value >= 0;
+}
+
+function notifyChargeParticipant({
+  db,
+  messaging,
+  fieldValue,
+  recipientUid,
+  notificationId,
+  title,
+  body,
+  eventType,
+  bookingId,
+  emergencyRequestId,
+}) {
+  return sendUserNotification({
+    db,
+    messaging,
+    fieldValue,
+    recipientUid,
+    notificationId,
+    title,
+    body,
+    eventType,
+    bookingId,
+    emergencyRequestId,
+  }).catch((error) => {
+    console.error('Additional charge notification failed.', {
+      notificationId,
+      code: error?.code,
+    });
+  });
 }
 
 function baseAmountPaisa(job, jobType) {
@@ -145,6 +178,7 @@ function validateChargeInput({
 export async function createAdditionalChargeRequest({
   db,
   fieldValue,
+  messaging,
   uid,
   chargeId,
   bookingId,
@@ -181,7 +215,7 @@ export async function createAdditionalChargeRequest({
   const chargeRef = db.collection('additional_charge_requests').doc(chargeId);
   const technicianRef = db.collection('technicians').doc(uid);
 
-  return db.runTransaction(async (transaction) => {
+  const result = await db.runTransaction(async (transaction) => {
     const jobSnapshot = await transaction.get(jobRef);
     const technicianSnapshot = await transaction.get(technicianRef);
     const chargeSnapshot = await transaction.get(chargeRef);
@@ -260,13 +294,31 @@ export async function createAdditionalChargeRequest({
       createdAt: serverTime,
       updatedAt: serverTime,
     });
-    return { status: 'pending', chargeId };
+    return {
+      status: 'pending',
+      chargeId,
+      customerId: job.customerId,
+    };
   });
+  await notifyChargeParticipant({
+    db,
+    messaging,
+    fieldValue,
+    recipientUid: result.customerId,
+    notificationId: `charge-${chargeId}-requested`,
+    title: 'Technician requested an additional charge',
+    body: `Review the additional work and NPR ${(totalAmountPaisa / 100).toFixed(2)} request before deciding.`,
+    eventType: 'additional_charge_requested',
+    bookingId: jobType === 'booking' ? jobId : undefined,
+    emergencyRequestId: jobType === 'emergency' ? jobId : undefined,
+  });
+  return { status: result.status, chargeId: result.chargeId };
 }
 
 export async function respondToAdditionalCharge({
   db,
   fieldValue,
+  messaging,
   uid,
   requestId,
   status,
@@ -287,7 +339,7 @@ export async function respondToAdditionalCharge({
   const chargeRef = db
     .collection('additional_charge_requests')
     .doc(requestId);
-  return db.runTransaction(async (transaction) => {
+  const result = await db.runTransaction(async (transaction) => {
     const chargeSnapshot = await transaction.get(chargeRef);
     if (!chargeSnapshot.exists || chargeSnapshot.data() == null) {
       throw new AdditionalChargeError(
@@ -332,13 +384,34 @@ export async function respondToAdditionalCharge({
       respondedAt: serverTime,
       respondedBy: uid,
     });
-    return { status, chargeId: requestId };
+    return {
+      status,
+      chargeId: requestId,
+      technicianId: charge.technicianId,
+      bookingId: charge.bookingId,
+      emergencyRequestId: charge.emergencyRequestId,
+      totalAmountPaisa: charge.totalAmountPaisa,
+    };
   });
+  await notifyChargeParticipant({
+    db,
+    messaging,
+    fieldValue,
+    recipientUid: result.technicianId,
+    notificationId: `charge-${requestId}-${status}`,
+    title: `Customer ${status} the additional charge`,
+    body: `The customer ${status} your NPR ${(result.totalAmountPaisa / 100).toFixed(2)} request.`,
+    eventType: `additional_charge_${status}`,
+    bookingId: result.bookingId ?? undefined,
+    emergencyRequestId: result.emergencyRequestId ?? undefined,
+  });
+  return { status: result.status, chargeId: result.chargeId };
 }
 
 export async function cancelAdditionalChargeRequest({
   db,
   fieldValue,
+  messaging,
   uid,
   requestId,
 }) {
@@ -358,7 +431,7 @@ export async function cancelAdditionalChargeRequest({
   const chargeRef = db
     .collection('additional_charge_requests')
     .doc(requestId);
-  return db.runTransaction(async (transaction) => {
+  const result = await db.runTransaction(async (transaction) => {
     const chargeSnapshot = await transaction.get(chargeRef);
     if (!chargeSnapshot.exists || chargeSnapshot.data() == null) {
       throw new AdditionalChargeError(
@@ -386,6 +459,25 @@ export async function cancelAdditionalChargeRequest({
       respondedAt: serverTime,
       respondedBy: uid,
     });
-    return { status: 'cancelled', chargeId: requestId };
+    return {
+      status: 'cancelled',
+      chargeId: requestId,
+      customerId: charge.customerId,
+      bookingId: charge.bookingId,
+      emergencyRequestId: charge.emergencyRequestId,
+    };
   });
+  await notifyChargeParticipant({
+    db,
+    messaging,
+    fieldValue,
+    recipientUid: result.customerId,
+    notificationId: `charge-${requestId}-cancelled`,
+    title: 'Technician cancelled an additional charge',
+    body: `The technician cancelled the additional charge request "${requestId}".`,
+    eventType: 'additional_charge_cancelled',
+    bookingId: result.bookingId ?? undefined,
+    emergencyRequestId: result.emergencyRequestId ?? undefined,
+  });
+  return { status: result.status, chargeId: result.chargeId };
 }
