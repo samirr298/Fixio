@@ -165,7 +165,7 @@ export function createApp({
   app.use(
     '/api/additional-charges',
     authenticate,
-    createAdditionalChargesRouter({ db, fieldValue }),
+    createAdditionalChargesRouter({ db, fieldValue, messaging }),
   );
   app.use(
     '/api/technicians',

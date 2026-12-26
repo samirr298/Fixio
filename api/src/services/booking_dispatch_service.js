@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { distanceKm, isValidCoordinate } from './dispatch_service.js';
 import { createPendingCompletionPayment } from './completion_payment_service.js';
 import { sendUserNotification } from './notification_service.js';
@@ -1119,6 +1121,8 @@ export async function reportRegularBookingConflict({
   }
 
   const bookingRef = db.collection('bookings').doc(bookingId);
+  const conflictId = randomUUID();
+  const conflictRef = db.collection('scheduling_conflicts').doc(conflictId);
   const result = await db.runTransaction(async (transaction) => {
     const bookingSnapshot = await transaction.get(bookingRef);
     if (!bookingSnapshot.exists || bookingSnapshot.data() == null) {
@@ -1225,13 +1229,10 @@ export async function reportRegularBookingConflict({
       schedulingConflictStatus: 'pending_customer_response',
       schedulingConflictProposedDateKey: proposedDateKey ?? null,
       schedulingConflictProposedTime: proposedTime ?? null,
-      schedulingConflictId: bookingId,
+      schedulingConflictId: conflictId,
       updatedAt: now,
     });
-    transaction.set(
-      db.collection('scheduling_conflicts').doc(bookingId),
-      conflict,
-    );
+    transaction.set(conflictRef, conflict);
     return { customerId: booking.customerId };
   });
 
@@ -1240,9 +1241,247 @@ export async function reportRegularBookingConflict({
     bookingId,
     'booking_scheduling_conflict',
     'Technician reported a scheduling issue',
-    'Review the technician’s reason and choose whether to reschedule or cancel. Your current appointment remains unchanged until you decide.',
+    'Review the technician’s reason and proposed time. Accept or reject the proposal, choose a different time, or cancel; your current appointment remains unchanged until you decide.',
   );
   return { status: 'pending_customer_response', bookingId };
+}
+
+export async function respondToRegularBookingConflict({
+  db,
+  fieldValue,
+  messaging,
+  uid,
+  bookingId,
+  decision,
+}) {
+  if (typeof uid !== 'string' || uid.trim().length === 0) {
+    throw new BookingDispatchError('unauthenticated', 'Authentication is required.');
+  }
+  if (!validDocumentId(bookingId)) {
+    throw new BookingDispatchError(
+      'invalid-argument',
+      'A valid booking ID is required.',
+    );
+  }
+  if (decision !== 'accept' && decision !== 'reject') {
+    throw new BookingDispatchError(
+      'invalid-argument',
+      'Choose whether to accept or reject the proposed appointment.',
+    );
+  }
+
+  const bookingRef = db.collection('bookings').doc(bookingId);
+  const result = await db.runTransaction(async (transaction) => {
+    const bookingSnapshot = await transaction.get(bookingRef);
+    if (!bookingSnapshot.exists || bookingSnapshot.data() == null) {
+      throw new BookingDispatchError('not-found', 'The booking was not found.');
+    }
+    const booking = bookingSnapshot.data();
+    if (booking.customerId !== uid) {
+      throw new BookingDispatchError(
+        'permission-denied',
+        'Only the booking customer can respond to this scheduling proposal.',
+      );
+    }
+    if (
+      !CUSTOMER_MANAGEABLE_BOOKING_STATUSES.has(booking.status) ||
+      !hasPendingConflict(booking)
+    ) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'There is no pending scheduling proposal for this booking.',
+      );
+    }
+
+    const conflictId = validDocumentId(booking.schedulingConflictId)
+      ? booking.schedulingConflictId
+      : bookingId;
+    const conflictRef = db
+      .collection('scheduling_conflicts')
+      .doc(conflictId);
+    const conflictSnapshot = await transaction.get(conflictRef);
+    const conflict = conflictSnapshot.data();
+    if (
+      !conflictSnapshot.exists ||
+      !PENDING_CONFLICT_STATUSES.has(conflict?.status)
+    ) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'The scheduling proposal is no longer pending.',
+      );
+    }
+    const technicianId = booking.assignedTechnicianId;
+    if (typeof technicianId !== 'string' || technicianId.trim().length === 0) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'The assigned technician could not be verified.',
+      );
+    }
+    if (
+      conflict.bookingId !== bookingId ||
+      conflict.customerId !== uid ||
+      conflict.technicianId !== technicianId
+    ) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'The scheduling proposal does not match the current booking participants.',
+      );
+    }
+
+    const now = fieldValue.serverTimestamp();
+    if (decision === 'reject') {
+      transaction.update(bookingRef, {
+        schedulingConflictStatus: 'rejected',
+        schedulingConflictProposedDateKey: null,
+        schedulingConflictProposedTime: null,
+        updatedAt: now,
+      });
+      transaction.update(conflictRef, {
+        status: 'rejected',
+        respondedAt: now,
+        respondedBy: uid,
+        updatedAt: now,
+      });
+      return {
+        status: 'rejected',
+        bookingId,
+        technicianId,
+      };
+    }
+
+    const proposedDateKey = conflict.proposedDateKey;
+    const proposedTime = conflict.proposedTime;
+    const proposedDate = validateAppointmentDateAndTime(
+      proposedDateKey,
+      proposedTime,
+    );
+    const proposedBooking = {
+      ...booking,
+      appointmentDate: proposedDate,
+      appointmentDateKey: proposedDateKey,
+      appointmentTime: proposedTime,
+    };
+    validateBookingForDispatch(proposedBooking);
+    if (sameBookingSlot(proposedBooking, booking)) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'The proposed appointment must differ from the current appointment.',
+      );
+    }
+
+    const technicianRef = db.collection('technicians').doc(technicianId);
+    const technicianSnapshot = await transaction.get(technicianRef);
+    if (!technicianSnapshot.exists || technicianSnapshot.data() == null) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'The assigned technician profile could not be verified.',
+      );
+    }
+    const technician = technicianSnapshot.data();
+    if (
+      (technician.verificationStatus !== 'approved' &&
+        technician.isVerified !== true) ||
+      !isEligibleTechnician(proposedBooking, technician)
+    ) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'The technician is no longer eligible for the proposed time.',
+      );
+    }
+
+    const newReservationRef = db
+      .collection('slot_reservations')
+      .doc(slotDocumentId(technicianId, proposedBooking, proposedTime));
+    const [
+      newReservationSnapshot,
+      reservations,
+      existingBookings,
+    ] = await Promise.all([
+      transaction.get(newReservationRef),
+      transaction.get(
+        db.collection('slot_reservations').where('bookingId', '==', bookingId),
+      ),
+      transaction.get(
+        db
+          .collection('bookings')
+          .where('assignedTechnicianId', '==', technicianId),
+      ),
+    ]);
+    const hasConflictingBooking = existingBookings.docs.some((document) => {
+      const current = document.data();
+      return (
+        document.id !== bookingId &&
+        sameBookingSlot(current, proposedBooking) &&
+        !TERMINAL_BOOKING_STATUSES.has(current.status)
+      );
+    });
+    if (newReservationSnapshot.exists || hasConflictingBooking) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'That appointment slot has been taken. Choose another time.',
+      );
+    }
+    if (
+      reservations.docs.length !== 1 ||
+      reservations.docs[0].data().technicianId !== technicianId
+    ) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'The current appointment reservation could not be verified. Contact support before rescheduling.',
+      );
+    }
+
+    for (const reservation of reservations.docs) {
+      transaction.delete(
+        db.collection('slot_reservations').doc(reservation.id),
+      );
+    }
+    transaction.set(newReservationRef, {
+      bookingId,
+      technicianId,
+      date: proposedDateKey,
+      time: proposedTime,
+      reservedAt: now,
+    });
+    transaction.update(bookingRef, {
+      appointmentDate: proposedDate,
+      appointmentDateKey: proposedDateKey,
+      appointmentTime: proposedTime,
+      schedulingConflictStatus: 'rescheduled',
+      schedulingConflictProposedDateKey: null,
+      schedulingConflictProposedTime: null,
+      updatedAt: now,
+    });
+    transaction.update(conflictRef, {
+      status: 'accepted',
+      respondedAt: now,
+      respondedBy: uid,
+      resolvedAt: now,
+      updatedAt: now,
+    });
+    return {
+      status: 'accepted',
+      bookingId,
+      technicianId,
+      appointmentDateKey: proposedDateKey,
+      appointmentTime: proposedTime,
+    };
+  });
+
+  await notifyBookingParticipant(
+    { db, messaging, fieldValue, recipientUid: result.technicianId },
+    bookingId,
+    result.status === 'accepted'
+      ? 'booking_schedule_proposal_accepted'
+      : 'booking_schedule_proposal_rejected',
+    result.status === 'accepted'
+      ? 'Customer accepted the new appointment time'
+      : 'Customer rejected the proposed appointment time',
+    result.status === 'accepted'
+      ? `The appointment is now scheduled for ${result.appointmentDateKey} at ${result.appointmentTime}.`
+      : 'The customer rejected the proposed time. The original appointment remains scheduled.',
+  );
+  return { status: result.status, bookingId };
 }
 
 export async function rescheduleRegularBooking({
@@ -1320,10 +1559,13 @@ export async function rescheduleRegularBooking({
       booking.assignedTechnicianId.trim().length > 0
         ? booking.assignedTechnicianId
         : null;
-    const conflictQuery = db
+    const conflictId = validDocumentId(booking.schedulingConflictId)
+      ? booking.schedulingConflictId
+      : bookingId;
+    const conflictRef = db
       .collection('scheduling_conflicts')
-      .where('bookingId', '==', bookingId);
-    const conflictSnapshot = await transaction.get(conflictQuery);
+      .doc(conflictId);
+    const conflictSnapshot = await transaction.get(conflictRef);
     let technician = null;
     let existingBookings = null;
     let reservations = null;
@@ -1435,19 +1677,14 @@ export async function rescheduleRegularBooking({
       });
     }
     transaction.update(bookingRef, update);
-    if (conflictIsPending) {
-      for (const conflict of conflictSnapshot.docs) {
-        transaction.update(
-          db.collection('scheduling_conflicts').doc(conflict.id),
-          {
-            status: 'rescheduled',
-            proposedDateKey: requestedDateKey,
-            proposedTime: appointmentTime,
-            resolvedAt: now,
-            updatedAt: now,
-          },
-        );
-      }
+    if (conflictIsPending && conflictSnapshot.exists) {
+      transaction.update(conflictRef, {
+        status: 'rescheduled',
+        proposedDateKey: requestedDateKey,
+        proposedTime: appointmentTime,
+        resolvedAt: now,
+        updatedAt: now,
+      });
     }
     return { technicianId, customerId: booking.customerId, assigned: technicianId != null };
   });
@@ -1532,15 +1769,17 @@ export async function cancelRegularBooking({
       );
     }
 
-    const [reservations, conflicts] = await Promise.all([
+    const conflictId = validDocumentId(booking.schedulingConflictId)
+      ? booking.schedulingConflictId
+      : bookingId;
+    const conflictRef = db
+      .collection('scheduling_conflicts')
+      .doc(conflictId);
+    const [reservations, conflict] = await Promise.all([
       transaction.get(
         db.collection('slot_reservations').where('bookingId', '==', bookingId),
       ),
-      transaction.get(
-        db
-          .collection('scheduling_conflicts')
-          .where('bookingId', '==', bookingId),
-      ),
+      transaction.get(conflictRef),
     ]);
     const technicianId =
       typeof booking.assignedTechnicianId === 'string' &&
@@ -1576,11 +1815,12 @@ export async function cancelRegularBooking({
         db.collection('slot_reservations').doc(reservation.id),
       );
     }
-    for (const conflict of conflicts.docs) {
-      transaction.update(
-        db.collection('scheduling_conflicts').doc(conflict.id),
-        { status: 'cancelled', resolvedAt: now, updatedAt: now },
-      );
+    if (conflict.exists) {
+      transaction.update(conflictRef, {
+        status: 'cancelled',
+        resolvedAt: now,
+        updatedAt: now,
+      });
     }
     return { technicianId };
   });
@@ -1597,9 +1837,10 @@ export async function cancelRegularBooking({
   return { status: 'cancelled', bookingId };
 }
 
-export async function completeRegularBooking({
+export async function startRegularBooking({
   db,
   fieldValue,
+  messaging,
   uid,
   bookingId,
 }) {
@@ -1614,28 +1855,22 @@ export async function completeRegularBooking({
   }
 
   const bookingRef = db.collection('bookings').doc(bookingId);
-  const technicianRef = db.collection('technicians').doc(uid);
-  const paymentRef = db.collection('payments').doc(`booking_${bookingId}`);
-  return db.runTransaction(async (transaction) => {
+  const result = await db.runTransaction(async (transaction) => {
     const bookingSnapshot = await transaction.get(bookingRef);
     if (!bookingSnapshot.exists || bookingSnapshot.data() == null) {
       throw new BookingDispatchError('not-found', 'The booking was not found.');
     }
     const booking = bookingSnapshot.data();
-    if (booking.status === 'completed' && booking.assignedTechnicianId === uid) {
-      await createPendingCompletionPayment({
-        db,
-        fieldValue,
-        transaction,
-        paymentRef,
-        jobId: bookingId,
-        jobType: 'booking',
-        technicianId: uid,
-        serviceTitle: booking.serviceTitle || booking.serviceName || 'Service booking',
-        baseAmount: booking.estimatedTotalNpr,
-        baseAmountPaisa: booking.estimatedTotalPaisa,
-      });
-      return { status: 'completed', bookingId, alreadyCompleted: true };
+    if (
+      booking.status === 'in_progress' &&
+      booking.assignedTechnicianId === uid
+    ) {
+      return {
+        status: 'in_progress',
+        bookingId,
+        alreadyStarted: true,
+        customerId: booking.customerId,
+      };
     }
     if (
       booking.assignedTechnicianId !== uid ||
@@ -1643,10 +1878,12 @@ export async function completeRegularBooking({
     ) {
       throw new BookingDispatchError(
         'permission-denied',
-        'Only the assigned technician can complete this active booking.',
+        'Only the assigned technician can start an accepted booking.',
       );
     }
-    const technicianSnapshot = await transaction.get(technicianRef);
+    const technicianSnapshot = await transaction.get(
+      db.collection('technicians').doc(uid),
+    );
     if (
       !technicianSnapshot.exists ||
       (technicianSnapshot.data()?.verificationStatus !== 'approved' &&
@@ -1658,21 +1895,107 @@ export async function completeRegularBooking({
       );
     }
 
+    transaction.update(bookingRef, {
+      status: 'in_progress',
+      startedAt: fieldValue.serverTimestamp(),
+      updatedAt: fieldValue.serverTimestamp(),
+    });
+    return {
+      status: 'in_progress',
+      bookingId,
+      alreadyStarted: false,
+      customerId: booking.customerId,
+    };
+  });
+  if (!result.alreadyStarted) {
+    await notifyBookingParticipant(
+      { db, messaging, fieldValue, recipientUid: result.customerId },
+      bookingId,
+      'booking_started',
+      'Technician started your job',
+      'The technician has started the service for your booking.',
+    );
+  }
+  return result;
+}
+
+export async function completeRegularBooking({
+  db,
+  fieldValue,
+  messaging,
+  uid,
+  bookingId,
+}) {
+  if (typeof uid !== 'string' || uid.trim().length === 0) {
+    throw new BookingDispatchError('unauthenticated', 'Authentication is required.');
+  }
+  if (!validDocumentId(bookingId)) {
+    throw new BookingDispatchError(
+      'invalid-argument',
+      'A valid booking ID is required.',
+    );
+  }
+
+  const bookingRef = db.collection('bookings').doc(bookingId);
+  const result = await db.runTransaction(async (transaction) => {
+    const bookingSnapshot = await transaction.get(bookingRef);
+    if (!bookingSnapshot.exists || bookingSnapshot.data() == null) {
+      throw new BookingDispatchError('not-found', 'The booking was not found.');
+    }
+    const booking = bookingSnapshot.data();
+    if (
+      booking.assignedTechnicianId === uid &&
+      (booking.status === 'completion_pending_customer' ||
+        booking.status === 'completed')
+    ) {
+      return {
+        status: booking.status,
+        bookingId,
+        alreadySubmitted: true,
+        customerId: booking.customerId,
+      };
+    }
+    if (
+      booking.assignedTechnicianId !== uid ||
+      booking.status !== 'in_progress'
+    ) {
+      throw new BookingDispatchError(
+        'permission-denied',
+        'Only the assigned technician can submit completion for an in-progress job.',
+      );
+    }
+    const technicianSnapshot = await transaction.get(
+      db.collection('technicians').doc(uid),
+    );
+    if (
+      !technicianSnapshot.exists ||
+      (technicianSnapshot.data()?.verificationStatus !== 'approved' &&
+        technicianSnapshot.data()?.isVerified !== true)
+    ) {
+      throw new BookingDispatchError(
+        'permission-denied',
+        'An approved technician profile is required.',
+      );
+    }
+    const charges = await transaction.get(
+      db
+        .collection('additional_charge_requests')
+        .where('bookingId', '==', bookingId),
+    );
+    if (
+      charges.docs.some(
+        (charge) =>
+          String(charge.data()?.status ?? '').toLowerCase() === 'pending',
+      )
+    ) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'Resolve pending additional charge requests before completing the job.',
+      );
+    }
     const reservations = await transaction.get(
       db.collection('slot_reservations').where('bookingId', '==', bookingId),
     );
-    await createPendingCompletionPayment({
-      db,
-      fieldValue,
-      transaction,
-      paymentRef,
-      jobId: bookingId,
-      jobType: 'booking',
-      technicianId: uid,
-      serviceTitle: booking.serviceTitle || booking.serviceName || 'Service booking',
-      baseAmount: booking.estimatedTotalNpr,
-      baseAmountPaisa: booking.estimatedTotalPaisa,
-    });
     for (const reservation of reservations.docs) {
       if (reservation.data().technicianId !== uid) {
         throw new BookingDispatchError(
@@ -1685,10 +2008,194 @@ export async function completeRegularBooking({
       );
     }
     transaction.update(bookingRef, {
+      status: 'completion_pending_customer',
+      technicianCompleted: true,
+      technicianCompletedAt: fieldValue.serverTimestamp(),
+      updatedAt: fieldValue.serverTimestamp(),
+    });
+    return {
+      status: 'completion_pending_customer',
+      bookingId,
+      alreadySubmitted: false,
+      customerId: booking.customerId,
+    };
+  });
+  if (!result.alreadySubmitted) {
+    await notifyBookingParticipant(
+      { db, messaging, fieldValue, recipientUid: result.customerId },
+      bookingId,
+      'booking_completion_submitted',
+      'Service completion needs your confirmation',
+      'The technician marked the job complete. Review the work and confirm completion or report a problem.',
+    );
+  }
+  return {
+    status: result.status,
+    bookingId: result.bookingId,
+    alreadySubmitted: result.alreadySubmitted,
+  };
+}
+
+export async function confirmRegularBookingCompletion({
+  db,
+  fieldValue,
+  messaging,
+  uid,
+  bookingId,
+}) {
+  if (typeof uid !== 'string' || uid.trim().length === 0) {
+    throw new BookingDispatchError('unauthenticated', 'Authentication is required.');
+  }
+  if (!validDocumentId(bookingId)) {
+    throw new BookingDispatchError(
+      'invalid-argument',
+      'A valid booking ID is required.',
+    );
+  }
+
+  const bookingRef = db.collection('bookings').doc(bookingId);
+  const paymentRef = db.collection('payments').doc(`booking_${bookingId}`);
+  const result = await db.runTransaction(async (transaction) => {
+    const bookingSnapshot = await transaction.get(bookingRef);
+    if (!bookingSnapshot.exists || bookingSnapshot.data() == null) {
+      throw new BookingDispatchError('not-found', 'The booking was not found.');
+    }
+    const booking = bookingSnapshot.data();
+    if (booking.customerId !== uid) {
+      throw new BookingDispatchError(
+        'permission-denied',
+        'Only the booking customer can confirm completion.',
+      );
+    }
+    if (
+      booking.status === 'completed' &&
+      booking.customerCompleted === true
+    ) {
+      return {
+        status: 'completed',
+        bookingId,
+        alreadyConfirmed: true,
+        technicianId: booking.assignedTechnicianId,
+      };
+    }
+    if (
+      booking.status !== 'completion_pending_customer' ||
+      booking.technicianCompleted !== true ||
+      typeof booking.assignedTechnicianId !== 'string'
+    ) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'The technician must submit job completion before you can confirm it.',
+      );
+    }
+
+    await createPendingCompletionPayment({
+      db,
+      fieldValue,
+      transaction,
+      paymentRef,
+      jobId: bookingId,
+      jobType: 'booking',
+      technicianId: booking.assignedTechnicianId,
+      serviceTitle: booking.serviceTitle || booking.serviceName || 'Service booking',
+      baseAmount: booking.estimatedTotalNpr,
+      baseAmountPaisa: booking.estimatedTotalPaisa,
+    });
+    transaction.update(bookingRef, {
       status: 'completed',
+      customerCompleted: true,
+      customerCompletedAt: fieldValue.serverTimestamp(),
       completedAt: fieldValue.serverTimestamp(),
       updatedAt: fieldValue.serverTimestamp(),
     });
-    return { status: 'completed', bookingId, alreadyCompleted: false };
+    return {
+      status: 'completed',
+      bookingId,
+      alreadyConfirmed: false,
+      technicianId: booking.assignedTechnicianId,
+    };
   });
+  if (!result.alreadyConfirmed) {
+    await notifyBookingParticipant(
+      { db, messaging, fieldValue, recipientUid: result.technicianId },
+      bookingId,
+      'booking_completion_confirmed',
+      'Customer confirmed the completed job',
+      'The customer confirmed completion. The final payable amount is recorded as pending payment.',
+    );
+  }
+  return result;
+}
+
+export async function disputeRegularBookingCompletion({
+  db,
+  fieldValue,
+  messaging,
+  uid,
+  bookingId,
+  reason,
+}) {
+  if (typeof uid !== 'string' || uid.trim().length === 0) {
+    throw new BookingDispatchError('unauthenticated', 'Authentication is required.');
+  }
+  if (!validDocumentId(bookingId)) {
+    throw new BookingDispatchError(
+      'invalid-argument',
+      'A valid booking ID is required.',
+    );
+  }
+  if (
+    typeof reason !== 'string' ||
+    reason.trim().length < 10 ||
+    reason.trim().length > 1000
+  ) {
+    throw new BookingDispatchError(
+      'invalid-argument',
+      'Describe the problem in 10 to 1,000 characters.',
+    );
+  }
+
+  const bookingRef = db.collection('bookings').doc(bookingId);
+  const result = await db.runTransaction(async (transaction) => {
+    const bookingSnapshot = await transaction.get(bookingRef);
+    if (!bookingSnapshot.exists || bookingSnapshot.data() == null) {
+      throw new BookingDispatchError('not-found', 'The booking was not found.');
+    }
+    const booking = bookingSnapshot.data();
+    if (booking.customerId !== uid) {
+      throw new BookingDispatchError(
+        'permission-denied',
+        'Only the booking customer can report a completion problem.',
+      );
+    }
+    if (
+      booking.status !== 'completion_pending_customer' ||
+      booking.technicianCompleted !== true
+    ) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'A problem can only be reported after the technician submits completion.',
+      );
+    }
+    transaction.update(bookingRef, {
+      status: 'disputed',
+      disputeReason: reason.trim(),
+      disputedBy: uid,
+      disputedAt: fieldValue.serverTimestamp(),
+      updatedAt: fieldValue.serverTimestamp(),
+    });
+    return {
+      status: 'disputed',
+      bookingId,
+      technicianId: booking.assignedTechnicianId,
+    };
+  });
+  await notifyBookingParticipant(
+    { db, messaging, fieldValue, recipientUid: result.technicianId },
+    bookingId,
+    'booking_disputed',
+    'Customer reported a problem',
+    `The customer reported a problem with the completed service: ${reason.trim()}`,
+  );
+  return { status: result.status, bookingId: result.bookingId };
 }

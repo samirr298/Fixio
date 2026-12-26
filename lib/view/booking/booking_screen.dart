@@ -10,8 +10,13 @@ import 'service_selection_dialog.dart';
 
 class CreateBookingScreen extends StatefulWidget {
   final String? initialServiceName;
+  final String? preferredTechnicianId;
 
-  const CreateBookingScreen({super.key, this.initialServiceName});
+  const CreateBookingScreen({
+    super.key,
+    this.initialServiceName,
+    this.preferredTechnicianId,
+  });
 
   @override
   State<CreateBookingScreen> createState() => _CreateBookingScreenState();
@@ -21,6 +26,7 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
   final TextEditingController _issueController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _gateCodeController = TextEditingController();
+  final TextEditingController _budgetController = TextEditingController();
 
   int _charCount = 0;
   bool _showError = false;
@@ -47,7 +53,27 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
     _issueController.dispose();
     _addressController.dispose();
     _gateCodeController.dispose();
+    _budgetController.dispose();
     super.dispose();
+  }
+
+  int? _parseCustomerBudgetPaisa() {
+    final value = _budgetController.text.trim();
+    if (value.isEmpty) return null;
+    if (!RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(value)) {
+      throw ArgumentError('Enter a valid NPR budget with up to two decimals.');
+    }
+    final parts = value.split('.');
+    final wholeRupees = int.tryParse(parts.first);
+    if (wholeRupees == null || wholeRupees > 90071992547409) {
+      throw ArgumentError('The proposed budget is too large.');
+    }
+    final paisa = parts.length == 1 ? 0 : int.parse(parts[1].padRight(2, '0'));
+    final amount = wholeRupees * 100 + paisa;
+    if (amount > 9007199254740991) {
+      throw ArgumentError('The proposed budget is too large.');
+    }
+    return amount;
   }
 
   Future<void> _handleContinueToSchedule() async {
@@ -93,6 +119,15 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
       return;
     }
 
+    int? customerBudgetPaisa;
+    try {
+      customerBudgetPaisa = _parseCustomerBudgetPaisa();
+    } on ArgumentError catch (error) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message.toString())));
+      return;
+    }
+
     setState(() => _isLocating = true);
     try {
       final position = await LocationService().getCurrentLocation();
@@ -104,6 +139,8 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
         accessNotes: _gateCodeController.text,
         latitude: position.latitude,
         longitude: position.longitude,
+        preferredTechnicianId: widget.preferredTechnicianId,
+        customerBudgetPaisa: customerBudgetPaisa,
       );
       draft.validate();
       final bookingCreated = await Navigator.push<bool>(
@@ -170,6 +207,26 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildServiceCard(),
+            if (widget.preferredTechnicianId != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                ),
+                child: const Text(
+                  'Your saved technician gets the first offer if they are still saved and eligible. If they do not respond, you can offer the request to other technicians from My Bookings.',
+                  style: TextStyle(
+                    color: Color(0xFF1E3A8A),
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             _buildIssueDescriptionSection(),
             const SizedBox(height: 20),
@@ -508,6 +565,24 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
                       'Add any instructions for reaching the service location',
                   border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.vpn_key_outlined),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Optional budget (NPR)',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _budgetController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  hintText: 'For reference only',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.payments_outlined),
+                  helperText: 'Your budget is shared with eligible technicians; it does not change the estimate.',
                 ),
               ),
             ],

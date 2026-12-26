@@ -4,12 +4,16 @@ import {
   acceptRegularBooking,
   cancelRegularBooking,
   completeRegularBooking,
+  confirmRegularBookingCompletion,
   declineRegularBooking,
   dispatchRegularBooking,
+  disputeRegularBookingCompletion,
   getBookingAvailability,
   listBookingOffers,
   reportRegularBookingConflict,
+  respondToRegularBookingConflict,
   rescheduleRegularBooking,
+  startRegularBooking,
 } from '../services/booking_dispatch_service.js';
 
 export function createBookingsRouter({ db, fieldValue, messaging }) {
@@ -142,13 +146,76 @@ export function createBookingsRouter({ db, fieldValue, messaging }) {
     }
   });
 
+  router.post('/conflict/respond', async (req, res, next) => {
+    try {
+      const result = await respondToRegularBookingConflict({
+        db,
+        fieldValue,
+        messaging,
+        uid: req.auth.uid,
+        bookingId: req.body?.bookingId,
+        decision: req.body?.decision,
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.post('/complete', async (req, res, next) => {
     try {
       const result = await completeRegularBooking({
         db,
         fieldValue,
+        messaging,
         uid: req.auth.uid,
         bookingId: req.body?.bookingId,
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/start', async (req, res, next) => {
+    try {
+      const result = await startRegularBooking({
+        db,
+        fieldValue,
+        messaging,
+        uid: req.auth.uid,
+        bookingId: req.body?.bookingId,
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/confirm-completion', async (req, res, next) => {
+    try {
+      const result = await confirmRegularBookingCompletion({
+        db,
+        fieldValue,
+        messaging,
+        uid: req.auth.uid,
+        bookingId: req.body?.bookingId,
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/dispute-completion', async (req, res, next) => {
+    try {
+      const result = await disputeRegularBookingCompletion({
+        db,
+        fieldValue,
+        messaging,
+        uid: req.auth.uid,
+        bookingId: req.body?.bookingId,
+        reason: req.body?.reason,
       });
       return res.status(200).json(result);
     } catch (error) {

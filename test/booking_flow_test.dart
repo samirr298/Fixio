@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixio/model/booking_model.dart';
+import 'package:fixio/model/scheduling_conflict_model.dart';
 import 'package:fixio/repository/booking_repository.dart';
 import 'package:fixio/viewmodel/booking_viewmodel.dart';
 
@@ -14,6 +15,8 @@ void main() {
         accessNotes: 'Use the side entrance.',
         latitude: 40.7128,
         longitude: -74.0060,
+        preferredTechnicianId: 'technician-1',
+        customerBudgetPaisa: 125000,
       );
       final appointmentDate = DateTime(2026, 8, 19);
       final booking = draft.toBooking(
@@ -42,6 +45,12 @@ void main() {
       expect((data['appointmentDate'] as Timestamp).toDate(), appointmentDate);
       expect(data['appointmentDateKey'], '2026-08-19');
       expect(data['appointmentTime'], '11:30 AM');
+      expect(data['preferredTechnicianId'], 'technician-1');
+      expect(data['customerBudgetPaisa'], 125000);
+      expect(
+        BookingModel.fromMap('booking-id', data).customerBudgetPaisa,
+        125000,
+      );
       expect(data.containsKey('estimatedTotalNpr'), isFalse);
       expect(data.containsKey('payoutRate'), isFalse);
     });
@@ -57,6 +66,18 @@ void main() {
             accessNotes: '',
             latitude: 40,
             longitude: -74,
+          ).validate(),
+          throwsArgumentError,
+        );
+        expect(
+          () => BookingDraft(
+            serviceName: 'Plumbing',
+            description: 'A sufficiently long issue description.',
+            address: '12 Example Street',
+            accessNotes: '',
+            latitude: 40,
+            longitude: -74,
+            customerBudgetPaisa: -1,
           ).validate(),
           throwsArgumentError,
         );
@@ -213,8 +234,25 @@ class _FailingBookingRepository implements BookingRepository {
   }
 
   @override
+  Future<Map<String, dynamic>> checkBookingAvailability({
+    required String serviceId,
+    required double latitude,
+    required double longitude,
+    required DateTime appointmentDate,
+    required List<String> appointmentTimes,
+    String? preferredTechnicianId,
+  }) async => {'availableTimes': appointmentTimes};
+
+  @override
   Stream<List<BookingModel>> watchCustomerBookings(String customerId) =>
       const Stream.empty();
+
+  @override
+  Stream<List<SchedulingConflictModel>> watchSchedulingConflicts(
+    String bookingId, {
+    required String participantId,
+    required bool isTechnician,
+  }) => const Stream.empty();
 
   @override
   Stream<List<BookingModel>> watchAssignedBookings(String technicianId) =>
@@ -225,13 +263,20 @@ class _FailingBookingRepository implements BookingRepository {
       const Stream.empty();
 
   @override
-  Future<Map<String, dynamic>> dispatchBooking(String bookingId) async => {
-    'status': 'offered',
-  };
+  Future<Map<String, dynamic>> dispatchBooking(
+    String bookingId, {
+    bool releasePreferredTechnicianFallback = false,
+  }) async => {'status': 'offered'};
 
   @override
-  Future<Map<String, dynamic>> acceptBookingOffer(String bookingId) async => {
-    'status': 'accepted',
+  Future<Map<String, dynamic>> acceptBookingOffer(
+    String bookingId, {
+    double? expectedEstimateNpr,
+  }) async => {'status': 'accepted'};
+
+  @override
+  Future<Map<String, dynamic>> declineBookingOffer(String bookingId) async => {
+    'status': 'declined',
   };
 
   @override
@@ -250,6 +295,15 @@ class _FailingBookingRepository implements BookingRepository {
   ) async {}
 
   @override
+  Future<void> confirmBookingCompletion(String bookingId) async {}
+
+  @override
+  Future<void> disputeBookingCompletion({
+    required String bookingId,
+    required String reason,
+  }) async {}
+
+  @override
   Future<bool> rescheduleBooking(
     String bookingId,
     DateTime newDate,
@@ -262,5 +316,13 @@ class _FailingBookingRepository implements BookingRepository {
     required String bookingId,
     required String technicianId,
     required String reason,
+    DateTime? proposedDate,
+    String? proposedTime,
+  }) async {}
+
+  @override
+  Future<void> respondToSchedulingProposal({
+    required String bookingId,
+    required bool accept,
   }) async {}
 }

@@ -117,15 +117,23 @@ class _AssignedBookingCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text(booking.description),
             ],
-            if (booking.status == 'assigned' || booking.status == 'accepted')
+            if (const {
+              'assigned',
+              'accepted',
+              'in_progress',
+            }.contains(booking.status))
               Consumer<BookingViewModel>(
                 builder: (context, viewModel, _) {
-                  final nextStatus = booking.status == 'assigned'
-                      ? 'accepted'
-                      : 'completed';
+                  final nextStatus = switch (booking.status) {
+                    'assigned' => 'accepted',
+                    'accepted' => 'in_progress',
+                    _ => 'completed',
+                  };
                   final actionLabel = nextStatus == 'accepted'
                       ? 'Accept booking'
-                      : 'Mark completed';
+                      : nextStatus == 'in_progress'
+                      ? 'Start job'
+                      : 'Submit completion';
 
                   return Padding(
                     padding: const EdgeInsets.only(top: 14),
@@ -151,6 +159,8 @@ class _AssignedBookingCard extends StatelessWidget {
                             : Icon(
                                 nextStatus == 'accepted'
                                     ? Icons.check
+                                    : nextStatus == 'in_progress'
+                                    ? Icons.play_arrow_rounded
                                     : Icons.task_alt,
                               ),
                         label: Text(actionLabel),
@@ -179,7 +189,9 @@ class _AssignedBookingCard extends StatelessWidget {
     final message = success
         ? status == 'accepted'
               ? 'Booking accepted.'
-              : 'Booking marked completed.'
+              : status == 'in_progress'
+              ? 'Job started.'
+              : 'Completion sent to the customer for confirmation.'
         : viewModel.errorMessage ?? 'Unable to update booking.';
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

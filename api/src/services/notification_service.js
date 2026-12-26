@@ -8,6 +8,7 @@ export async function sendUserNotification({
   eventType,
   emergencyRequestId,
   bookingId,
+  notificationId,
 }) {
   if (!recipientUid || typeof recipientUid !== 'string') return [];
   const now = fieldValue.serverTimestamp();
@@ -23,11 +24,15 @@ export async function sendUserNotification({
     notification.emergencyRequestId = emergencyRequestId;
   }
   if (bookingId != null) notification.bookingId = bookingId;
-  await db
+  const notificationsRef = db
     .collection('users')
     .doc(recipientUid)
-    .collection('notifications')
-    .add(notification);
+    .collection('notifications');
+  if (typeof notificationId === 'string' && notificationId.trim().length > 0) {
+    await notificationsRef.doc(notificationId).set(notification);
+  } else {
+    await notificationsRef.add(notification);
+  }
 
   if (!messaging) return [];
   const tokensSnapshot = await db
