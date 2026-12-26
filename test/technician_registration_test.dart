@@ -300,6 +300,14 @@ class _MemoryTechnicianRepository implements TechnicianRepository {
     required String location,
     required double serviceRadiusKm,
   }) async {}
+
+  @override
+  Future<void> saveServicePricing({
+    required String uid,
+    required double hourlyRate,
+    required double calloutFee,
+    required Map<String, double> serviceRates,
+  }) async {}
 }
 
 class _FailingTechnicianRepository extends _MemoryTechnicianRepository {
