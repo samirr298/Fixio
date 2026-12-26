@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../model/earnings_record_model.dart';
 import '../services/earnings_firestore_service.dart';
 
@@ -6,7 +7,7 @@ class EarningsViewModel extends ChangeNotifier {
   final EarningsFirestoreService _earningsService;
 
   EarningsViewModel({EarningsFirestoreService? earningsService})
-      : _earningsService = earningsService ?? EarningsFirestoreService();
+    : _earningsService = earningsService ?? EarningsFirestoreService();
 
   List<EarningsRecordModel> _allRecords = [];
   String _selectedFilter = 'This Month'; // 'Today', 'This Week', 'This Month', 'Last Month', 'Custom'
@@ -34,7 +35,11 @@ class EarningsViewModel extends ChangeNotifier {
             date.day == now.day;
       } else if (_selectedFilter == 'This Week') {
         final startOfWeek = now.subtract(Duration(days: now.weekday - 1));
-        final startOfDay = DateTime(startOfWeek.year, startOfWeek.month, startOfWeek.day);
+        final startOfDay = DateTime(
+          startOfWeek.year,
+          startOfWeek.month,
+          startOfWeek.day,
+        );
         return date.isAfter(startOfDay.subtract(const Duration(seconds: 1)));
       } else if (_selectedFilter == 'This Month') {
         return date.year == now.year && date.month == now.month;
@@ -67,13 +72,13 @@ class EarningsViewModel extends ChangeNotifier {
   // Financial Calculations (Acceptance Criteria #2 & #4)
   double get totalGrossEarnings {
     return filteredRecords
-        .where((r) => r.isCompleted)
+        .where((r) => r.isPaid)
         .fold(0.0, (sum, r) => sum + r.grossAmount);
   }
 
   double get totalFees {
     return filteredRecords
-        .where((r) => r.isCompleted)
+        .where((r) => r.isPaid)
         .fold(0.0, (sum, r) => sum + r.platformFee);
   }
 
@@ -88,7 +93,7 @@ class EarningsViewModel extends ChangeNotifier {
   }
 
   int get completedJobsCount {
-    return filteredRecords.where((r) => r.isCompleted).length;
+    return filteredRecords.where((r) => r.isPaid).length;
   }
 
   // Set Date Filter
@@ -111,7 +116,8 @@ class EarningsViewModel extends ChangeNotifier {
     try {
       _allRecords = await _earningsService.getTechnicianEarnings(technicianId);
     } catch (e) {
-      _errorMessage = 'Failed to retrieve earnings from Firestore: ${e.toString().replaceAll('Exception: ', '')}';
+      _errorMessage =
+          'Failed to retrieve earnings from Firestore: ${e.toString().replaceAll('Exception: ', '')}';
       debugPrint('LOAD EARNINGS ERROR: $e');
     } finally {
       _isLoading = false;

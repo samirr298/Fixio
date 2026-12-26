@@ -20,4 +20,43 @@ void main() {
       viewModel.dispose();
     },
   );
+
+  test(
+    'includes confirmed cash in totals but keeps pending amounts separate',
+    () async {
+      final firestore = FakeFirebaseFirestore();
+      final now = DateTime.now();
+      await firestore.collection('payments').doc('confirmed-cash').set({
+        'technicianId': 'tech-1',
+        'bookingId': 'booking-1',
+        'grossAmount': 500,
+        'platformFee': 0,
+        'netAmount': 500,
+        'paymentStatus': 'cash_confirmed',
+        'paymentMethod': 'Cash on Completion',
+        'completedAt': now,
+      });
+      await firestore.collection('payments').doc('pending-cash').set({
+        'technicianId': 'tech-1',
+        'bookingId': 'booking-2',
+        'grossAmount': 250,
+        'platformFee': 0,
+        'netAmount': 250,
+        'paymentStatus': 'pending',
+        'paymentMethod': 'Cash on Completion',
+        'completedAt': now,
+      });
+      final viewModel = EarningsViewModel(
+        earningsService: EarningsFirestoreService(firestore: firestore),
+      );
+
+      await viewModel.loadEarnings('tech-1');
+
+      expect(viewModel.totalGrossEarnings, 500);
+      expect(viewModel.totalNetEarnings, 500);
+      expect(viewModel.totalPendingEarnings, 250);
+      expect(viewModel.completedJobsCount, 1);
+      viewModel.dispose();
+    },
+  );
 }

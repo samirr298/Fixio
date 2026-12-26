@@ -2,22 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../viewmodel/emergency_viewmodel.dart';
-import 'emergency_location.dart';
 
 class EscalateDelayedRequestScreen extends StatefulWidget {
-  final bool isAuthorised;
   final String orderId;
   final String technicianName;
   final String serviceTitle;
-  final String expectedArrival;
+  final String currentStatus;
 
   const EscalateDelayedRequestScreen({
     super.key,
-    this.isAuthorised = true,
-    this.orderId = 'FX-EMG-9402',
-    this.technicianName = 'Navam Shrestha',
-    this.serviceTitle = 'Emergency Pipe Leak Repair',
-    this.expectedArrival = '1:45 PM (25 mins ago)',
+    required this.orderId,
+    required this.technicianName,
+    required this.serviceTitle,
+    required this.currentStatus,
   });
 
   @override
@@ -27,15 +24,12 @@ class EscalateDelayedRequestScreen extends StatefulWidget {
 
 class _EscalateDelayedRequestScreenState
     extends State<EscalateDelayedRequestScreen> {
-  late bool _isAuthorised;
-
   // Form State
   String? _selectedReason;
-  String _selectedResolution = 'Reassign Immediately'; // 'Reassign Immediately', 'Call Supervisor', 'Cancel & Refund'
+  String _selectedResolution = 'Request reassignment';
   final TextEditingController _notesController = TextEditingController();
 
   bool _isLoading = false;
-  bool _simulateErrorMode = false; // Toggle to test Criterion 5
 
   // Validation Error Strings
   String? _reasonError;
@@ -54,58 +48,9 @@ class _EscalateDelayedRequestScreenState
   ];
 
   @override
-  void initState() {
-    super.initState();
-    _isAuthorised = widget.isAuthorised;
-  }
-
-  @override
   void dispose() {
     _notesController.dispose();
     super.dispose();
-  }
-
-  // Dialog for Unauthorized User (Criterion 1)
-  void _showUnauthorizedDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(Icons.lock_outline_rounded, color: Color(0xFFDC2626)),
-            SizedBox(width: 8),
-            Text('Authorization Required'),
-          ],
-        ),
-        content: const Text(
-          'You must be logged in as an authorized emergency customer to escalate delayed or unresponsive requests.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              setState(() {
-                _isAuthorised = true;
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Authorized as Emergency Customer!'),
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0066FF),
-            ),
-            child: const Text('Authorize Now', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
   }
 
   // Validate Input (Criterion 3)
@@ -126,13 +71,7 @@ class _EscalateDelayedRequestScreenState
   }
 
   // Handle Escalation Submit (Criterion 2, 4, 5)
-  void _handleSubmitEscalation() async {
-    // Check Authorization (Criterion 1)
-    if (!_isAuthorised) {
-      _showUnauthorizedDialog();
-      return;
-    }
-
+  Future<void> _handleSubmitEscalation() async {
     // Validate Required Inputs (Criterion 3)
     if (!_validateInputs()) {
       return;
@@ -142,44 +81,33 @@ class _EscalateDelayedRequestScreenState
       _isLoading = true;
     });
 
-    final escalationId =
-        'FX-ESC-${(1000 + (DateTime.now().millisecondsSinceEpoch % 9000))}';
-
-    try {
-      final emergencyVm = context.read<EmergencyViewModel>();
-      await emergencyVm.escalateEmergencyRequest(
-        requestId: widget.orderId,
-        reason: _selectedReason ?? 'Delayed Technician',
-        resolution: _selectedResolution,
-        notes: _notesController.text.trim(),
-      );
-    } catch (_) {
-      // Fallback for unconfigured/demo state
-    }
-
+    final emergencyVm = context.read<EmergencyViewModel>();
+    final submitted = await emergencyVm.escalateEmergencyRequest(
+      requestId: widget.orderId,
+      reason: _selectedReason!,
+      resolution: _selectedResolution,
+      notes: _notesController.text.trim(),
+    );
     if (!mounted) return;
 
-    // Simulate Error Failure (Criterion 5)
-    if (_simulateErrorMode) {
+    if (!submitted) {
       setState(() {
         _isLoading = false;
         _generalError =
-            'Unable to submit escalation: Emergency supervisor queue is momentarily unreachable. Please call our hotline directly or retry.';
+            emergencyVm.errorMessage ?? 'Unable to submit this escalation.';
       });
       return;
     }
 
-    // Save Record (Criterion 4)
     setState(() {
       _isLoading = false;
       _savedEscalationRecord = {
-        'escalationId': escalationId,
         'orderId': widget.orderId,
         'technician': widget.technicianName,
         'reason': _selectedReason,
         'resolution': _selectedResolution,
         'notes': _notesController.text.trim(),
-        'status': 'Priority Supervisor Audit Active',
+        'status': 'Open in emergency support queue',
         'timestamp': DateTime.now().toIso8601String(),
       };
     });
@@ -232,7 +160,7 @@ class _EscalateDelayedRequestScreenState
               const SizedBox(height: 16),
 
               const Text(
-                'Escalation Request Submitted!',
+                'Escalation Sent to Support',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
@@ -243,7 +171,7 @@ class _EscalateDelayedRequestScreenState
               const SizedBox(height: 6),
 
               Text(
-                'Escalation Ticket ID: ${_savedEscalationRecord!['escalationId']}',
+                'Request reference: ${_savedEscalationRecord!['orderId']}',
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -251,6 +179,12 @@ class _EscalateDelayedRequestScreenState
                 ),
               ),
 
+              const SizedBox(height: 16),
+              const Text(
+                'Your escalation is in the emergency support queue. No response time has been specified; check this request for updates.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFF475569), fontSize: 13),
+              ),
               const SizedBox(height: 16),
 
               // Summary Box
@@ -263,10 +197,7 @@ class _EscalateDelayedRequestScreenState
                 ),
                 child: Column(
                   children: [
-                    _buildSummaryRow(
-                      'Order Number',
-                      widget.orderId,
-                    ),
+                    _buildSummaryRow('Order Number', widget.orderId),
                     const Divider(height: 20, color: Color(0xFFE2E8F0)),
                     _buildSummaryRow(
                       'Original Technician',
@@ -286,8 +217,8 @@ class _EscalateDelayedRequestScreenState
                     ),
                     const Divider(height: 20, color: Color(0xFFE2E8F0)),
                     _buildSummaryRow(
-                      'Supervisor Status',
-                      'High Priority Dispatch Override',
+                      'Support queue status',
+                      _savedEscalationRecord!['status'] as String,
                       textColor: const Color(0xFF16A34A),
                     ),
                   ],
@@ -296,68 +227,12 @@ class _EscalateDelayedRequestScreenState
 
               const SizedBox(height: 24),
 
-              // Action Buttons
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Dialing 24/7 Supervisor Hotline (1-800-FIXIO-SOS)...',
-                            ),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.phone_in_talk_rounded,
-                          size: 18, color: Color(0xFFDC2626)),
-                      label: const Text(
-                        'Call Supervisor',
-                        style: TextStyle(
-                          color: Color(0xFFDC2626),
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        side: const BorderSide(color: Color(0xFFFCA5A5)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const EmergencyLocationScreen(),
-                          ),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0066FF),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: const Text(
-                        'Track Dispatch',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Done'),
+                ),
               ),
               const SizedBox(height: 12),
             ],
@@ -427,10 +302,7 @@ class _EscalateDelayedRequestScreenState
             ),
             Text(
               '${widget.orderId} • Unresponsive Help',
-              style: const TextStyle(
-                color: Color(0xFF64748B),
-                fontSize: 12,
-              ),
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
             ),
           ],
         ),
@@ -445,8 +317,11 @@ class _EscalateDelayedRequestScreenState
             ),
             child: const Row(
               children: [
-                Icon(Icons.warning_amber_rounded,
-                    color: Color(0xFFDC2626), size: 12),
+                Icon(
+                  Icons.warning_amber_rounded,
+                  color: Color(0xFFDC2626),
+                  size: 12,
+                ),
                 SizedBox(width: 4),
                 Text(
                   'DELAYED',
@@ -468,74 +343,45 @@ class _EscalateDelayedRequestScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. Authorization Status Banner (Criterion 1)
+            // This escalation is recorded in the support queue.
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: _isAuthorised
-                    ? const Color(0xFFEFF6FF)
-                    : const Color(0xFFFEF2F2),
+                color: const Color(0xFFEFF6FF),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: _isAuthorised
-                      ? const Color(0xFFBFDBFE)
-                      : const Color(0xFFFCA5A5),
-                ),
+                border: Border.all(color: const Color(0xFFBFDBFE)),
               ),
               child: Row(
                 children: [
-                  Icon(
-                    _isAuthorised
-                        ? Icons.verified_user_rounded
-                        : Icons.gpp_maybe_rounded,
-                    color: _isAuthorised
-                        ? const Color(0xFF0066FF)
-                        : const Color(0xFFDC2626),
+                  const Icon(
+                    Icons.support_agent_rounded,
+                    color: Color(0xFF0066FF),
                     size: 22,
                   ),
                   const SizedBox(width: 12),
-                  Expanded(
+                  const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _isAuthorised
-                              ? 'Authorised Emergency Customer'
-                              : 'Unauthorised Account',
+                          'Emergency support escalation',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
-                            color: _isAuthorised
-                                ? const Color(0xFF1E40AF)
-                                : const Color(0xFF991B1B),
+                            color: Color(0xFF1E40AF),
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        SizedBox(height: 2),
                         Text(
-                          _isAuthorised
-                              ? 'Session verified. Priority escalation will directly notify senior dispatchers.'
-                              : 'Tap to authorize your account before escalating.',
+                          'Support will review this request. No response time has been specified.',
                           style: TextStyle(
                             fontSize: 12,
-                            color: _isAuthorised
-                                ? const Color(0xFF3B82F6)
-                                : const Color(0xFFDC2626),
+                            color: Color(0xFF3B82F6),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  if (!_isAuthorised)
-                    TextButton(
-                      onPressed: _showUnauthorizedDialog,
-                      child: const Text(
-                        'Authorize',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFDC2626),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -556,8 +402,11 @@ class _EscalateDelayedRequestScreenState
                   children: [
                     Row(
                       children: const [
-                        Icon(Icons.error_outline_rounded,
-                            color: Color(0xFFDC2626), size: 22),
+                        Icon(
+                          Icons.error_outline_rounded,
+                          color: Color(0xFFDC2626),
+                          size: 22,
+                        ),
                         SizedBox(width: 8),
                         Text(
                           'Action Could Not Be Completed',
@@ -584,7 +433,6 @@ class _EscalateDelayedRequestScreenState
                         ElevatedButton.icon(
                           onPressed: () {
                             setState(() {
-                              _simulateErrorMode = false;
                               _generalError = null;
                             });
                             _handleSubmitEscalation();
@@ -595,28 +443,9 @@ class _EscalateDelayedRequestScreenState
                             backgroundColor: const Color(0xFFDC2626),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 8),
-                            textStyle: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Dialing 24/7 Supervisor Hotline (1-800-FIXIO-SOS)...',
-                                ),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.phone_in_talk_rounded, size: 16),
-                          label: const Text('Call Phone Dispatch'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF0F172A),
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 8),
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
                             textStyle: const TextStyle(fontSize: 12),
                           ),
                         ),
@@ -651,11 +480,14 @@ class _EscalateDelayedRequestScreenState
                     children: [
                       const Row(
                         children: [
-                          Icon(Icons.timer_off_outlined,
-                              color: Color(0xFFDC2626), size: 20),
+                          Icon(
+                            Icons.timer_off_outlined,
+                            color: Color(0xFFDC2626),
+                            size: 20,
+                          ),
                           SizedBox(width: 8),
                           Text(
-                            'Delayed Request Status',
+                            'Request status being escalated',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
@@ -666,14 +498,16 @@ class _EscalateDelayedRequestScreenState
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFFEF2F2),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Text(
-                          '25 Mins Late',
-                          style: TextStyle(
+                        child: Text(
+                          widget.currentStatus.toUpperCase(),
+                          style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: Color(0xFFDC2626),
@@ -688,7 +522,10 @@ class _EscalateDelayedRequestScreenState
                     children: [
                       const Text(
                         'Assigned Technician',
-                        style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                        style: TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 13,
+                        ),
                       ),
                       Text(
                         widget.technicianName,
@@ -706,7 +543,10 @@ class _EscalateDelayedRequestScreenState
                     children: [
                       const Text(
                         'Service Requested',
-                        style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                        style: TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 13,
+                        ),
                       ),
                       Text(
                         widget.serviceTitle,
@@ -723,11 +563,14 @@ class _EscalateDelayedRequestScreenState
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'Expected Arrival Time',
-                        style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                        'Current status',
+                        style: TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 13,
+                        ),
                       ),
                       Text(
-                        widget.expectedArrival,
+                        widget.currentStatus,
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Color(0xFFDC2626),
@@ -792,7 +635,9 @@ class _EscalateDelayedRequestScreenState
                     margin: const EdgeInsets.only(bottom: 8),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: isSelected ? const Color(0xFFFEF2F2) : Colors.white,
+                      color: isSelected
+                          ? const Color(0xFFFEF2F2)
+                          : Colors.white,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: isSelected
@@ -836,7 +681,7 @@ class _EscalateDelayedRequestScreenState
 
             // 5. Select Preferred Resolution Action (Criterion 2)
             const Text(
-              'Preferred Resolution Action',
+              'Preferred Next Step (for support)',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -845,44 +690,52 @@ class _EscalateDelayedRequestScreenState
             ),
             const SizedBox(height: 10),
             Row(
-              children: [
-                'Reassign Immediately',
-                'Call Supervisor',
-                'Cancel & Refund',
-              ].map((action) {
-                final isSelected = _selectedResolution == action;
-                return Expanded(
-                  child: GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _selectedResolution = action;
-                      });
-                    },
-                    child: Container(
-                      margin: const EdgeInsets.only(right: 6),
-                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: isSelected ? const Color(0xFF0066FF) : Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected
-                              ? const Color(0xFF0066FF)
-                              : const Color(0xFFCBD5E1),
+              children:
+                  [
+                    'Request reassignment',
+                    'Ask support to contact me',
+                    'Continue tracking this request',
+                  ].map((action) {
+                    final isSelected = _selectedResolution == action;
+                    return Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            _selectedResolution = action;
+                          });
+                        },
+                        child: Container(
+                          margin: const EdgeInsets.only(right: 6),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                            horizontal: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? const Color(0xFF0066FF)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: isSelected
+                                  ? const Color(0xFF0066FF)
+                                  : const Color(0xFFCBD5E1),
+                            ),
+                          ),
+                          child: Text(
+                            action,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: isSelected
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
+                            ),
+                          ),
                         ),
                       ),
-                      child: Text(
-                        action,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: isSelected ? Colors.white : const Color(0xFF0F172A),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
+                    );
+                  }).toList(),
             ),
 
             const SizedBox(height: 20),
@@ -900,11 +753,14 @@ class _EscalateDelayedRequestScreenState
             TextField(
               controller: _notesController,
               maxLines: 3,
+              maxLength: 1000,
               style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
               decoration: InputDecoration(
-                hintText:
-                    'Provide any critical situation updates (e.g. Water leak worsening, ceiling drywall sagging).',
-                hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                hintText: 'Provide any critical situation updates (e.g. Water leak worsening, ceiling drywall sagging).',
+                hintStyle: const TextStyle(
+                  color: Color(0xFF94A3B8),
+                  fontSize: 13,
+                ),
                 filled: true,
                 fillColor: Colors.white,
                 contentPadding: const EdgeInsets.all(14),
@@ -923,97 +779,6 @@ class _EscalateDelayedRequestScreenState
             ),
 
             const SizedBox(height: 20),
-
-            // Quick Call Hotline Container
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFFCA5A5)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.phone_in_talk_rounded,
-                      color: Color(0xFFDC2626), size: 24),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Immediate Emergency Threat?',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: Color(0xFF991B1B),
-                          ),
-                        ),
-                        Text(
-                          'Call 24/7 Supervisor Hotline: 1-800-FIXIO-SOS',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFFDC2626),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  ElevatedButton(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Calling 24/7 Supervisor Hotline (1-800-FIXIO-SOS)...',
-                          ),
-                        ),
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFDC2626),
-                      foregroundColor: Colors.white,
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      textStyle: const TextStyle(fontSize: 12),
-                    ),
-                    child: const Text('Call Now'),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            // Error Test Toggle
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Simulate Escalation Failure Error',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF475569),
-                    ),
-                  ),
-                  Switch(
-                    value: _simulateErrorMode,
-                    activeThumbColor: const Color(0xFFDC2626),
-                    onChanged: (val) {
-                      setState(() {
-                        _simulateErrorMode = val;
-                      });
-                    },
-                  ),
-                ],
-              ),
-            ),
 
             const SizedBox(height: 24),
 
@@ -1058,11 +823,14 @@ class _EscalateDelayedRequestScreenState
                     : const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.report_problem_rounded,
-                              size: 20, color: Colors.white),
+                          Icon(
+                            Icons.report_problem_rounded,
+                            size: 20,
+                            color: Colors.white,
+                          ),
                           SizedBox(width: 8),
                           Text(
-                            'Submit Priority Escalation',
+                            'Send escalation to support',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,

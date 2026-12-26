@@ -1,10 +1,9 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:glassmorphism/glassmorphism.dart';
 import 'package:provider/provider.dart';
-import 'package:smart_shimmer_ui/smart_shimmer_ui.dart';
 
 import '../../model/emergency_request_model.dart';
 import '../../model/user_model.dart';
@@ -13,17 +12,17 @@ import '../technician/manage_skills_services_screen.dart';
 import '../technician/manage_working_hours_screen.dart';
 import '../emergency/emergency_request_stream.dart';
 import 'technician_booking_requests_screen.dart';
-import 'technician_emergency_history_screen.dart';
 import 'set_service_coverage_screen.dart';
 import 'set_service_pricing_screen.dart';
 import 'technician_upcoming_jobs_screen.dart';
 import '../profile/notification_centre_action.dart';
-import '../profile/profile_screen.dart';
 import '../../viewmodel/emergency_viewmodel.dart';
+import '../../widgets/common/slide_to_accept.dart';
+import '../../widgets/common/pricing_breakdown_card.dart';
 import 'earnings_summary_screen.dart';
 import '../technician_profile/technician_profile_screen.dart';
-import '../../widgets/common/fixio_components.dart';
-import '../../widgets/technician/technician_availability_card.dart';
+import '../booking/customer_additional_charge_card.dart';
+import 'request_additional_charge_dialog.dart';
 
 class TechnicianDashboardScreen extends StatefulWidget {
   final UserModel user;
@@ -164,144 +163,53 @@ class TechnicianHomeTab extends StatelessWidget {
                     style: TextStyle(color: Colors.white70, fontSize: 13),
                   ),
                   const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
+                  GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 2.05,
                     children: [
-                      ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  const ManageSkillsServicesScreen(),
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.edit_note,
-                          color: Color(0xFF0066FF),
-                          size: 18,
-                        ),
-                        label: const Text(
-                          'Skills & services',
-                          style: TextStyle(
-                            color: Color(0xFF0F172A),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
+                      _DashboardShortcut(
+                        title: 'Skills & services',
+                        icon: Icons.handyman_outlined,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ManageSkillsServicesScreen(),
                           ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
                         ),
                       ),
-                      ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => TechnicianEmergencyHistoryScreen(
-                                technicianId: user.uid,
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.history_rounded,
-                          color: Color(0xFF0066FF),
-                          size: 18,
-                        ),
-                        label: const Text(
-                          'My Job History',
-                          style: TextStyle(
-                            color: Color(0xFF0F172A),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
+                      _DashboardShortcut(
+                        title: 'Coverage area',
+                        icon: Icons.radar_rounded,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                SetServiceCoverageScreen(user: user),
                           ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
                         ),
                       ),
-                      ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  SetServiceCoverageScreen(user: user),
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.radar_rounded,
-                          color: Color(0xFF0066FF),
-                          size: 18,
-                        ),
-                        label: const Text(
-                          'Service coverage',
-                          style: TextStyle(
-                            color: Color(0xFF0F172A),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
+                      _DashboardShortcut(
+                        title: 'Working hours',
+                        icon: Icons.access_time_rounded,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ManageWorkingHoursScreen(),
                           ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
                         ),
                       ),
-                      ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  const ManageWorkingHoursScreen(),
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.access_time_rounded,
-                          color: Color(0xFF16A34A),
-                          size: 18,
-                        ),
-                        label: const Text(
-                          'Working hours',
-                          style: TextStyle(
-                            color: Color(0xFF0F172A),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
+                      _DashboardShortcut(
+                        title: 'Service pricing',
+                        icon: Icons.payments_outlined,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SetServicePricingScreen(),
                           ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                        ),
-                      ),
-                      ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  const SetServicePricingScreen(),
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.payments_rounded,
-                          color: Color(0xFFD97706),
-                          size: 18,
-                        ),
-                        label: const Text(
-                          'Service Pricing (US-41)',
-                          style: TextStyle(
-                            color: Color(0xFF0F172A),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
                         ),
                       ),
                     ],
@@ -335,6 +243,49 @@ class TechnicianHomeTab extends StatelessWidget {
   }
 }
 
+class _DashboardShortcut extends StatelessWidget {
+  const _DashboardShortcut({
+    required this.title,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String title;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(12),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, size: 19, color: const Color(0xFF0066FF)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class TechnicianRequestsTab extends StatelessWidget {
   final String technicianId;
   final LocationService? locationService;
@@ -344,6 +295,47 @@ class TechnicianRequestsTab extends StatelessWidget {
     required this.technicianId,
     this.locationService,
   });
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        children: [
+          const Material(
+            color: Colors.white,
+            child: TabBar(
+              tabs: [
+                Tab(text: 'Service requests'),
+                Tab(text: 'Emergency jobs'),
+              ],
+            ),
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                TechnicianBookingRequestsScreen(technicianId: technicianId),
+                _AssignedEmergencyJobsList(
+                  technicianId: technicianId,
+                  locationService: locationService,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AssignedEmergencyJobsList extends StatelessWidget {
+  const _AssignedEmergencyJobsList({
+    required this.technicianId,
+    this.locationService,
+  });
+
+  final String technicianId;
+  final LocationService? locationService;
 
   @override
   Widget build(BuildContext context) {
@@ -372,7 +364,13 @@ class TechnicianRequestsTab extends StatelessWidget {
                 .where(
                   (request) =>
                       request.assignedTechnicianId == technicianId &&
-                      request.status != 'cancelled',
+                      const {
+                        'assigned',
+                        'accepted',
+                        'en_route',
+                        'arrived',
+                        'in_progress',
+                      }.contains(request.status.toLowerCase()),
                 )
                 .toList()
               ..sort((left, right) {
@@ -478,19 +476,72 @@ class _EmergencyJobCardState extends State<_EmergencyJobCard>
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
+      color: const Color(0xFFFFF5F5),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFFECACA)),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              request.category.isEmpty ? 'Emergency request' : request.category,
-              style: Theme.of(context).textTheme.titleMedium,
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDC2626),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.emergency_rounded,
+                    color: Colors.white,
+                    size: 19,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      request.category.isEmpty
+                          ? 'Emergency request'
+                          : request.category,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const Text(
+                    'URGENT',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 6),
             SelectableText('Request ID: ${request.id}'),
             const SizedBox(height: 6),
             Text(request.description),
+            const SizedBox(height: 6),
+            if (request.estimatedCostNpr != null)
+              PricingBreakdownCard(
+                snapshot: request.pricingSnapshot,
+                fallbackNpr: request.estimatedCostNpr,
+                title: 'Emergency price estimate',
+              )
+            else
+              const Text(
+                'No service estimate configured. Confirm pricing with the customer before extra work.',
+                style: TextStyle(
+                  color: Color(0xFF92400E),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             if (request.address.trim().isNotEmpty)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -518,6 +569,13 @@ class _EmergencyJobCardState extends State<_EmergencyJobCard>
                 'Assigned ${emergencyTimestampLabel(context, request.assignedAt)}',
               ),
             ),
+            if (request.assignedTechnicianId != null)
+              AdditionalChargeRequestsPanel(
+                emergencyRequestId: request.id,
+                baseAmountNpr: request.estimatedCostNpr,
+                currentUserId: request.assignedTechnicianId!,
+                isTechnician: true,
+              ),
             if (_locationMessage != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -530,7 +588,19 @@ class _EmergencyJobCardState extends State<_EmergencyJobCard>
               spacing: 8,
               runSpacing: 8,
               children: [
-                if (nextStatus != null)
+                if (request.status.toLowerCase() == 'assigned')
+                  OutlinedButton(
+                    onPressed: _isUpdatingStatus
+                        ? null
+                        : () => _declineEmergency(),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFB91C1C),
+                      side: const BorderSide(color: Color(0xFFDC2626)),
+                    ),
+                    child: const Text('Decline'),
+                  ),
+                if (nextStatus != null &&
+                    request.status.toLowerCase() != 'assigned')
                   FilledButton(
                     onPressed: _isUpdatingStatus
                         ? null
@@ -574,6 +644,31 @@ class _EmergencyJobCardState extends State<_EmergencyJobCard>
                   ),
               ],
             ),
+            if (request.status.toLowerCase() == 'assigned')
+              SlideToAccept(
+                label: 'Slide to accept emergency',
+                activeColor: const Color(0xFFB91C1C),
+                onAccepted: () => _advanceStatus('accepted'),
+              ),
+            if (request.estimatedCostNpr != null &&
+                request.estimatedCostNpr! > 0 &&
+                const {
+                  'assigned',
+                  'accepted',
+                  'en_route',
+                  'arrived',
+                  'in_progress',
+                }.contains(request.status.toLowerCase()))
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _isUpdatingStatus
+                      ? null
+                      : () => _requestEmergencyAdditionalCharge(request),
+                  icon: const Icon(Icons.add_card_outlined),
+                  label: const Text('Request additional charges'),
+                ),
+              ),
             if (canShareLocation)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
@@ -588,7 +683,7 @@ class _EmergencyJobCardState extends State<_EmergencyJobCard>
     );
   }
 
-  Future<void> _advanceStatus(String status) async {
+  Future<bool> _advanceStatus(String status) async {
     setState(() {
       _isUpdatingStatus = true;
       _locationMessage = null;
@@ -598,12 +693,77 @@ class _EmergencyJobCardState extends State<_EmergencyJobCard>
       widget.request.id,
       status,
     );
-    if (!mounted) return;
+    if (!mounted) return succeeded;
     setState(() => _isUpdatingStatus = false);
     _showMessage(
       succeeded
           ? 'Emergency status updated to ${emergencyStatusLabel(status)}.'
           : viewModel.errorMessage ?? 'Unable to update emergency status.',
+    );
+    return succeeded;
+  }
+
+  Future<void> _declineEmergency() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Decline emergency request?'),
+        content: const Text(
+          'The request will be offered to another available technician.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep request'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Decline'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _isUpdatingStatus = true;
+      _locationMessage = null;
+    });
+    final succeeded = await _emergencyViewModel.declineEmergencyAssignment(
+      widget.request.id,
+    );
+    if (!mounted) return;
+    setState(() => _isUpdatingStatus = false);
+    _showMessage(
+      succeeded
+          ? 'Emergency request declined and sent to the next available technician.'
+          : _emergencyViewModel.errorMessage ??
+                'Unable to decline this emergency request.',
+    );
+  }
+
+  Future<void> _requestEmergencyAdditionalCharge(
+    EmergencyRequestModel request,
+  ) async {
+    final technicianId = request.assignedTechnicianId;
+    final originalAmount = request.estimatedCostNpr;
+    if (technicianId == null || originalAmount == null || originalAmount <= 0) {
+      _showMessage('A configured emergency estimate is required first.');
+      return;
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    final submitted = await RequestAdditionalChargeDialog.show(
+      context,
+      emergencyRequestId: request.id,
+      customerId: request.customerId,
+      technicianId: technicianId,
+      technicianName: user?.displayName?.trim().isNotEmpty == true
+          ? user!.displayName!.trim()
+          : 'Assigned technician',
+      originalBookingAmount: originalAmount,
+    );
+    if (!mounted || submitted != true) return;
+    _showMessage(
+      'Additional charge request sent to the customer for approval.',
     );
   }
 
@@ -755,13 +915,6 @@ class TechnicianEarningsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Text(
-        user != null
-            ? 'Technician Earnings & Payout History for ${user!.fullName}'
-            : 'Technician Earnings & Payout History',
-        style: const TextStyle(color: Color(0xFF64748B)),
-      ),
-    );
+    return EarningsSummaryScreen(user: user);
   }
 }

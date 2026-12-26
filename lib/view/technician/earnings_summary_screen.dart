@@ -121,7 +121,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Payment Ref: ${record.id} • Booking: ${record.bookingId}',
+                'Payment Ref: ${record.id} • Job: ${record.bookingId}',
                 style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
               ),
               const SizedBox(height: 16),
@@ -140,19 +140,19 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                     const Divider(height: 20, color: Color(0xFFE2E8F0)),
                     _detailRow(
                       'Gross Amount Charged',
-                      '\$${record.grossAmount.toStringAsFixed(2)}',
+                      'NPR ${record.grossAmount.toStringAsFixed(2)}',
                       textColor: const Color(0xFF0F172A),
                     ),
                     const Divider(height: 20, color: Color(0xFFE2E8F0)),
                     _detailRow(
                       'Platform Fees & Deductions',
-                      '-\$${record.platformFee.toStringAsFixed(2)}',
+                      '-NPR ${record.platformFee.toStringAsFixed(2)}',
                       textColor: const Color(0xFFDC2626),
                     ),
                     const Divider(height: 20, color: Color(0xFFE2E8F0)),
                     _detailRow(
                       'Net Payout Amount',
-                      '\$${record.netAmount.toStringAsFixed(2)}',
+                      'NPR ${record.netAmount.toStringAsFixed(2)}',
                       textColor: const Color(0xFF16A34A),
                       isBold: true,
                     ),
@@ -184,12 +184,19 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                   ),
                   child: Row(
                     children: const [
-                      Icon(Icons.lock_outline, color: Color(0xFF64748B), size: 18),
+                      Icon(
+                        Icons.lock_outline,
+                        color: Color(0xFF64748B),
+                        size: 18,
+                      ),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Verified via Electronic Payment Gateway. Status cannot be manually modified.',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF475569),
+                          ),
                         ),
                       ),
                     ],
@@ -328,12 +335,23 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => RequestWithdrawalScreen(user: widget.user),
+                      builder: (context) =>
+                          RequestWithdrawalScreen(user: widget.user),
                     ),
                   );
                 },
-                icon: const Icon(Icons.outbox_rounded, size: 16, color: Color(0xFF0066FF)),
-                label: const Text('Withdraw', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0066FF))),
+                icon: const Icon(
+                  Icons.outbox_rounded,
+                  size: 16,
+                  color: Color(0xFF0066FF),
+                ),
+                label: const Text(
+                  'Withdraw',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF0066FF),
+                  ),
+                ),
               ),
               IconButton(
                 icon: const Icon(
@@ -567,7 +585,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
             Expanded(
               child: _buildOverviewCard(
                 title: 'Gross Earnings',
-                amount: '\$${vm.totalGrossEarnings.toStringAsFixed(2)}',
+                amount: 'NPR ${vm.totalGrossEarnings.toStringAsFixed(2)}',
                 subtitle: '${vm.completedJobsCount} Jobs Completed',
                 icon: Icons.account_balance_wallet_outlined,
                 color: const Color(0xFF0066FF),
@@ -578,7 +596,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
             Expanded(
               child: _buildOverviewCard(
                 title: 'Net Payout',
-                amount: '\$${vm.totalNetEarnings.toStringAsFixed(2)}',
+                amount: 'NPR ${vm.totalNetEarnings.toStringAsFixed(2)}',
                 subtitle: 'After Platform Fees',
                 icon: Icons.payments_outlined,
                 color: const Color(0xFF16A34A),
@@ -595,7 +613,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
             Expanded(
               child: _buildOverviewCard(
                 title: 'Fees & Deductions',
-                amount: '-\$${vm.totalFees.toStringAsFixed(2)}',
+                amount: '-NPR ${vm.totalFees.toStringAsFixed(2)}',
                 subtitle: 'Platform & Service Fees',
                 icon: Icons.receipt_long_outlined,
                 color: const Color(0xFFDC2626),
@@ -606,7 +624,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
             Expanded(
               child: _buildOverviewCard(
                 title: 'Pending Settlement',
-                amount: '\$${vm.totalPendingEarnings.toStringAsFixed(2)}',
+                amount: 'NPR ${vm.totalPendingEarnings.toStringAsFixed(2)}',
                 subtitle: 'Awaiting Settlement',
                 icon: Icons.hourglass_top_outlined,
                 color: const Color(0xFFD97706),
@@ -827,7 +845,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'Booking: ${record.bookingId} • ${record.paymentMethod}',
+                    'Job: ${record.bookingId} • ${record.paymentMethod}',
                     style: const TextStyle(
                       fontSize: 12,
                       color: Color(0xFF64748B),
@@ -854,7 +872,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
                     child: Text(
-                      '\$${record.netAmount.toStringAsFixed(2)}',
+                      'NPR ${record.netAmount.toStringAsFixed(2)}',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
@@ -868,7 +886,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Gross: \$${record.grossAmount.toStringAsFixed(0)} | Fee: -\$${record.platformFee.toStringAsFixed(0)}',
+                    'Gross: NPR ${record.grossAmount.toStringAsFixed(0)} | Fee: -NPR ${record.platformFee.toStringAsFixed(0)}',
                     style: const TextStyle(
                       fontSize: 10,
                       color: Color(0xFF64748B),
@@ -946,7 +964,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
           ],
         ),
         content: Text(
-          'Confirm that you received Rs. ${record.grossAmount.toStringAsFixed(0)} cash payment for Booking #${record.bookingId} (${record.serviceTitle})?',
+          'Confirm that you received NPR ${record.grossAmount.toStringAsFixed(0)} cash payment for job #${record.bookingId} (${record.serviceTitle})?',
           style: const TextStyle(fontSize: 14),
         ),
         actions: [
@@ -980,10 +998,12 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                   content: Text(
                     success
                         ? 'Cash payment confirmed successfully!'
-                        : (vm.errorMessage ?? 'Failed to confirm cash payment.'),
+                        : (vm.errorMessage ??
+                              'Failed to confirm cash payment.'),
                   ),
-                  backgroundColor:
-                      success ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                  backgroundColor: success
+                      ? const Color(0xFF059669)
+                      : const Color(0xFFDC2626),
                 ),
               );
             },
@@ -1013,11 +1033,7 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
       ),
       child: Text(
         displayLabel,
-        style: TextStyle(
-          fontSize: 9.5,
-          fontWeight: FontWeight.bold,
-          color: fg,
-        ),
+        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: fg),
       ),
     );
   }
