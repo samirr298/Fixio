@@ -1,4 +1,5 @@
 import { sendUserNotification } from './notification_service.js';
+import { createPendingCompletionPayment } from './completion_payment_service.js';
 
 const SERVICE_ID_BY_CATEGORY = new Map([
   ['plumbing', 'plumbing'],
@@ -379,6 +380,7 @@ export async function updateEmergencyJobStatus({
 
   const requestRef = db.collection('emergency_requests').doc(requestId);
   const technicianRef = db.collection('technicians').doc(uid);
+  const paymentRef = db.collection('payments').doc(`emergency_${requestId}`);
   return db.runTransaction(async (transaction) => {
     const requestSnapshot = await transaction.get(requestRef);
     const technicianSnapshot = await transaction.get(technicianRef);
@@ -411,6 +413,20 @@ export async function updateEmergencyJobStatus({
         'failed-precondition',
         'The emergency status transition is not allowed.',
       );
+    }
+
+    if (status === 'completed') {
+      await createPendingCompletionPayment({
+        db,
+        fieldValue,
+        transaction,
+        paymentRef,
+        jobId: requestId,
+        jobType: 'emergency',
+        technicianId: uid,
+        serviceTitle: request.category || 'Emergency service',
+        baseAmount: request.estimatedCostNpr,
+      });
     }
 
     const serverTime = fieldValue.serverTimestamp();

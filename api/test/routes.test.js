@@ -408,13 +408,22 @@ describe('Express API callable migrations', () => {
 
   it('offers a future booking to eligible technicians and atomically assigns the first acceptor', async () => {
     const db = new MemoryFirestore();
-    db.put('bookings', 'booking-1', regularBooking());
+    db.put(
+      'bookings',
+      'booking-1',
+      regularBooking({ estimatedTotalNpr: 1200 }),
+    );
     db.put('technicians', 'tech-1', technician());
     db.put(
       'technicians',
       'tech-2',
       technician({ uid: 'tech-2', name: 'Technician Two' }),
     );
+    db.put('additional_charge_requests', 'charge-1', {
+      bookingId: 'booking-1',
+      status: 'approved',
+      totalAmount: 300,
+    });
 
     await withServer(createTestApp(db), async (baseUrl) => {
       const offered = await post(
@@ -492,11 +501,31 @@ describe('Express API callable migrations', () => {
       assert.equal(completed.body.status, 'completed');
       assert.equal(db.getValue('bookings', 'booking-1').status, 'completed');
       assert.equal(
+        db.getValue('payments', 'booking_booking-1').grossAmount,
+        1500,
+      );
+      assert.equal(
+        db.getValue('payments', 'booking_booking-1').paymentStatus,
+        'pending',
+      );
+      assert.equal(
         db.getValue(
           'slot_reservations',
           'tech-1_2027-01-15_10_00_am',
         ),
         undefined,
+      );
+      const repeatedCompletion = await post(
+        baseUrl,
+        '/api/bookings/complete',
+        { bookingId: 'booking-1' },
+        'technician-token',
+      );
+      assert.equal(repeatedCompletion.response.status, 200);
+      assert.equal(repeatedCompletion.body.alreadyCompleted, true);
+      assert.equal(
+        db.getValue('payments', 'booking_booking-1').grossAmount,
+        1500,
       );
     });
   });
@@ -546,16 +575,18 @@ describe('Express API callable migrations', () => {
     });
   });
 
-  it('requires Firebase authentication on all ten endpoints', async () => {
+  it('requires Firebase authentication on all twelve endpoints', async () => {
     const endpoints = [
       ['/api/emergency/dispatch', { requestId: 'request-1' }],
       ['/api/emergency/status', { requestId: 'request-1', status: 'accepted' }],
+      ['/api/emergency/review', { requestId: 'request-1', stars: 5 }],
       ['/api/emergency/location', {
         requestId: 'request-1',
         latitude: 27.7,
         longitude: 85.3,
       }],
       ['/api/emergency/location/stop', { requestId: 'request-1' }],
+      ['/api/emergency/cancel', { requestId: 'request-1' }],
       ['/api/bookings/dispatch', { bookingId: 'booking-1' }],
       ['/api/bookings/offers', {}],
       ['/api/bookings/accept', { bookingId: 'booking-1' }],
@@ -576,16 +607,18 @@ describe('Express API callable migrations', () => {
     });
   });
 
-  it('rejects invalid and expired Firebase tokens on all ten endpoints', async () => {
+  it('rejects invalid and expired Firebase tokens on all twelve endpoints', async () => {
     const endpoints = [
       ['/api/emergency/dispatch', { requestId: 'request-1' }],
       ['/api/emergency/status', { requestId: 'request-1', status: 'accepted' }],
+      ['/api/emergency/review', { requestId: 'request-1', stars: 5 }],
       ['/api/emergency/location', {
         requestId: 'request-1',
         latitude: 27.7,
         longitude: 85.3,
       }],
       ['/api/emergency/location/stop', { requestId: 'request-1' }],
+      ['/api/emergency/cancel', { requestId: 'request-1' }],
       ['/api/bookings/dispatch', { bookingId: 'booking-1' }],
       ['/api/bookings/offers', {}],
       ['/api/bookings/accept', { bookingId: 'booking-1' }],
@@ -617,12 +650,14 @@ describe('Express API callable migrations', () => {
     const endpoints = [
       ['/api/emergency/dispatch', { requestId: '' }],
       ['/api/emergency/status', { requestId: '', status: 'accepted' }],
+      ['/api/emergency/review', { requestId: 'request-1', stars: 6 }],
       ['/api/emergency/location', {
         requestId: 'request-1',
         latitude: 91,
         longitude: 0,
       }],
       ['/api/emergency/location/stop', {}],
+      ['/api/emergency/cancel', { requestId: '' }],
       ['/api/bookings/dispatch', { bookingId: '' }],
       ['/api/bookings/accept', { bookingId: '' }],
       ['/api/bookings/complete', { bookingId: '' }],
@@ -785,7 +820,13 @@ describe('Express API callable migrations', () => {
     db.put('emergency_requests', 'request-1', emergencyRequest({
       status: 'arrived',
       assignedTechnicianId: 'tech-1',
+      estimatedCostNpr: 900,
     }));
+    db.put('additional_charge_requests', 'charge-1', {
+      emergencyRequestId: 'request-1',
+      status: 'approved',
+      totalAmount: 250,
+    });
     db.put('technicians', 'tech-1', technician({
       activeEmergencyRequestId: 'request-1',
       isAvailable: true,
@@ -813,9 +854,110 @@ describe('Express API callable migrations', () => {
       assert.equal(db.getValue('technicians', 'tech-1').isAvailable, true);
       assert.equal(db.getValue('emergency_requests', 'request-1').status, 'completed');
       assert.equal(
+        db.getValue('payments', 'emergency_request-1').grossAmount,
+        1150,
+      );
+      assert.equal(
         db.getValue('emergency_requests/request-1/tracking', 'latest'),
         undefined,
       );
+    });
+  });
+
+  it('records one eligible emergency review and atomically updates the technician aggregate', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'emergency_requests',
+      'review-1',
+      emergencyRequest({
+        status: 'completed',
+        assignedTechnicianId: 'tech-1',
+        isRated: false,
+      }),
+    );
+    db.put('technicians', 'tech-1', technician({
+      rating: 4,
+      reviewCount: 3,
+    }));
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const invalid = await post(
+        baseUrl,
+        '/api/emergency/review',
+        { requestId: 'review-1', stars: 6 },
+      );
+      assert.equal(invalid.response.status, 400);
+
+      const unauthorized = await post(
+        baseUrl,
+        '/api/emergency/review',
+        {
+          requestId: 'review-1',
+          stars: 5,
+          compliments: [],
+          reviewText: '',
+          tipAmount: 0,
+        },
+        'other-token',
+      );
+      assert.equal(unauthorized.response.status, 403);
+
+      const reviewed = await post(
+        baseUrl,
+        '/api/emergency/review',
+        {
+          requestId: 'review-1',
+          stars: 5,
+          compliments: ['Professional'],
+          reviewText: 'Arrived promptly.',
+          tipAmount: 0,
+        },
+      );
+      assert.equal(reviewed.response.status, 200);
+      assert.equal(reviewed.body.reviewCount, 4);
+      assert.equal(reviewed.body.rating, 4.25);
+      assert.equal(db.getValue('technicians', 'tech-1').rating, 4.25);
+      assert.equal(db.getValue('technicians', 'tech-1').reviewCount, 4);
+      assert.equal(db.getValue('emergency_requests', 'review-1').isRated, true);
+      assert.deepEqual(db.getValue('ratings', 'review-1'), {
+        requestId: 'review-1',
+        customerId: 'customer-1',
+        technicianId: 'tech-1',
+        stars: 5,
+        compliments: ['Professional'],
+        reviewText: 'Arrived promptly.',
+        tipAmount: 0,
+        moderationStatus: 'pending',
+        visibility: 'private',
+        createdAt: { serverTimestamp: true },
+      });
+
+      const retried = await post(
+        baseUrl,
+        '/api/emergency/review',
+        {
+          requestId: 'review-1',
+          stars: 5,
+          compliments: ['Professional'],
+          reviewText: 'Arrived promptly.',
+          tipAmount: 0,
+        },
+      );
+      assert.equal(retried.response.status, 200);
+      assert.equal(retried.body.alreadySubmitted, true);
+      const duplicate = await post(
+        baseUrl,
+        '/api/emergency/review',
+        {
+          requestId: 'review-1',
+          stars: 1,
+          compliments: [],
+          reviewText: '',
+          tipAmount: 0,
+        },
+      );
+      assert.equal(duplicate.response.status, 409);
+      assert.equal(db.getValue('technicians', 'tech-1').reviewCount, 4);
     });
   });
 

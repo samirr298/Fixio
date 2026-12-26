@@ -1,4 +1,5 @@
 import { distanceKm, isValidCoordinate } from './dispatch_service.js';
+import { createPendingCompletionPayment } from './completion_payment_service.js';
 import { sendUserNotification } from './notification_service.js';
 
 const VALID_SERVICE_IDS = new Set([
@@ -501,6 +502,7 @@ export async function completeRegularBooking({
 
   const bookingRef = db.collection('bookings').doc(bookingId);
   const technicianRef = db.collection('technicians').doc(uid);
+  const paymentRef = db.collection('payments').doc(`booking_${bookingId}`);
   return db.runTransaction(async (transaction) => {
     const bookingSnapshot = await transaction.get(bookingRef);
     if (!bookingSnapshot.exists || bookingSnapshot.data() == null) {
@@ -508,6 +510,17 @@ export async function completeRegularBooking({
     }
     const booking = bookingSnapshot.data();
     if (booking.status === 'completed' && booking.assignedTechnicianId === uid) {
+      await createPendingCompletionPayment({
+        db,
+        fieldValue,
+        transaction,
+        paymentRef,
+        jobId: bookingId,
+        jobType: 'booking',
+        technicianId: uid,
+        serviceTitle: booking.serviceTitle || booking.serviceName || 'Service booking',
+        baseAmount: booking.estimatedTotalNpr,
+      });
       return { status: 'completed', bookingId, alreadyCompleted: true };
     }
     if (
@@ -534,6 +547,17 @@ export async function completeRegularBooking({
     const reservations = await transaction.get(
       db.collection('slot_reservations').where('bookingId', '==', bookingId),
     );
+    await createPendingCompletionPayment({
+      db,
+      fieldValue,
+      transaction,
+      paymentRef,
+      jobId: bookingId,
+      jobType: 'booking',
+      technicianId: uid,
+      serviceTitle: booking.serviceTitle || booking.serviceName || 'Service booking',
+      baseAmount: booking.estimatedTotalNpr,
+    });
     for (const reservation of reservations.docs) {
       if (reservation.data().technicianId !== uid) {
         throw new BookingDispatchError(
