@@ -31,4 +31,10 @@ abstract class TechnicianRepository {
     required String location,
     required double serviceRadiusKm,
   });
+  Future<void> saveServicePricing({
+    required String uid,
+    required double hourlyRate,
+    required double calloutFee,
+    required Map<String, double> serviceRates,
+  });
 }
