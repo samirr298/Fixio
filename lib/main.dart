@@ -21,12 +21,14 @@ import 'package:fixio/services/galli_maps_startup.dart';
 import 'package:fixio/services/service_firestore_service.dart';
 import 'package:fixio/services/technician_profile_functions_service.dart';
 import 'package:fixio/view/authentication/auth_wrapper.dart';
+import 'package:fixio/view/technician/request_withdrawal_screen.dart';
 import 'package:fixio/viewmodel/auth_viewmodel.dart';
 import 'package:fixio/viewmodel/booking_viewmodel.dart';
 import 'package:fixio/viewmodel/categories_viewmodel.dart';
 import 'package:fixio/viewmodel/earnings_viewmodel.dart';
 import 'package:fixio/viewmodel/emergency_viewmodel.dart';
 import 'package:fixio/viewmodel/favourite_viewmodel.dart';
+import 'package:fixio/viewmodel/withdrawal_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -152,6 +154,9 @@ void main() async {
           ),
           ChangeNotifierProvider<EarningsViewModel>(
             create: (_) => EarningsViewModel(),
+          ),
+          ChangeNotifierProvider<WithdrawalViewModel>(
+            create: (_) => WithdrawalViewModel(),
           ),
         ],
         child: const MyApp(),
