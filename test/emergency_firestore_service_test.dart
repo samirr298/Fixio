@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -49,6 +50,69 @@ void main() {
         expect(saved.data()?.containsKey('updatedAt'), isTrue);
       },
     );
+
+    test('requests emergency estimates from the trusted API', () async {
+      final httpClient = _FakeHttpClient(
+        statusCode: 200,
+        body: '{"status":"available","currency":"NPR","minimumPaisa":145000,"maximumPaisa":160000}',
+      );
+      final service = _service(
+        FakeFirebaseFirestore(),
+        userId: 'customer-1',
+        apiClient: FixioApiClient(
+          idTokenProvider: () async => 'test-token',
+          httpClient: httpClient,
+          baseUri: Uri.parse('https://example.test/'),
+        ),
+      );
+
+      final quote = await service.quoteEmergencyPrice(
+        category: 'Burst Pipe / Flooding',
+        latitude: 40,
+        longitude: -74,
+      );
+
+      expect(quote['minimumPaisa'], 145000);
+      expect(quote['maximumPaisa'], 160000);
+      expect(httpClient.requestedUri?.path, '/api/emergency/quote');
+      expect(
+        jsonDecode(httpClient.requestBody!)['category'],
+        'Burst Pipe / Flooding',
+      );
+      expect(jsonDecode(httpClient.requestBody!)['latitude'], 40);
+      expect(jsonDecode(httpClient.requestBody!)['longitude'], -74);
+    });
+
+    test('submits emergency price decisions to the trusted API', () async {
+      final httpClient = _FakeHttpClient(
+        statusCode: 200,
+        body: '{"status":"assigned"}',
+      );
+      final service = _service(
+        FakeFirebaseFirestore(),
+        userId: 'customer-1',
+        apiClient: FixioApiClient(
+          idTokenProvider: () async => 'test-token',
+          httpClient: httpClient,
+          baseUri: Uri.parse('https://example.test/'),
+        ),
+      );
+
+      final status = await service.respondToEmergencyPriceConfirmation(
+        requestId: 'request-1',
+        decision: 'accept',
+      );
+
+      expect(status, 'assigned');
+      expect(
+        httpClient.requestedUri?.path,
+        '/api/emergency/price-confirmation',
+      );
+      expect(jsonDecode(httpClient.requestBody!), {
+        'requestId': 'request-1',
+        'decision': 'accept',
+      });
+    });
 
     test(
       'reuses an identical pending SOS instead of creating a duplicate',
@@ -234,18 +298,31 @@ void main() {
         'assignedTechnicianId': null,
         'updatedAt': 'unchanged',
       });
-      final service = _service(firestore, userId: 'customer-1');
+      final httpClient = _FakeHttpClient(
+        statusCode: 200,
+        body: '{"status":"cancelled"}',
+      );
+      final service = _service(
+        firestore,
+        userId: 'customer-1',
+        apiClient: FixioApiClient(
+          idTokenProvider: () async => 'test-token',
+          httpClient: httpClient,
+        ),
+      );
 
       await service.updateEmergencyStatus('request-1', 'cancelled');
 
-      final saved = await firestore
-          .collection('emergency_requests')
-          .doc('request-1')
-          .get();
-      expect(saved.data()?['status'], 'cancelled');
-      expect(saved.data()?['assignedTechnicianId'], isNull);
-      expect(saved.data()?.containsKey('cancelledAt'), isTrue);
-      expect(saved.data()?['cancelledBy'], 'customer-1');
+      expect(httpClient.requestedUri?.path, '/api/emergency/cancel');
+      expect(jsonDecode(httpClient.requestBody!)['requestId'], 'request-1');
+      expect(
+        (await firestore
+                .collection('emergency_requests')
+                .doc('request-1')
+                .get())
+            .data()?['status'],
+        'pending',
+      );
     });
 
     test('rejects foreign and non-cancellation updates', () async {
@@ -260,12 +337,20 @@ void main() {
         ownerService.updateEmergencyStatus('request-1', 'completed'),
         throwsStateError,
       );
+      final forbiddenApiClient = FixioApiClient(
+        idTokenProvider: () async => 'test-token',
+        httpClient: _FakeHttpClient(
+          statusCode: 403,
+          body: '{"error":{"code":"permission-denied","message":"Only the customer who created this request may cancel it."}}',
+        ),
+      );
       await expectLater(
         _service(
           firestore,
           userId: 'customer-2',
+          apiClient: forbiddenApiClient,
         ).updateEmergencyStatus('request-1', 'cancelled'),
-        throwsStateError,
+        throwsA(isA<FixioApiException>()),
       );
 
       expect(
@@ -277,6 +362,109 @@ void main() {
         'pending',
       );
     });
+
+    test('submits completed-job ratings through the trusted API', () async {
+      final firestore = FakeFirebaseFirestore();
+      await firestore.collection('emergency_requests').doc('completed').set({
+        'customerId': 'customer-1',
+        'assignedTechnicianId': 'tech-1',
+        'status': 'completed',
+        'isRated': false,
+      });
+      final httpClient = _FakeHttpClient(
+        statusCode: 200,
+        body: '{"status":"submitted","rating":4.5,"reviewCount":2}',
+      );
+      final service = _service(
+        firestore,
+        userId: 'customer-1',
+        apiClient: FixioApiClient(
+          idTokenProvider: () async => 'test-token',
+          httpClient: httpClient,
+          baseUri: Uri.parse('https://example.test/'),
+        ),
+      );
+
+      await service.submitEmergencyRating(
+        requestId: 'completed',
+        technicianId: 'tech-1',
+        stars: 5,
+        compliments: const ['Professional'],
+        reviewText: 'Great service.',
+      );
+
+      expect(httpClient.requestedUri?.path, '/api/emergency/review');
+      expect(jsonDecode(httpClient.requestBody!), {
+        'requestId': 'completed',
+        'stars': 5,
+        'compliments': ['Professional'],
+        'reviewText': 'Great service.',
+        'tipAmount': 0,
+      });
+      expect(
+        (await firestore.collection('ratings').doc('completed').get()).exists,
+        isFalse,
+      );
+      expect(
+        (await firestore
+                .collection('emergency_requests')
+                .doc('completed')
+                .get())
+            .data()?['isRated'],
+        isFalse,
+      );
+    });
+
+    test(
+      'records eligible escalations and rejects foreign or inactive requests',
+      () async {
+        final firestore = FakeFirebaseFirestore();
+        await firestore.collection('emergency_requests').doc('active').set({
+          'customerId': 'customer-1',
+          'assignedTechnicianId': null,
+          'status': 'pending',
+        });
+        await firestore.collection('emergency_requests').doc('done').set({
+          'customerId': 'customer-1',
+          'assignedTechnicianId': 'tech-1',
+          'status': 'completed',
+        });
+        final service = _service(firestore, userId: 'customer-1');
+
+        await service.escalateEmergencyRequest(
+          requestId: 'active',
+          reason: 'Delayed',
+          resolution: 'Please contact me',
+        );
+
+        expect(
+          (await firestore.collection('emergency_requests').doc('active').get())
+              .data()?['escalationStatus'],
+          'open',
+        );
+        expect(
+          (await firestore.collection('escalations').get()).docs.single
+              .data()['requestId'],
+          'active',
+        );
+        await expectLater(
+          service.escalateEmergencyRequest(
+            requestId: 'done',
+            reason: 'Delayed',
+            resolution: 'Please contact me',
+          ),
+          throwsStateError,
+        );
+        await expectLater(
+          _service(firestore, userId: 'customer-2').escalateEmergencyRequest(
+            requestId: 'active',
+            reason: 'Delayed',
+            resolution: 'Please contact me',
+          ),
+          throwsStateError,
+        );
+      },
+    );
   });
 
   group('EmergencyViewModel request creation', () {
@@ -363,9 +551,13 @@ class _FakeHttpClient extends http.BaseClient {
 
   final int statusCode;
   final String body;
+  Uri? requestedUri;
+  String? requestBody;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requestedUri = request.url;
+    if (request is http.Request) requestBody = request.body;
     return http.StreamedResponse(
       Stream<List<int>>.value(body.codeUnits),
       statusCode,
@@ -414,6 +606,9 @@ class _FailingEmergencyRepository implements EmergencyRepository {
     String requestId,
     String status,
   ) async {}
+
+  @override
+  Future<void> declineEmergencyAssignment(String requestId) async {}
 
   @override
   Future<void> updateEmergencyTechnicianLocation(
@@ -486,6 +681,9 @@ class _BlockingEmergencyRepository implements EmergencyRepository {
     String requestId,
     String status,
   ) async {}
+
+  @override
+  Future<void> declineEmergencyAssignment(String requestId) async {}
 
   @override
   Future<void> updateEmergencyTechnicianLocation(

@@ -5,10 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fixio/model/emergency_request_model.dart';
 import 'package:fixio/model/emergency_technician_location.dart';
 import 'package:fixio/model/technician_directory_profile.dart';
+import 'package:fixio/model/additional_charge_model.dart';
+import 'package:fixio/model/booking_model.dart';
+import 'package:fixio/repository/additional_charge_repository.dart';
+import 'package:fixio/repository/booking_repository.dart';
 import 'package:fixio/repository/emergency_repository.dart';
 import 'package:fixio/repository/emergency_repository_impl.dart';
 import 'package:fixio/repository/technician_repository.dart';
 import 'package:fixio/services/emergency_firestore_service.dart';
+import 'package:fixio/viewmodel/booking_viewmodel.dart';
 import 'package:fixio/view/emergency/contact_emergency_technician_screen.dart';
 import 'package:fixio/view/emergency/emergency_eta_estimate.dart';
 import 'package:fixio/view/emergency/receive_emergency_updates_screen.dart';
@@ -54,6 +59,12 @@ void main() {
           ..._requestData(),
           'estimatedEtaMinutes': 23,
           'estimatedCostNpr': 1500,
+          'pendingPriceTechnicianId': 'technician-1',
+          'pendingPricingSnapshot': {'totalPaisa': 150000},
+          'pendingPricingQuoteRangePaisa': {
+            'minimumPaisa': 100000,
+            'maximumPaisa': 120000,
+          },
           'dispatchStatus': 'assigned',
           'assignedAt': Timestamp.fromDate(DateTime.utc(2026, 12, 20, 10)),
           'createdAt': Timestamp.fromDate(DateTime.utc(2026, 12, 20, 10)),
@@ -67,6 +78,12 @@ void main() {
 
         expect(available.estimatedEtaMinutes, 23);
         expect(available.estimatedCostNpr, 1500);
+        expect(available.pendingPriceTechnicianId, 'technician-1');
+        expect(available.pendingPricingSnapshot?['totalPaisa'], 150000);
+        expect(
+          available.pendingPricingQuoteRangePaisa?['maximumPaisa'],
+          120000,
+        );
         expect(available.dispatchStatus, 'assigned');
         expect(available.assignedAt?.toUtc(), DateTime.utc(2026, 12, 20, 10));
         expect(available.createdAt?.toUtc(), DateTime.utc(2026, 12, 20, 10));
@@ -118,9 +135,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('~20 minutes'), findsOneWidget);
-    expect(find.text('NPR 1500'), findsOneWidget);
+    expect(find.textContaining('NPR 1500'), findsOneWidget);
     expect(find.text('Approximate service estimate'), findsOneWidget);
-    expect(find.textContaining('not a confirmed charge'), findsOneWidget);
+    expect(
+      find.textContaining('additional work requires your approval'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('US-18 shows unavailable estimates instead of defaults', (
@@ -210,7 +230,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Assigned Technician'), findsOneWidget);
-    expect(find.text('9801234567'), findsOneWidget);
+    expect(find.textContaining('9801234567'), findsOneWidget);
     expect(find.text('Waiting for a GPS update'), findsOneWidget);
     expect(find.textContaining('27.7172'), findsNothing);
     expect(find.textContaining('2.4 km'), findsNothing);
@@ -396,11 +416,60 @@ Widget _app(
       ChangeNotifierProvider<EmergencyViewModel>.value(
         value: emergencyViewModel,
       ),
+      ChangeNotifierProvider<BookingViewModel>(
+        create: (_) =>
+            BookingViewModel(bookingRepository: _EmptyBookingRepository()),
+      ),
+      Provider<AdditionalChargeRepository>(
+        create: (_) => _EmptyAdditionalChargeRepository(),
+      ),
       if (technicians != null)
         Provider<TechnicianRepository>.value(value: technicians),
     ],
     child: MaterialApp(home: screen),
   );
+}
+
+class _EmptyBookingRepository implements BookingRepository {
+  @override
+  Future<Map<String, dynamic>> checkBookingAvailability({
+    required String serviceId,
+    required double latitude,
+    required double longitude,
+    required DateTime appointmentDate,
+    required List<String> appointmentTimes,
+    String? preferredTechnicianId,
+  }) async => {'availableTimes': const <String>[]};
+
+  @override
+  Stream<List<BookingModel>> watchAssignedBookings(String technicianId) =>
+      const Stream.empty();
+
+  @override
+  Stream<List<BookingModel>> watchBookingOffers(String technicianId) =>
+      const Stream.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _EmptyAdditionalChargeRepository implements AdditionalChargeRepository {
+  @override
+  Stream<List<AdditionalChargeModel>> watchChargesForEmergency(
+    String emergencyRequestId, {
+    required String participantId,
+    required bool isTechnician,
+  }) => Stream.value(const []);
+
+  @override
+  Stream<List<AdditionalChargeModel>> watchChargesForBooking(
+    String bookingId, {
+    required String participantId,
+    required bool isTechnician,
+  }) => Stream.value(const []);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 TechnicianRepository _assignedTechnicians({required String? phone}) =>
@@ -469,6 +538,9 @@ class _ErrorEmergencyRepository implements EmergencyRepository {
     String requestId,
     String status,
   ) async {}
+
+  @override
+  Future<void> declineEmergencyAssignment(String requestId) async {}
 
   @override
   Future<void> updateEmergencyTechnicianLocation(

@@ -201,6 +201,9 @@ class _UnusedEmergencyRepository implements EmergencyRepository {
   ) async {}
 
   @override
+  Future<void> declineEmergencyAssignment(String requestId) async {}
+
+  @override
   Future<void> updateEmergencyTechnicianLocation(
     String requestId,
     double latitude,

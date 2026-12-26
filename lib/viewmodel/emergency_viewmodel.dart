@@ -13,6 +13,7 @@ class EmergencyViewModel extends ChangeNotifier {
   bool isLoading = false;
   bool isCreatingEmergencyRequest = false;
   bool isRetryingDispatch = false;
+  bool isRespondingToPriceConfirmation = false;
   bool isUpdatingEmergencyJobStatus = false;
   bool isUpdatingEmergencyLocation = false;
   bool isStoppingEmergencyLocation = false;
@@ -40,6 +41,30 @@ class EmergencyViewModel extends ChangeNotifier {
     String requestId,
   ) {
     return emergencyRepository.watchEmergencyTechnicianLocation(requestId);
+  }
+
+  Future<Map<String, dynamic>?> quoteEmergencyPrice({
+    required String category,
+    required double latitude,
+    required double longitude,
+  }) async {
+    errorMessage = null;
+    try {
+      final repository = emergencyRepository;
+      if (repository is! EmergencyPricingRepository) {
+        throw StateError('Emergency pricing quotes are unavailable.');
+      }
+      final pricingRepository = repository as EmergencyPricingRepository;
+      return await pricingRepository.quoteEmergencyPrice(
+        category: category,
+        latitude: latitude,
+        longitude: longitude,
+      );
+    } catch (error) {
+      errorMessage = 'Unable to estimate emergency pricing: $error';
+      debugPrint('EMERGENCY PRICE QUOTE ERROR: $error');
+      return null;
+    }
   }
 
   Future<bool> updateEmergencyJobStatus(String requestId, String status) async {
@@ -82,6 +107,24 @@ class EmergencyViewModel extends ChangeNotifier {
       return false;
     } finally {
       isUpdatingEmergencyLocation = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> declineEmergencyAssignment(String requestId) async {
+    if (isUpdatingEmergencyJobStatus) return false;
+    isUpdatingEmergencyJobStatus = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      await emergencyRepository.declineEmergencyAssignment(requestId);
+      return true;
+    } catch (error) {
+      errorMessage = 'Unable to decline emergency request: $error';
+      debugPrint('DECLINE EMERGENCY ASSIGNMENT ERROR: $error');
+      return false;
+    } finally {
+      isUpdatingEmergencyJobStatus = false;
       notifyListeners();
     }
   }
@@ -133,6 +176,35 @@ class EmergencyViewModel extends ChangeNotifier {
       return false;
     } finally {
       isRetryingDispatch = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String?> respondToEmergencyPriceConfirmation({
+    required String requestId,
+    required String decision,
+  }) async {
+    if (isRespondingToPriceConfirmation) return null;
+    isRespondingToPriceConfirmation = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      final repository = emergencyRepository;
+      if (repository is! EmergencyPriceConfirmationRepository) {
+        throw StateError('Emergency price confirmation is unavailable.');
+      }
+      final confirmationRepository =
+          repository as EmergencyPriceConfirmationRepository;
+      return await confirmationRepository.respondToEmergencyPriceConfirmation(
+        requestId: requestId,
+        decision: decision,
+      );
+    } catch (error) {
+      errorMessage = 'Unable to update emergency price decision: $error';
+      debugPrint('EMERGENCY PRICE CONFIRMATION ERROR: $error');
+      return null;
+    } finally {
+      isRespondingToPriceConfirmation = false;
       notifyListeners();
     }
   }

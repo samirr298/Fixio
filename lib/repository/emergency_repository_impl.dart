@@ -3,10 +3,27 @@ import '../model/emergency_technician_location.dart';
 import '../services/emergency_firestore_service.dart';
 import 'emergency_repository.dart';
 
-class EmergencyRepositoryImpl implements EmergencyRepository {
+class EmergencyRepositoryImpl
+    implements
+        EmergencyRepository,
+        EmergencyPricingRepository,
+        EmergencyPriceConfirmationRepository {
   final EmergencyFirestoreService _firestoreService;
 
   EmergencyRepositoryImpl(this._firestoreService);
+
+  @override
+  Future<Map<String, dynamic>> quoteEmergencyPrice({
+    required String category,
+    required double latitude,
+    required double longitude,
+  }) {
+    return _firestoreService.quoteEmergencyPrice(
+      category: category,
+      latitude: latitude,
+      longitude: longitude,
+    );
+  }
 
   @override
   Future<String> createEmergencyRequest(EmergencyRequestModel request) {
@@ -47,6 +64,17 @@ class EmergencyRepositoryImpl implements EmergencyRepository {
   }
 
   @override
+  Future<String> respondToEmergencyPriceConfirmation({
+    required String requestId,
+    required String decision,
+  }) {
+    return _firestoreService.respondToEmergencyPriceConfirmation(
+      requestId: requestId,
+      decision: decision,
+    );
+  }
+
+  @override
   Future<void> updateEmergencyStatus(String requestId, String status) {
     return _firestoreService.updateEmergencyStatus(requestId, status);
   }
@@ -54,6 +82,11 @@ class EmergencyRepositoryImpl implements EmergencyRepository {
   @override
   Future<void> updateEmergencyJobStatus(String requestId, String status) {
     return _firestoreService.updateEmergencyJobStatus(requestId, status);
+  }
+
+  @override
+  Future<void> declineEmergencyAssignment(String requestId) {
+    return _firestoreService.declineEmergencyAssignment(requestId);
   }
 
   @override

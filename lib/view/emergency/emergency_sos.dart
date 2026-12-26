@@ -490,6 +490,99 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
         );
       }
 
+      final emergencyViewModel = Provider.of<EmergencyViewModel>(
+        context,
+        listen: false,
+      );
+      final quote = await emergencyViewModel.quoteEmergencyPrice(
+        category: selectedCategory,
+        latitude: latitude,
+        longitude: longitude,
+      );
+      if (!mounted) return;
+
+      final quoteError = emergencyViewModel.errorMessage;
+      final minimumPaisa = quote?['minimumPaisa'];
+      final maximumPaisa = quote?['maximumPaisa'];
+      final pricingQuoteId = quote?['quoteId'] is String
+          ? quote!['quoteId'] as String
+          : null;
+      final hasEstimate =
+          quote?['status'] == 'available' &&
+          minimumPaisa is num &&
+          maximumPaisa is num &&
+          pricingQuoteId != null &&
+          pricingQuoteId.isNotEmpty;
+      final estimateText = hasEstimate
+          ? minimumPaisa == maximumPaisa
+                ? 'Estimated service price: NPR ${(minimumPaisa / 100).toStringAsFixed(2)}'
+                : 'Estimated service price: NPR ${(minimumPaisa / 100).toStringAsFixed(2)} - ${(maximumPaisa / 100).toStringAsFixed(2)}'
+          : quoteError != null
+          ? 'Could not load the price estimate: $quoteError. You can still submit the SOS and review the assigned technician’s estimate when one is found.'
+          : quote?['status'] == 'no_eligible_technician'
+          ? 'No eligible technician is available for an estimate right now. You can still submit the SOS and review the assigned technician’s estimate when one is found.'
+          : 'A price estimate is unavailable right now. You can still submit the SOS and review the assigned technician’s estimate when one is found.';
+      final componentData = quote?['componentBreakdown'];
+      final components = componentData is List
+          ? componentData.whereType<Map>().toList(growable: false)
+          : const <Map>[];
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Review emergency estimate'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(estimateText),
+                  if (hasEstimate && components.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    for (final component in components)
+                      if (component['label'] is String &&
+                          component['minimumPaisa'] is num &&
+                          component['maximumPaisa'] is num)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(component['label'] as String),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'NPR ${((component['minimumPaisa'] as num) / 100).toStringAsFixed(2)}'
+                                '${component['minimumPaisa'] == component['maximumPaisa'] ? '' : ' - ${((component['maximumPaisa'] as num) / 100).toStringAsFixed(2)}'}',
+                              ),
+                            ],
+                          ),
+                        ),
+                  ],
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Travel uses approximate straight-line distance. The estimate may change if technician availability or job details change. Any additional charges require your approval.',
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Go back'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Submit SOS'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+
       // Create the customer-owned emergency request (US-14).
       final requestId = FirebaseFirestore.instance
           .collection('emergency_requests')
@@ -510,12 +603,9 @@ class _EmergencySosScreenState extends State<EmergencySosScreen> {
             'GPS Lat: ${latitude.toStringAsFixed(5)}, '
                 'Lng: ${longitude.toStringAsFixed(5)}',
         status: 'pending',
+        pricingQuoteId: hasEstimate ? pricingQuoteId : null,
       );
 
-      final emergencyViewModel = Provider.of<EmergencyViewModel>(
-        context,
-        listen: false,
-      );
       final savedId = await emergencyViewModel.createEmergencyRequest(
         emergencyRequest,
       );

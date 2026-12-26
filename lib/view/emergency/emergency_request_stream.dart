@@ -101,6 +101,8 @@ String emergencyStatusLabel(String status) {
   switch (status.trim().toLowerCase()) {
     case 'pending':
       return 'Awaiting technician';
+    case 'pending_price_confirmation':
+      return 'Price change needs your approval';
     case 'assigned':
       return 'Technician assigned';
     case 'accepted':

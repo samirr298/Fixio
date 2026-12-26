@@ -8,6 +8,7 @@ import '../model/emergency_request_model.dart';
 import '../model/emergency_technician_location.dart';
 import '../utils/emergency_category_mapper.dart';
 import 'fixio_api_client.dart';
+import 'location_service.dart';
 
 String _normalizedEmergencyDescription(String description) =>
     description.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -48,6 +49,25 @@ class EmergencyFirestoreService {
 
   late final FixioApiClient _apiClient =
       _configuredApiClient ?? FixioApiClient();
+
+  Future<Map<String, dynamic>> quoteEmergencyPrice({
+    required String category,
+    required double latitude,
+    required double longitude,
+  }) async {
+    _requireCurrentUserId();
+    if (category.trim().isEmpty ||
+        !LocationService.hasValidCoordinates(latitude, longitude)) {
+      throw ArgumentError(
+        'A supported service and valid location are required.',
+      );
+    }
+    return _apiClient.post('/api/emergency/quote', {
+      'category': category,
+      'latitude': latitude,
+      'longitude': longitude,
+    });
+  }
 
   // Create an emergency request (US-14, US-15)
   Future<String> createEmergencyRequest(EmergencyRequestModel request) async {
@@ -107,12 +127,15 @@ class EmergencyFirestoreService {
           });
           final status = dispatch['status'];
           if (status == 'assigned') return docRef.id;
+          if (status == 'price_confirmation_required') return docRef.id;
           final message = status == 'no_eligible_technician'
               ? 'Emergency saved, but no nearby technician currently meets the approval, availability, service, and coverage requirements.'
               : status == 'unsupported_category'
               ? 'Emergency saved, but this category cannot be dispatched.'
               : status == 'invalid_request'
               ? 'Emergency saved, but the request location or details could not be used for dispatch.'
+              : status == 'invalid_pricing_quote'
+              ? 'Emergency saved, but its pricing estimate expired or did not match this request. Please request a new estimate.'
               : 'Emergency saved, but dispatch did not confirm assignment (status: ${status ?? 'unknown'}).';
           throw EmergencyDispatchException(
             requestId: docRef.id,
@@ -299,6 +322,29 @@ class EmergencyFirestoreService {
     return data['status'] as String;
   }
 
+  Future<String> respondToEmergencyPriceConfirmation({
+    required String requestId,
+    required String decision,
+  }) async {
+    _requireCurrentUserId();
+    if (requestId.trim().isEmpty || requestId.contains('/')) {
+      throw ArgumentError('A valid emergency request ID is required.');
+    }
+    if (!const {'accept', 'decline'}.contains(decision)) {
+      throw ArgumentError('Choose whether to accept or decline the estimate.');
+    }
+    final data = await _apiClient.post('/api/emergency/price-confirmation', {
+      'requestId': requestId,
+      'decision': decision,
+    });
+    if (data['status'] is! String) {
+      throw StateError(
+        'The price confirmation service returned an invalid response.',
+      );
+    }
+    return data['status'] as String;
+  }
+
   Future<void> updateEmergencyJobStatus(String requestId, String status) async {
     _requireCurrentUserId();
     if (requestId.trim().isEmpty) {
@@ -318,6 +364,19 @@ class EmergencyFirestoreService {
     });
     if (data['status'] != status) {
       throw StateError('The emergency status update was not confirmed.');
+    }
+  }
+
+  Future<void> declineEmergencyAssignment(String requestId) async {
+    _requireCurrentUserId();
+    if (requestId.trim().isEmpty) {
+      throw ArgumentError('An emergency request ID is required.');
+    }
+    try {
+      await _apiClient.post('/api/emergency/decline', {'requestId': requestId});
+    } catch (error) {
+      debugPrint('DECLINE EMERGENCY ASSIGNMENT API ERROR: $error');
+      rethrow;
     }
   }
 
@@ -366,36 +425,9 @@ class EmergencyFirestoreService {
     if (status != 'cancelled') {
       throw StateError('Customers may only cancel emergency requests.');
     }
-    final uid = _requireCurrentUserId();
+    _requireCurrentUserId();
     if (requestId.trim().isEmpty) {
       throw ArgumentError('An emergency request ID is required.');
-    }
-    final ref = _firestore.collection('emergency_requests').doc(requestId);
-    final snapshot = await ref.get();
-    final request = snapshot.data();
-    if (!snapshot.exists || request == null) {
-      throw StateError('Emergency request was not found.');
-    }
-    if (request['customerId'] != uid) {
-      throw StateError('Only the request owner can cancel it.');
-    }
-    if (request['status'] == 'completed' || request['status'] == 'cancelled') {
-      throw StateError('This emergency request cannot be cancelled.');
-    }
-    if (request['assignedTechnicianId'] == null &&
-        request['status'] == 'pending') {
-      try {
-        await ref.update({
-          'status': 'cancelled',
-          'cancelledAt': FieldValue.serverTimestamp(),
-          'cancelledBy': uid,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-        return;
-      } on FirebaseException catch (error) {
-        debugPrint('PENDING EMERGENCY CANCELLATION ERROR: ${error.code}');
-        rethrow;
-      }
     }
     final data = await _apiClient.post('/api/emergency/cancel', {
       'requestId': requestId,
@@ -413,38 +445,82 @@ class EmergencyFirestoreService {
     String? notes,
   }) async {
     try {
-      if (requestId.trim().isEmpty) {
-        throw ArgumentError('An emergency request ID is required.');
+      final uid = _requireCurrentUserId();
+      if (requestId.trim().isEmpty || requestId.contains('/')) {
+        throw ArgumentError('A valid emergency request ID is required.');
       }
-      final docRef = _firestore.collection('emergency_requests').doc(requestId);
-      final docSnap = await docRef.get();
-
-      final data = <String, dynamic>{
-        'status': 'escalated',
-        'escalationReason': reason,
-        'escalationResolution': resolution,
-        'escalationNotes': notes ?? '',
-        'escalatedAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
-
-      if (docSnap.exists) {
-        await docRef.update(data);
-      } else {
-        await docRef.set(data, SetOptions(merge: true));
+      if (reason.trim().isEmpty || resolution.trim().isEmpty) {
+        throw ArgumentError(
+          'Select an escalation reason and preferred next step.',
+        );
+      }
+      if ((notes ?? '').trim().length > 1000) {
+        throw ArgumentError(
+          'Escalation notes must be 1,000 characters or fewer.',
+        );
       }
 
-      await _firestore.collection('escalations').add({
-        'requestId': requestId,
-        'customerId': _currentUserId() ?? 'anonymous',
-        'reason': reason,
-        'resolution': resolution,
-        'notes': notes ?? '',
-        'status': 'Priority Supervisor Audit Active',
-        'createdAt': FieldValue.serverTimestamp(),
+      final requestRef = _firestore
+          .collection('emergency_requests')
+          .doc(requestId);
+      final escalationRef = _firestore.collection('escalations').doc();
+      await _firestore.runTransaction((transaction) async {
+        final requestSnapshot = await transaction.get(requestRef);
+        if (!requestSnapshot.exists || requestSnapshot.data() == null) {
+          throw StateError('Emergency request not found.');
+        }
+        final request = requestSnapshot.data()!;
+        if (request['customerId'] != uid) {
+          throw StateError(
+            'Only the requesting customer can escalate this job.',
+          );
+        }
+        final status = (request['status'] as String? ?? '').toLowerCase();
+        if (!const {
+          'pending',
+          'assigned',
+          'accepted',
+          'en_route',
+          'arrived',
+          'in_progress',
+        }.contains(status)) {
+          throw StateError(
+            'This emergency request is no longer eligible for escalation.',
+          );
+        }
+        if (request['escalationStatus'] == 'open') {
+          throw StateError(
+            'An escalation is already open for this emergency request.',
+          );
+        }
+
+        final timestamp = FieldValue.serverTimestamp();
+        transaction.update(requestRef, {
+          'escalationId': escalationRef.id,
+          'escalationStatus': 'open',
+          'escalationReason': reason.trim(),
+          'escalationResolution': resolution.trim(),
+          'escalationNotes': (notes ?? '').trim(),
+          'escalatedAt': timestamp,
+          'updatedAt': timestamp,
+        });
+        transaction.set(escalationRef, {
+          'requestId': requestId,
+          'customerId': uid,
+          'technicianId': request['assignedTechnicianId'],
+          'requestStatus': status,
+          'reason': reason.trim(),
+          'requestedNextStep': resolution.trim(),
+          'notes': (notes ?? '').trim(),
+          'queue': 'emergency_support',
+          'status': 'open',
+          'createdAt': timestamp,
+          'updatedAt': timestamp,
+        });
       });
     } catch (e) {
       debugPrint('ESCALATE EMERGENCY REQUEST FIRESTORE ERROR: $e');
+      rethrow;
     }
   }
 
@@ -458,34 +534,39 @@ class EmergencyFirestoreService {
     int tipAmount = 0,
   }) async {
     try {
-      if (requestId.trim().isEmpty) {
-        throw ArgumentError('An emergency request ID is required.');
+      _requireCurrentUserId();
+      final normalizedReview = (reviewText ?? '').trim();
+      if (requestId.trim().isEmpty || requestId.contains('/')) {
+        throw ArgumentError('A valid emergency request ID is required.');
       }
-      final uid = _currentUserId();
+      if (technicianId.trim().isEmpty) {
+        throw ArgumentError('The assigned technician is required.');
+      }
+      if (stars < 1 || stars > 5) {
+        throw ArgumentError('Rating must be between 1 and 5 stars.');
+      }
+      if (normalizedReview.length > 1000) {
+        throw ArgumentError(
+          'Written feedback must be 1,000 characters or fewer.',
+        );
+      }
+      if (technicianId.trim().isEmpty) {
+        throw ArgumentError('The assigned technician is required.');
+      }
+      if (tipAmount < 0) {
+        throw ArgumentError('Tip amount cannot be negative.');
+      }
 
-      await _firestore.collection('ratings').add({
+      await _apiClient.post('/api/emergency/review', {
         'requestId': requestId,
-        'customerId': uid,
-        'technicianId': technicianId,
         'stars': stars,
         'compliments': compliments,
-        'reviewText': reviewText ?? '',
+        'reviewText': normalizedReview,
         'tipAmount': tipAmount,
-        'createdAt': FieldValue.serverTimestamp(),
       });
-
-      final docRef = _firestore.collection('emergency_requests').doc(requestId);
-      final docSnap = await docRef.get();
-      if (docSnap.exists) {
-        await docRef.update({
-          'isRated': true,
-          'rating': stars,
-          'status': 'completed',
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      }
     } catch (e) {
-      debugPrint('SUBMIT EMERGENCY RATING FIRESTORE ERROR: $e');
+      debugPrint('SUBMIT EMERGENCY RATING API ERROR: $e');
+      rethrow;
     }
   }
 

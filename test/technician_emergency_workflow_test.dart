@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fixio/model/additional_charge_model.dart';
+import 'package:fixio/model/booking_model.dart';
 import 'package:fixio/model/emergency_request_model.dart';
 import 'package:fixio/model/emergency_technician_location.dart';
+import 'package:fixio/repository/additional_charge_repository.dart';
+import 'package:fixio/repository/booking_repository.dart';
 import 'package:fixio/repository/emergency_repository.dart';
 import 'package:fixio/view/technician/technician_dashboard_screen.dart';
+import 'package:fixio/viewmodel/booking_viewmodel.dart';
 import 'package:fixio/viewmodel/emergency_viewmodel.dart';
 import 'package:provider/provider.dart';
 
@@ -19,27 +24,74 @@ void main() {
       final viewModel = EmergencyViewModel(emergencyRepository: repository);
 
       await tester.pumpWidget(
-        ChangeNotifierProvider<EmergencyViewModel>.value(
-          value: viewModel,
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<EmergencyViewModel>.value(value: viewModel),
+            ChangeNotifierProvider<BookingViewModel>(
+              create: (_) => BookingViewModel(
+                bookingRepository: _EmptyBookingRepository(),
+              ),
+            ),
+            Provider<AdditionalChargeRepository>(
+              create: (_) => _EmptyAdditionalChargeRepository(),
+            ),
+          ],
           child: const MaterialApp(
             home: Scaffold(body: TechnicianRequestsTab(technicianId: 'tech-1')),
           ),
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Emergency jobs'));
+      await tester.pumpAndSettle();
 
       expect(find.text('Request ID: emergency-real-1'), findsOneWidget);
       expect(find.text('A real emergency description'), findsOneWidget);
       expect(find.text('Request ID: emergency-completed'), findsNothing);
       expect(find.text('Request ID: emergency-other'), findsNothing);
-      expect(find.text('Accept emergency'), findsOneWidget);
+      expect(find.text('Slide to accept emergency'), findsOneWidget);
 
-      await tester.tap(find.text('Accept emergency'));
+      await tester.tap(find.text('Accept without sliding'));
       await tester.pumpAndSettle();
 
       expect(repository.updatedStatuses, ['accepted']);
     },
   );
+}
+
+class _EmptyBookingRepository implements BookingRepository {
+  @override
+  Future<Map<String, dynamic>> checkBookingAvailability({
+    required String serviceId,
+    required double latitude,
+    required double longitude,
+    required DateTime appointmentDate,
+    required List<String> appointmentTimes,
+    String? preferredTechnicianId,
+  }) async => {'availableTimes': const <String>[]};
+
+  @override
+  Stream<List<BookingModel>> watchAssignedBookings(String technicianId) =>
+      const Stream.empty();
+
+  @override
+  Stream<List<BookingModel>> watchBookingOffers(String technicianId) =>
+      const Stream.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _EmptyAdditionalChargeRepository implements AdditionalChargeRepository {
+  @override
+  Stream<List<AdditionalChargeModel>> watchChargesForEmergency(
+    String emergencyRequestId, {
+    required String participantId,
+    required bool isTechnician,
+  }) => Stream.value(const []);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 EmergencyRequestModel _request(
@@ -104,6 +156,9 @@ class _TechnicianWorkflowRepository implements EmergencyRepository {
   Future<void> updateEmergencyJobStatus(String requestId, String status) async {
     updatedStatuses.add(status);
   }
+
+  @override
+  Future<void> declineEmergencyAssignment(String requestId) async {}
 
   @override
   Future<void> updateEmergencyTechnicianLocation(

@@ -5,7 +5,6 @@ import '../../viewmodel/emergency_viewmodel.dart';
 import '../emergency/contact_emergency_technician_screen.dart';
 
 class RateEmergencyServiceScreen extends StatefulWidget {
-  final bool isAuthorised;
   final String orderId;
   final String technicianId;
   final String technicianName;
@@ -13,11 +12,10 @@ class RateEmergencyServiceScreen extends StatefulWidget {
 
   const RateEmergencyServiceScreen({
     super.key,
-    this.isAuthorised = true,
-    this.orderId = 'FX-EMG-9402',
-    this.technicianId = 'tech_navam',
-    this.technicianName = 'Navam Shrestha',
-    this.serviceTitle = 'Emergency Pipe Leak Repair & Water Extraction',
+    required this.orderId,
+    required this.technicianId,
+    required this.technicianName,
+    required this.serviceTitle,
   });
 
   @override
@@ -27,18 +25,13 @@ class RateEmergencyServiceScreen extends StatefulWidget {
 
 class _RateEmergencyServiceScreenState
     extends State<RateEmergencyServiceScreen> {
-  late bool _isAuthorised;
-
   // Rating State
   int _selectedStars = 0;
   final List<String> _selectedCompliments = [];
   final TextEditingController _reviewController = TextEditingController();
-  int _selectedTip = 0; // 0, 5, 10, 15, 20
-  bool _hasPhotoAttached = false;
 
   // Screen States
   bool _isLoading = false;
-  bool _simulateErrorMode = false; // Toggle to test Criterion 5
 
   // Validation Error Message
   String? _ratingError;
@@ -56,12 +49,6 @@ class _RateEmergencyServiceScreenState
     {'label': '💰 Transparent Pricing', 'key': 'pricing'},
     {'label': '🛡️ Professional & Courteous', 'key': 'professional'},
   ];
-
-  @override
-  void initState() {
-    super.initState();
-    _isAuthorised = widget.isAuthorised;
-  }
 
   @override
   void dispose() {
@@ -87,49 +74,6 @@ class _RateEmergencyServiceScreenState
     }
   }
 
-  // Dialog for Unauthorized User (Criterion 1)
-  void _showUnauthorizedDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(Icons.lock_outline_rounded, color: Color(0xFFDC2626)),
-            SizedBox(width: 8),
-            Text('Authorization Required'),
-          ],
-        ),
-        content: const Text(
-          'Please authorize your emergency customer account to submit rating & feedback for this service.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              setState(() {
-                _isAuthorised = true;
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Account Authorized as Emergency Customer!'),
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0066FF),
-            ),
-            child: const Text('Authorize Now', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-  }
-
   // Validate Input (Criterion 3)
   bool _validateInput() {
     setState(() {
@@ -148,13 +92,7 @@ class _RateEmergencyServiceScreenState
   }
 
   // Handle Submit Rating (Criterion 2, 4, 5)
-  void _handleSubmitRating() async {
-    // Check Authorization (Criterion 1)
-    if (!_isAuthorised) {
-      _showUnauthorizedDialog();
-      return;
-    }
-
+  Future<void> _handleSubmitRating() async {
     // Validate Required Inputs (Criterion 3)
     if (!_validateInput()) {
       return;
@@ -164,44 +102,34 @@ class _RateEmergencyServiceScreenState
       _isLoading = true;
     });
 
-    final ratingId =
-        'FX-RATING-${(1000 + (DateTime.now().millisecondsSinceEpoch % 9000))}';
-
-    try {
-      final emergencyVm = context.read<EmergencyViewModel>();
-      await emergencyVm.submitEmergencyRating(
-        requestId: widget.orderId,
-        technicianId: widget.technicianId,
-        stars: _selectedStars,
-        compliments: List<String>.from(_selectedCompliments),
-        reviewText: _reviewController.text.trim(),
-        tipAmount: _selectedTip,
-      );
-    } catch (_) {}
-
+    final emergencyVm = context.read<EmergencyViewModel>();
+    final submitted = await emergencyVm.submitEmergencyRating(
+      requestId: widget.orderId,
+      technicianId: widget.technicianId,
+      stars: _selectedStars,
+      compliments: List<String>.from(_selectedCompliments),
+      reviewText: _reviewController.text.trim(),
+      tipAmount: 0,
+    );
     if (!mounted) return;
 
-    // Simulate Error Mode Failure (Criterion 5)
-    if (_simulateErrorMode) {
+    if (!submitted) {
       setState(() {
         _isLoading = false;
         _generalError =
-            'Unable to submit rating due to network timeout. Please check your connection and retry.';
+            emergencyVm.errorMessage ?? 'Unable to submit this review.';
       });
       return;
     }
 
-    // Save Record (Criterion 4)
     setState(() {
       _isLoading = false;
       _savedRatingRecord = {
-        'ratingId': ratingId,
         'orderId': widget.orderId,
         'technician': widget.technicianName,
         'stars': _selectedStars,
         'compliments': List<String>.from(_selectedCompliments),
         'reviewText': _reviewController.text.trim(),
-        'tipAmount': _selectedTip,
         'submittedAt': DateTime.now().toIso8601String(),
       };
     });
@@ -265,7 +193,7 @@ class _RateEmergencyServiceScreenState
               const SizedBox(height: 6),
 
               Text(
-                'Rating Record Saved • ID: ${_savedRatingRecord!['ratingId']}',
+                'Review saved for request ${_savedRatingRecord!['orderId']}',
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -273,6 +201,12 @@ class _RateEmergencyServiceScreenState
                 ),
               ),
 
+              const SizedBox(height: 16),
+              const Text(
+                'Your review is private while it awaits moderation. Reviews cannot be edited after submission.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFF475569), fontSize: 13),
+              ),
               const SizedBox(height: 16),
 
               // Summary Box
@@ -290,7 +224,10 @@ class _RateEmergencyServiceScreenState
                       children: [
                         const Text(
                           'Technician Rated',
-                          style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                          style: TextStyle(
+                            color: Color(0xFF64748B),
+                            fontSize: 13,
+                          ),
                         ),
                         Text(
                           widget.technicianName,
@@ -308,12 +245,18 @@ class _RateEmergencyServiceScreenState
                       children: [
                         const Text(
                           'Star Score Given',
-                          style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                          style: TextStyle(
+                            color: Color(0xFF64748B),
+                            fontSize: 13,
+                          ),
                         ),
                         Row(
                           children: [
-                            const Icon(Icons.star_rounded,
-                                color: Color(0xFFEAB308), size: 18),
+                            const Icon(
+                              Icons.star_rounded,
+                              color: Color(0xFFEAB308),
+                              size: 18,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               '$_selectedStars / 5 Stars',
@@ -334,33 +277,16 @@ class _RateEmergencyServiceScreenState
                         children: [
                           const Text(
                             'Compliments Shared',
-                            style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                            style: TextStyle(
+                              color: Color(0xFF64748B),
+                              fontSize: 13,
+                            ),
                           ),
                           Text(
                             '${_selectedCompliments.length} tags selected',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               color: Color(0xFF0066FF),
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (_selectedTip > 0) ...[
-                      const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Technician Tip Sent',
-                            style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-                          ),
-                          Text(
-                            '\$$_selectedTip.00',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF16A34A),
                               fontSize: 13,
                             ),
                           ),
@@ -383,7 +309,8 @@ class _RateEmergencyServiceScreenState
                         Navigator.pushAndRemoveUntil(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => const ContactEmergencyTechnicianScreen(),
+                            builder: (context) =>
+                                const ContactEmergencyTechnicianScreen(),
                           ),
                           (route) => false,
                         );
@@ -443,10 +370,7 @@ class _RateEmergencyServiceScreenState
             ),
             Text(
               '${widget.orderId} • Completed Repair',
-              style: const TextStyle(
-                color: Color(0xFF64748B),
-                fontSize: 12,
-              ),
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
             ),
           ],
         ),
@@ -461,8 +385,11 @@ class _RateEmergencyServiceScreenState
             ),
             child: const Row(
               children: [
-                Icon(Icons.check_circle_rounded,
-                    color: Color(0xFF16A34A), size: 12),
+                Icon(
+                  Icons.check_circle_rounded,
+                  color: Color(0xFF16A34A),
+                  size: 12,
+                ),
                 SizedBox(width: 4),
                 Text(
                   'COMPLETED',
@@ -483,74 +410,45 @@ class _RateEmergencyServiceScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. Authorization Banner (Criterion 1)
+            // Reviews stay private until an administrator reviews them.
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: _isAuthorised
-                    ? const Color(0xFFEFF6FF)
-                    : const Color(0xFFFEF2F2),
+                color: const Color(0xFFEFF6FF),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: _isAuthorised
-                      ? const Color(0xFFBFDBFE)
-                      : const Color(0xFFFCA5A5),
-                ),
+                border: Border.all(color: const Color(0xFFBFDBFE)),
               ),
               child: Row(
                 children: [
-                  Icon(
-                    _isAuthorised
-                        ? Icons.verified_user_rounded
-                        : Icons.gpp_maybe_rounded,
-                    color: _isAuthorised
-                        ? const Color(0xFF0066FF)
-                        : const Color(0xFFDC2626),
+                  const Icon(
+                    Icons.verified_user_rounded,
+                    color: Color(0xFF0066FF),
                     size: 22,
                   ),
                   const SizedBox(width: 12),
-                  Expanded(
+                  const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _isAuthorised
-                              ? 'Authorised Emergency Customer'
-                              : 'Unauthorised Account',
+                          'Review moderation',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
-                            color: _isAuthorised
-                                ? const Color(0xFF1E40AF)
-                                : const Color(0xFF991B1B),
+                            color: Color(0xFF1E40AF),
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        SizedBox(height: 2),
                         Text(
-                          _isAuthorised
-                              ? 'Your session is verified. Feedback helps maintain Fixio quality standards.'
-                              : 'Tap to authorize your account to submit feedback.',
+                          'Your review is private while it awaits moderation and cannot be edited after submission.',
                           style: TextStyle(
                             fontSize: 12,
-                            color: _isAuthorised
-                                ? const Color(0xFF3B82F6)
-                                : const Color(0xFFDC2626),
+                            color: Color(0xFF3B82F6),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  if (!_isAuthorised)
-                    TextButton(
-                      onPressed: _showUnauthorizedDialog,
-                      child: const Text(
-                        'Authorize',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFDC2626),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -571,8 +469,11 @@ class _RateEmergencyServiceScreenState
                   children: [
                     Row(
                       children: const [
-                        Icon(Icons.error_outline_rounded,
-                            color: Color(0xFFDC2626), size: 22),
+                        Icon(
+                          Icons.error_outline_rounded,
+                          color: Color(0xFFDC2626),
+                          size: 22,
+                        ),
                         SizedBox(width: 8),
                         Text(
                           'Action Could Not Be Completed',
@@ -599,7 +500,6 @@ class _RateEmergencyServiceScreenState
                         ElevatedButton.icon(
                           onPressed: () {
                             setState(() {
-                              _simulateErrorMode = false;
                               _generalError = null;
                             });
                             _handleSubmitRating();
@@ -610,26 +510,9 @@ class _RateEmergencyServiceScreenState
                             backgroundColor: const Color(0xFFDC2626),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 8),
-                            textStyle: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Connecting to Customer Support...'),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.support_agent_rounded, size: 16),
-                          label: const Text('Support'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF0F172A),
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 8),
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
                             textStyle: const TextStyle(fontSize: 12),
                           ),
                         ),
@@ -664,7 +547,10 @@ class _RateEmergencyServiceScreenState
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: const Color(0xFFEFF6FF),
-                      border: Border.all(color: const Color(0xFFBFDBFE), width: 1.5),
+                      border: Border.all(
+                        color: const Color(0xFFBFDBFE),
+                        width: 1.5,
+                      ),
                     ),
                     child: const Icon(
                       Icons.person_rounded,
@@ -688,8 +574,11 @@ class _RateEmergencyServiceScreenState
                               ),
                             ),
                             const SizedBox(width: 4),
-                            const Icon(Icons.verified_rounded,
-                                color: Color(0xFF0066FF), size: 16),
+                            const Icon(
+                              Icons.verified_rounded,
+                              color: Color(0xFF0066FF),
+                              size: 16,
+                            ),
                           ],
                         ),
                         const SizedBox(height: 2),
@@ -706,8 +595,11 @@ class _RateEmergencyServiceScreenState
                         const SizedBox(height: 4),
                         const Row(
                           children: [
-                            Icon(Icons.bolt_rounded,
-                                color: Color(0xFF16A34A), size: 14),
+                            Icon(
+                              Icons.bolt_rounded,
+                              color: Color(0xFF16A34A),
+                              size: 14,
+                            ),
                             SizedBox(width: 2),
                             Text(
                               'Response Time: 14 Mins',
@@ -840,7 +732,9 @@ class _RateEmergencyServiceScreenState
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: isSelected
                           ? const Color(0xFFEFF6FF)
@@ -883,11 +777,14 @@ class _RateEmergencyServiceScreenState
             TextField(
               controller: _reviewController,
               maxLines: 3,
+              maxLength: 1000,
               style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
               decoration: InputDecoration(
-                hintText:
-                    'Share details of your emergency repair experience (e.g. Technician arrived within 12 mins and fixed the pipe burst efficiently).',
-                hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                hintText: 'Share details of your emergency repair experience (e.g. Technician arrived within 12 mins and fixed the pipe burst efficiently).',
+                hintStyle: const TextStyle(
+                  color: Color(0xFF94A3B8),
+                  fontSize: 13,
+                ),
                 filled: true,
                 fillColor: Colors.white,
                 contentPadding: const EdgeInsets.all(14),
@@ -906,144 +803,6 @@ class _RateEmergencyServiceScreenState
             ),
 
             const SizedBox(height: 16),
-
-            // Photo Attachment Option
-            GestureDetector(
-              onTap: () {
-                setState(() {
-                  _hasPhotoAttached = !_hasPhotoAttached;
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: _hasPhotoAttached
-                        ? const Color(0xFF0066FF)
-                        : const Color(0xFFCBD5E1),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      _hasPhotoAttached
-                          ? Icons.check_circle_outlined
-                          : Icons.camera_alt_outlined,
-                      color: const Color(0xFF0066FF),
-                      size: 22,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        _hasPhotoAttached
-                            ? 'Repair Photo Attached (repaired_pipe.jpg)'
-                            : 'Attach Photo of Completed Repair (Optional)',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: _hasPhotoAttached
-                              ? const Color(0xFF0066FF)
-                              : const Color(0xFF0F172A),
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      _hasPhotoAttached
-                          ? Icons.delete_outline_rounded
-                          : Icons.add_a_photo_outlined,
-                      color: const Color(0xFF64748B),
-                      size: 18,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // 7. Technician Tip Option (Criterion 2)
-            const Text(
-              'Add Tip for Technician (Optional)',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0F172A),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [0, 5, 10, 15, 20].map((amount) {
-                final isSelected = _selectedTip == amount;
-                return Expanded(
-                  child: GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _selectedTip = amount;
-                      });
-                    },
-                    child: Container(
-                      margin: const EdgeInsets.only(right: 6),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? const Color(0xFF0066FF)
-                            : Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected
-                              ? const Color(0xFF0066FF)
-                              : const Color(0xFFCBD5E1),
-                        ),
-                      ),
-                      child: Text(
-                        amount == 0 ? 'No Tip' : '\$$amount',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: isSelected ? Colors.white : const Color(0xFF0F172A),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Error Test Toggle
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Simulate Submission Failure Error',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF475569),
-                    ),
-                  ),
-                  Switch(
-                    value: _simulateErrorMode,
-                    activeThumbColor: const Color(0xFFDC2626),
-                    onChanged: (val) {
-                      setState(() {
-                        _simulateErrorMode = val;
-                      });
-                    },
-                  ),
-                ],
-              ),
-            ),
 
             const SizedBox(height: 24),
 
@@ -1088,8 +847,11 @@ class _RateEmergencyServiceScreenState
                     : const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.star_half_rounded,
-                              size: 20, color: Colors.white),
+                          Icon(
+                            Icons.star_half_rounded,
+                            size: 20,
+                            color: Colors.white,
+                          ),
                           SizedBox(width: 8),
                           Text(
                             'Submit Emergency Review',

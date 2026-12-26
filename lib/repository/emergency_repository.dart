@@ -18,6 +18,7 @@ abstract class EmergencyRepository {
   Future<String> retryEmergencyDispatch(String requestId);
   Future<void> updateEmergencyStatus(String requestId, String status);
   Future<void> updateEmergencyJobStatus(String requestId, String status);
+  Future<void> declineEmergencyAssignment(String requestId);
   Future<void> updateEmergencyTechnicianLocation(
     String requestId,
     double latitude,
@@ -37,5 +38,20 @@ abstract class EmergencyRepository {
     required List<String> compliments,
     String? reviewText,
     int tipAmount = 0,
+  });
+}
+
+abstract interface class EmergencyPricingRepository {
+  Future<Map<String, dynamic>> quoteEmergencyPrice({
+    required String category,
+    required double latitude,
+    required double longitude,
+  });
+}
+
+abstract interface class EmergencyPriceConfirmationRepository {
+  Future<String> respondToEmergencyPriceConfirmation({
+    required String requestId,
+    required String decision,
   });
 }

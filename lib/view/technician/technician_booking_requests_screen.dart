@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../model/booking_model.dart';
 import '../../viewmodel/booking_viewmodel.dart';
 import '../booking/history_date_filter.dart';
+import '../../widgets/common/pricing_breakdown_card.dart';
+import '../../widgets/common/slide_to_accept.dart';
 import 'review_job_details_screen.dart';
 
 class TechnicianBookingRequestsScreen extends StatelessWidget {
@@ -275,45 +277,88 @@ class _BookingRequestCard extends StatefulWidget {
 class _BookingRequestCardState extends State<_BookingRequestCard> {
   bool _isUpdating = false;
 
-  Future<void> _updateBooking() async {
+  String? get _assignedActionStatus => switch (widget.booking.status) {
+    'assigned' => 'accepted',
+    'accepted' => 'in_progress',
+    'in_progress' => 'completed',
+    _ => null,
+  };
+
+  Future<bool> _updateBooking({bool declineOffer = false}) async {
+    if (declineOffer) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Decline this booking?'),
+          content: const Text(
+            'You will no longer receive this offer. It remains available to other technicians.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep offer'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Decline'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return false;
+    }
     setState(() => _isUpdating = true);
     final viewModel = context.read<BookingViewModel>();
-    final isLegacyAssigned = widget.booking.status == 'assigned';
+    final assignedActionStatus = _assignedActionStatus;
     final success = widget.isOffer
-        ? await viewModel.acceptBookingOffer(widget.booking.id)
+        ? declineOffer
+              ? await viewModel.declineBookingOffer(widget.booking.id)
+              : await viewModel.acceptBookingOffer(
+                  widget.booking.id,
+                  expectedEstimateNpr: widget.booking.estimatedTotalNpr,
+                )
+        : assignedActionStatus == null
+        ? false
         : await viewModel.updateAssignedBookingStatus(
             widget.booking.id,
-            isLegacyAssigned ? 'accepted' : 'completed',
+            assignedActionStatus,
           );
-    if (!mounted) return;
+    if (!mounted) return success;
     setState(() => _isUpdating = false);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           success
               ? widget.isOffer
-                    ? 'Booking accepted and reserved for you.'
-                    : isLegacyAssigned
+                    ? declineOffer
+                          ? 'Booking declined.'
+                          : 'Booking accepted and reserved for you.'
+                    : assignedActionStatus == 'accepted'
                     ? 'Booking accepted.'
-                    : 'Booking marked as completed.'
+                    : assignedActionStatus == 'in_progress'
+                    ? 'Job started.'
+                    : 'Completion sent to the customer for confirmation.'
               : viewModel.errorMessage ?? 'Unable to update this booking.',
         ),
       ),
     );
+    return success;
   }
 
   @override
   Widget build(BuildContext context) {
     final booking = widget.booking;
+    final assignedActionStatus = _assignedActionStatus;
     final appointment = booking.appointmentDate == null
         ? 'Appointment date unavailable'
         : '${MaterialLocalizations.of(context).formatMediumDate(booking.appointmentDate!)}'
               '${booking.appointmentTime.isEmpty ? '' : ' • ${booking.appointmentTime}'}';
     final serviceTitle = booking.serviceDisplayName;
+    final amount = booking.estimatedTotalNpr;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      color: Colors.white,
+      color: widget.isOffer ? const Color(0xFFF8FAFF) : const Color(0xFFF0FDF4),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
@@ -327,7 +372,10 @@ class _BookingRequestCardState extends State<_BookingRequestCard> {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => ReviewJobDetailsScreen(booking: booking),
+              builder: (context) => ReviewJobDetailsScreen(
+                booking: booking,
+                isOffer: widget.isOffer,
+              ),
             ),
           );
         },
@@ -349,7 +397,11 @@ class _BookingRequestCardState extends State<_BookingRequestCard> {
                   ),
                   const Text(
                     'View details →',
-                    style: TextStyle(fontSize: 11, color: Color(0xFF2563EB), fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF2563EB),
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ),
@@ -375,34 +427,86 @@ class _BookingRequestCardState extends State<_BookingRequestCard> {
                   icon: Icons.notes_rounded,
                   text: booking.description,
                 ),
+              if (booking.accessNotes.trim().isNotEmpty)
+                _BookingDetail(
+                  icon: Icons.info_outline_rounded,
+                  text: 'Customer guidance: ${booking.accessNotes}',
+                ),
+              if (amount != null)
+                PricingBreakdownCard(
+                  snapshot: booking.pricingSnapshot,
+                  fallbackNpr: amount,
+                ),
               const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _isUpdating ? null : _updateBooking,
-                  icon: _isUpdating
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+              if (widget.isOffer) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _isUpdating
+                            ? null
+                            : () => _updateBooking(declineOffer: true),
+                        child: const Text('Decline'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => ReviewJobDetailsScreen(
+                              booking: booking,
+                              isOffer: true,
+                            ),
                           ),
-                        )
-                      : Icon(
-                          widget.isOffer || widget.booking.status == 'assigned'
-                              ? Icons.check_rounded
-                              : Icons.task_alt_rounded,
                         ),
-                  label: Text(
-                    _isUpdating
-                        ? 'Please wait'
-                        : widget.isOffer || widget.booking.status == 'assigned'
-                        ? 'Accept booking'
-                        : 'Mark completed',
+                        icon: const Icon(Icons.description_outlined),
+                        label: const Text('Full details'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (_isUpdating)
+                  const Center(child: CircularProgressIndicator())
+                else
+                  SlideToAccept(
+                    label: 'Slide to accept booking',
+                    onAccepted: _updateBooking,
+                  ),
+              ] else if (assignedActionStatus != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _isUpdating ? null : _updateBooking,
+                    icon: _isUpdating
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Icon(
+                            assignedActionStatus == 'accepted'
+                                ? Icons.check_rounded
+                                : assignedActionStatus == 'in_progress'
+                                ? Icons.play_arrow_rounded
+                                : Icons.task_alt_rounded,
+                          ),
+                    label: Text(
+                      _isUpdating
+                          ? 'Please wait'
+                          : assignedActionStatus == 'accepted'
+                          ? 'Accept booking'
+                          : assignedActionStatus == 'in_progress'
+                          ? 'Start job'
+                          : 'Submit completion',
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
