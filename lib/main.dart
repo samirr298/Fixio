@@ -21,7 +21,6 @@ import 'package:fixio/services/galli_maps_startup.dart';
 import 'package:fixio/services/service_firestore_service.dart';
 import 'package:fixio/services/technician_profile_functions_service.dart';
 import 'package:fixio/view/authentication/auth_wrapper.dart';
-import 'package:fixio/view/technician/request_withdrawal_screen.dart';
 import 'package:fixio/viewmodel/auth_viewmodel.dart';
 import 'package:fixio/viewmodel/booking_viewmodel.dart';
 import 'package:fixio/viewmodel/categories_viewmodel.dart';

@@ -956,15 +956,26 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
           ),
           ElevatedButton(
             onPressed: () async {
-              Navigator.pop(context);
               final uid = _resolvedUid;
-              final vm = context.read<EarningsViewModel>();
+              if (uid == null || uid.isEmpty) {
+                Navigator.pop(context);
+                if (!mounted) return;
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Unable to identify the technician account.'),
+                    backgroundColor: Color(0xFFDC2626),
+                  ),
+                );
+                return;
+              }
+              final vm = this.context.read<EarningsViewModel>();
+              Navigator.pop(context);
               final success = await vm.confirmCashPayment(
                 paymentId: record.id,
                 technicianId: uid,
               );
               if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
+              ScaffoldMessenger.of(this.context).showSnackBar(
                 SnackBar(
                   content: Text(
                     success
