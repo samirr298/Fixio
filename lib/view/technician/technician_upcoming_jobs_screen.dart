@@ -3,14 +3,13 @@ import 'package:provider/provider.dart';
 
 import '../../model/booking_model.dart';
 import '../../viewmodel/booking_viewmodel.dart';
+import 'review_job_details_screen.dart';
+import 'technician_work_history_screen.dart';
 
 class TechnicianUpcomingJobsScreen extends StatefulWidget {
   final String technicianId;
 
-  const TechnicianUpcomingJobsScreen({
-    super.key,
-    required this.technicianId,
-  });
+  const TechnicianUpcomingJobsScreen({super.key, required this.technicianId});
 
   @override
   State<TechnicianUpcomingJobsScreen> createState() =>
@@ -40,6 +39,20 @@ class _TechnicianUpcomingJobsScreenState
           ),
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'View work history',
+            icon: const Icon(Icons.history_rounded),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => TechnicianWorkHistoryScreen(
+                  technicianId: widget.technicianId,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       body: StreamBuilder<List<BookingModel>>(
         stream: bookingViewModel.watchAssignedBookings(widget.technicianId),
@@ -53,9 +66,7 @@ class _TechnicianUpcomingJobsScreenState
           }
 
           final rawJobs = snapshot.data ?? const <BookingModel>[];
-          final jobs = rawJobs.isEmpty ? _getMockUpcomingJobs() : rawJobs;
-
-          return _buildScheduleView(jobs);
+          return _buildScheduleView(rawJobs);
         },
       ),
     );
@@ -73,14 +84,25 @@ class _TechnicianUpcomingJobsScreenState
       });
 
     // Detect slot conflict overlaps for scheduling rule highlighting (US-42 criterion 4)
-    final Set<String> conflictingSlotIds = _detectOverlappingSlots(sortedJobs);
+    final activeJobs = sortedJobs
+        .where(
+          (job) => const {
+            'assigned',
+            'accepted',
+            'rescheduled',
+            'in_progress',
+          }.contains(job.status.toLowerCase()),
+        )
+        .toList(growable: false);
+    final Set<String> conflictingSlotIds = _detectOverlappingSlots(activeJobs);
 
     // Filter jobs based on selected tab
     final filteredJobs = sortedJobs.where((job) {
       if (_selectedFilter == 'Upcoming') {
         return job.status == 'assigned' ||
             job.status == 'accepted' ||
-            job.status == 'rescheduled';
+            job.status == 'rescheduled' ||
+            job.status == 'in_progress';
       }
       if (_selectedFilter == 'Conflicts') {
         return conflictingSlotIds.contains(job.id);
@@ -88,7 +110,14 @@ class _TechnicianUpcomingJobsScreenState
       if (_selectedFilter == 'Completed') {
         return job.status == 'completed';
       }
-      return job.status != 'cancelled';
+      return const {
+        'assigned',
+        'accepted',
+        'rescheduled',
+        'in_progress',
+        'completion_pending_customer',
+        'disputed',
+      }.contains(job.status.toLowerCase());
     }).toList();
 
     return Column(
@@ -106,10 +135,13 @@ class _TechnicianUpcomingJobsScreenState
                 _buildFilterChip(
                   'Upcoming',
                   sortedJobs
-                      .where((j) =>
-                          j.status == 'assigned' ||
-                          j.status == 'accepted' ||
-                          j.status == 'rescheduled')
+                      .where(
+                        (j) =>
+                            j.status == 'assigned' ||
+                            j.status == 'accepted' ||
+                            j.status == 'rescheduled' ||
+                            j.status == 'in_progress',
+                      )
                       .length,
                 ),
                 const SizedBox(width: 8),
@@ -140,7 +172,15 @@ class _TechnicianUpcomingJobsScreenState
                   itemBuilder: (context, index) {
                     final job = filteredJobs[index];
                     final isSlotConflict = conflictingSlotIds.contains(job.id);
-                    return _buildJobCard(job, isSlotConflict);
+                    return GestureDetector(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => ReviewJobDetailsScreen(booking: job),
+                        ),
+                      ),
+                      child: _buildJobCard(job, isSlotConflict),
+                    );
                   },
                 ),
         ),
@@ -160,9 +200,7 @@ class _TechnicianUpcomingJobsScreenState
         fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
         fontSize: 12,
       ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       onSelected: (selected) {
         if (selected) {
           setState(() => _selectedFilter = label);
@@ -172,6 +210,12 @@ class _TechnicianUpcomingJobsScreenState
   }
 
   Widget _buildJobCard(BookingModel job, bool isSlotConflict) {
+    final conflictStatus = job.schedulingConflictStatus?.trim().toLowerCase();
+    final hasReportedConflict = conflictStatus?.isNotEmpty == true;
+    final waitingForCustomer = const {
+      'pending_review',
+      'pending_customer_response',
+    }.contains(conflictStatus);
     final dateStr = job.appointmentDate != null
         ? '${job.appointmentDate!.year}-${job.appointmentDate!.month.toString().padLeft(2, '0')}-${job.appointmentDate!.day.toString().padLeft(2, '0')}'
         : 'Date not set';
@@ -181,10 +225,10 @@ class _TechnicianUpcomingJobsScreenState
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: isSlotConflict
+          color: isSlotConflict || hasReportedConflict
               ? const Color(0xFFD97706)
               : const Color(0xFFE2E8F0),
-          width: isSlotConflict ? 1.5 : 1.0,
+          width: isSlotConflict || hasReportedConflict ? 1.5 : 1.0,
         ),
       ),
       child: Padding(
@@ -223,6 +267,53 @@ class _TechnicianUpcomingJobsScreenState
                         ),
                       ),
                     ),
+                  ],
+                ),
+              ),
+            ],
+            if (hasReportedConflict) ...[
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF7ED),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFDBA74)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      waitingForCustomer
+                          ? 'Scheduling issue — waiting for customer'
+                          : 'Scheduling issue: ${_conflictStatusLabel(conflictStatus!)}',
+                      style: const TextStyle(
+                        color: Color(0xFF92400E),
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (job.schedulingConflictReason?.trim().isNotEmpty ==
+                        true) ...[
+                      const SizedBox(height: 4),
+                      Text(job.schedulingConflictReason!),
+                    ],
+                    if (job.schedulingConflictProposedDateKey != null &&
+                        job.schedulingConflictProposedTime != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Proposed: '
+                        '${job.schedulingConflictProposedDateKey} at '
+                        '${job.schedulingConflictProposedTime}',
+                      ),
+                    ],
+                    if (waitingForCustomer) ...[
+                      const SizedBox(height: 4),
+                      const Text(
+                        'The current appointment remains scheduled until the customer responds.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -301,7 +392,10 @@ class _TechnicianUpcomingJobsScreenState
                 const SizedBox(width: 4),
                 SelectableText(
                   job.customerPhone,
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF64748B),
+                  ),
                 ),
               ],
             ),
@@ -320,7 +414,10 @@ class _TechnicianUpcomingJobsScreenState
                 Expanded(
                   child: Text(
                     job.address,
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF64748B),
+                    ),
                   ),
                 ),
               ],
@@ -377,6 +474,24 @@ class _TechnicianUpcomingJobsScreenState
     );
   }
 
+  String _conflictStatusLabel(String status) {
+    switch (status) {
+      case 'pending_review':
+      case 'pending_customer_response':
+        return 'waiting for customer response';
+      case 'rescheduled':
+        return 'appointment rescheduled';
+      case 'rejected':
+        return 'customer rejected the proposed time';
+      case 'cancelled':
+        return 'booking cancelled';
+      case 'resolved':
+        return 'resolved';
+      default:
+        return status.replaceAll('_', ' ');
+    }
+  }
+
   Widget _buildStatusBadge(String status) {
     Color bg = const Color(0xFFEFF6FF);
     Color fg = const Color(0xFF0066FF);
@@ -403,6 +518,16 @@ class _TechnicianUpcomingJobsScreenState
         fg = const Color(0xFF0066FF);
         label = 'ASSIGNED';
         break;
+      case 'completion_pending_customer':
+        bg = const Color(0xFFFEF3C7);
+        fg = const Color(0xFFB45309);
+        label = 'AWAITING CUSTOMER';
+        break;
+      case 'disputed':
+        bg = const Color(0xFFFFEDD5);
+        fg = const Color(0xFFB45309);
+        label = 'UNDER REVIEW';
+        break;
     }
 
     return Container(
@@ -413,11 +538,7 @@ class _TechnicianUpcomingJobsScreenState
       ),
       child: Text(
         label,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
-          color: fg,
-        ),
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: fg),
       ),
     );
   }
@@ -443,20 +564,25 @@ class _TechnicianUpcomingJobsScreenState
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'No Upcoming Jobs Scheduled',
-              style: TextStyle(
+            Text(
+              _selectedFilter == 'Completed'
+                  ? 'No Completed Jobs'
+                  : 'No Upcoming Jobs Scheduled',
+              style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
                 color: Color(0xFF0F172A),
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
-              'You currently have no scheduled jobs under this view filter. '
-              'Assigned service requests will appear here chronologically.',
+            Text(
+              _selectedFilter == 'Completed'
+                  ? 'Completed bookings will appear here after you finish them. '
+                        'Use the history button above to view all job records.'
+                  : 'You currently have no scheduled jobs under this view filter. '
+                        'Assigned service requests will appear here chronologically.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
             ),
           ],
         ),
@@ -506,61 +632,5 @@ class _TechnicianUpcomingJobsScreenState
       }
     }
     return conflictingIds;
-  }
-
-  List<BookingModel> _getMockUpcomingJobs() {
-    final today = DateTime.now();
-    return [
-      BookingModel(
-        id: 'FIX-10942',
-        customerId: 'cust_01',
-        customerName: 'Aarav Sharma',
-        customerPhone: '+977 9801234567',
-        serviceId: 'pipe-leak-inspection',
-        serviceName: 'Pipe Leak Inspection',
-        serviceTitle: 'Pipe Leak Inspection & Acoustic Test',
-        category: 'Plumbing',
-        description: 'Under-sink pipe leak causing water pooling in kitchen.',
-        address: 'Baneshwor, Ward 10, Kathmandu',
-        appointmentDate: today.add(const Duration(days: 1)),
-        appointmentTime: '10:00 AM',
-        status: 'accepted',
-        estimatedTotalNpr: 1200,
-        accessNotes: 'Call before arriving, ring bell 2B',
-      ),
-      BookingModel(
-        id: 'FIX-10943',
-        customerId: 'cust_02',
-        customerName: 'Sunita Maharjan',
-        customerPhone: '+977 9841987654',
-        serviceId: 'water-heater-repair',
-        serviceName: 'Water Heater Repair',
-        serviceTitle: 'Geyser Heating Element Replacement',
-        category: 'Plumbing',
-        description: 'Solar/Geyser water heater not heating water properly.',
-        address: 'Jhamsikhel, Lalitpur',
-        appointmentDate: today.add(const Duration(days: 1)),
-        appointmentTime: '10:00 AM', // Overlapping time for conflict detection!
-        status: 'assigned',
-        estimatedTotalNpr: 1800,
-        accessNotes: 'Gate is unlocked, rooftop access',
-      ),
-      BookingModel(
-        id: 'FIX-10944',
-        customerId: 'cust_03',
-        customerName: 'Bikram Regmi',
-        customerPhone: '+977 9811223344',
-        serviceId: 'electrical-circuit-breaker',
-        serviceName: 'Electrical Circuit Repair',
-        serviceTitle: 'Main MCB Circuit Tripping Diagnostic',
-        category: 'Electrical',
-        description: 'Frequent breaker tripping when air conditioner turns on.',
-        address: 'Maharajgunj, Kathmandu',
-        appointmentDate: today.add(const Duration(days: 2)),
-        appointmentTime: '02:30 PM',
-        status: 'accepted',
-        estimatedTotalNpr: 1500,
-      ),
-    ];
   }
 }

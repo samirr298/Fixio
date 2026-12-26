@@ -280,6 +280,7 @@ class _FavouriteTechniciansScreenState
                         MaterialPageRoute(
                           builder: (_) => CreateBookingScreen(
                             initialServiceName: bookingServiceName,
+                            preferredTechnicianId: technician.technicianId,
                           ),
                         ),
                       ),

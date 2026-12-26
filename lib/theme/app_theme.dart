@@ -9,6 +9,12 @@ class AppTheme {
   static const muted = Color(0xFF64748B);
   static const border = Color(0xFFDDE4EF);
   static const emergency = Color(0xFFDC2626);
+  static const spacingSmall = 8.0;
+  static const spacingMedium = 16.0;
+  static const spacingLarge = 24.0;
+  static const radiusMedium = 14.0;
+  static const radiusLarge = 18.0;
+  static const motionFast = Duration(milliseconds: 180);
 
   static ThemeData light() {
     final base = ThemeData.light(useMaterial3: true).textTheme;
@@ -66,8 +72,10 @@ class AppTheme {
         filled: true,
         fillColor: const Color(0xFFF9FBFE),
         hintStyle: const TextStyle(color: muted),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: border),
@@ -86,16 +94,18 @@ class AppTheme {
           minimumSize: const Size(64, 52),
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(64, 48),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
       ),
       bottomSheetTheme: const BottomSheetThemeData(

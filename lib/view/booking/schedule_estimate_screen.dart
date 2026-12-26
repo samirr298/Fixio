@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +22,12 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
   int? selectedDateIndex;
   int? selectedTimeIndex;
   bool _isSaving = false;
+  bool _isCheckingAvailability = false;
+  int _availabilityRequestId = 0;
+  Set<String> _availableTimes = {};
+  Map<String, String> _unavailableReasons = {};
+  Map<String, Map<String, dynamic>> _pricingEstimatesByTime = {};
+  String? _availabilityMessage;
 
   static const List<String> timeSlots = [
     '09:00 AM',
@@ -65,6 +73,80 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
   String _formatDate(DateTime date) =>
       '${_weekdayNames[date.weekday - 1]}, ${date.day} ${_monthNames[date.month - 1]} ${date.year}';
 
+  void _selectDate(int index) {
+    setState(() {
+      selectedDateIndex = index;
+      selectedTimeIndex = null;
+      _availableTimes = {};
+      _unavailableReasons = {};
+      _pricingEstimatesByTime = {};
+      _availabilityMessage = null;
+      _isCheckingAvailability = true;
+    });
+    unawaited(_loadAvailability(index));
+  }
+
+  Future<void> _loadAvailability(int dateIndex) async {
+    final requestId = ++_availabilityRequestId;
+    final bookingViewModel = context.read<BookingViewModel>();
+    final result = await bookingViewModel.checkBookingAvailability(
+      serviceId: widget.draft.serviceId,
+      latitude: widget.draft.latitude,
+      longitude: widget.draft.longitude,
+      appointmentDate: dates[dateIndex],
+      appointmentTimes: timeSlots,
+      preferredTechnicianId: widget.draft.preferredTechnicianId,
+    );
+    if (!mounted || requestId != _availabilityRequestId) return;
+
+    final rawTimes = result?['availableTimes'];
+    if (result == null || rawTimes is! List) {
+      setState(() {
+        _isCheckingAvailability = false;
+        _availabilityMessage =
+            bookingViewModel.errorMessage ??
+            'Unable to check availability. Please try again.';
+      });
+      return;
+    }
+
+    final availableTimes = rawTimes.whereType<String>().toSet();
+    final rawReasons = result['unavailableReasons'];
+    final reasons = <String, String>{};
+    if (rawReasons is Map) {
+      for (final entry in rawReasons.entries) {
+        if (entry.key is String && entry.value is String) {
+          reasons[entry.key as String] = entry.value as String;
+        }
+      }
+    }
+    final pricingEstimates = <String, Map<String, dynamic>>{};
+    final rawPricingEstimates = result['pricingEstimatesByTime'];
+    if (rawPricingEstimates is Map) {
+      for (final entry in rawPricingEstimates.entries) {
+        if (entry.key is String && entry.value is Map) {
+          pricingEstimates[entry.key as String] = Map<String, dynamic>.from(
+            entry.value as Map,
+          );
+        }
+      }
+    }
+    final savedTechnicianMessage = result['savedTechnicianMessage'];
+    setState(() {
+      _isCheckingAvailability = false;
+      _availableTimes = availableTimes;
+      _unavailableReasons = reasons;
+      _pricingEstimatesByTime = pricingEstimates;
+      _availabilityMessage = savedTechnicianMessage is String
+          ? savedTechnicianMessage
+          : availableTimes.isEmpty
+          ? reasons.isEmpty
+                ? 'No eligible technician is available for this date.'
+                : reasons.values.first
+          : null;
+    });
+  }
+
   Future<void> _handleContinueToReview() async {
     if (selectedDateIndex == null || selectedTimeIndex == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -93,6 +175,14 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
 
     final chosenDate = dates[selectedDateIndex!];
     final chosenTime = timeSlots[selectedTimeIndex!];
+    if (!_availableTimes.contains(chosenTime)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Choose a time that is currently available.'),
+        ),
+      );
+      return;
+    }
 
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser == null) {
@@ -159,7 +249,10 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
       final dispatchError = bookingViewModel.errorMessage;
       if (!mounted) return;
       final dispatchMessage = switch (dispatchStatus) {
-        'offered' => 'Your booking is saved and has been offered to eligible technicians. The first technician to accept will be assigned.',
+        'offered' =>
+          widget.draft.preferredTechnicianId == null
+              ? 'Your booking is saved and has been offered to eligible technicians. The first technician to accept will be assigned.'
+              : 'Your saved technician gets the first offer if they are still saved and eligible. If they do not respond, you can offer the request to other eligible technicians from My Bookings.',
         'no_eligible_technician' => 'Your booking is saved, but no eligible technician matched the service, location, and selected working hours. You can retry from My Bookings.',
         null =>
           'Your booking is saved, but technicians could not be contacted${dispatchError == null ? '' : ': $dispatchError'}. You can retry from My Bookings.',
@@ -330,7 +423,7 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
                   final date = dates[index];
                   final isSelected = selectedDateIndex == index;
                   return GestureDetector(
-                    onTap: () => setState(() => selectedDateIndex = index),
+                    onTap: () => _selectDate(index),
                     child: Container(
                       width: 64,
                       margin: const EdgeInsets.only(right: 10),
@@ -388,59 +481,120 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
+            if (selectedDateIndex == null)
+              const Text('Choose a date to check available appointment times.')
+            else if (_isCheckingAvailability)
+              const LinearProgressIndicator()
+            else if (_availabilityMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  _availabilityMessage!,
+                  style: TextStyle(
+                    color: _availableTimes.isEmpty
+                        ? Theme.of(context).colorScheme.error
+                        : Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.only(bottom: 10),
+                child: Text(
+                  'Unavailable times are disabled. Availability is checked again when a technician accepts.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
             ...List.generate(timeSlots.length, (index) {
               final slot = timeSlots[index];
               final isSelected = selectedTimeIndex == index;
-              return GestureDetector(
-                onTap: () => setState(() => selectedTimeIndex = index),
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected ? Colors.blue.shade50 : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isSelected
-                          ? Colors.blue.shade600
-                          : Colors.grey.shade300,
-                      width: isSelected ? 1.5 : 1,
+              final isAvailable = _availableTimes.contains(slot);
+              final reason = _unavailableReasons[slot];
+              return Tooltip(
+                message: isAvailable
+                    ? 'Available'
+                    : reason ?? 'Choose a date to check availability.',
+                child: GestureDetector(
+                  onTap: isAvailable
+                      ? () => setState(() => selectedTimeIndex = index)
+                      : null,
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
                     ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            isSelected
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_off,
-                            color: isSelected
-                                ? Colors.blue.shade600
-                                : Colors.grey,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            slot,
+                    decoration: BoxDecoration(
+                      color: !isAvailable
+                          ? Colors.grey.shade100
+                          : isSelected
+                          ? Colors.blue.shade50
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: !isAvailable
+                            ? Colors.grey.shade300
+                            : isSelected
+                            ? Colors.blue.shade600
+                            : Colors.grey.shade300,
+                        width: isSelected ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              isSelected
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_off,
+                              color: !isAvailable
+                                  ? Colors.grey
+                                  : isSelected
+                                  ? Colors.blue.shade600
+                                  : Colors.grey,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              slot,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: !isAvailable
+                                    ? Colors.grey
+                                    : isSelected
+                                    ? Colors.blue.shade900
+                                    : Colors.black87,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (!isAvailable)
+                          const Text(
+                            'Unavailable',
                             style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: isSelected
-                                  ? Colors.blue.shade900
-                                  : Colors.black87,
+                              color: Colors.grey,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               );
             }),
+            if (selectedTimeIndex != null) ...[
+              const SizedBox(height: 4),
+              _SelectedTimeEstimate(
+                estimate:
+                    _pricingEstimatesByTime[timeSlots[selectedTimeIndex!]],
+                customerBudgetPaisa: widget.draft.customerBudgetPaisa,
+              ),
+            ],
           ],
         ),
       ),
@@ -486,6 +640,67 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
                   ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SelectedTimeEstimate extends StatelessWidget {
+  const _SelectedTimeEstimate({
+    required this.estimate,
+    required this.customerBudgetPaisa,
+  });
+
+  final Map<String, dynamic>? estimate;
+  final int? customerBudgetPaisa;
+
+  String _formatPaisa(int paisa) {
+    final npr = paisa / 100;
+    return 'NPR ${npr.toStringAsFixed(paisa % 100 == 0 ? 0 : 2)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final minimum = estimate?['minimumPaisa'];
+    final maximum = estimate?['maximumPaisa'];
+    final valid =
+        minimum is int && maximum is int && minimum >= 0 && maximum >= minimum;
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.payments_outlined),
+        title: Text(
+          valid
+              ? minimum == maximum
+                    ? 'Estimated service price'
+                    : 'Estimated service price range'
+              : 'No price estimate available yet',
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              valid
+                  ? minimum == maximum
+                        ? _formatPaisa(minimum)
+                        : '${_formatPaisa(minimum)} to ${_formatPaisa(maximum)}'
+                  : 'A technician will need to confirm pricing for this service.',
+            ),
+            if (customerBudgetPaisa != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Your proposed budget: ${_formatPaisa(customerBudgetPaisa!)}'
+                '${!valid
+                    ? ''
+                    : maximum <= customerBudgetPaisa!
+                    ? ' · Within budget'
+                    : minimum > customerBudgetPaisa!
+                    ? ' · Estimate exceeds budget'
+                    : ' · Estimate range overlaps budget'}',
+              ),
+            ],
+          ],
+        ),
+        trailing: valid ? const Icon(Icons.info_outline, size: 18) : null,
       ),
     );
   }

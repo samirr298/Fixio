@@ -16,7 +16,7 @@ import '../technician/earnings_summary_screen.dart';
 import '../technician/manage_skills_services_screen.dart';
 import '../technician/manage_working_hours_screen.dart';
 import '../technician/set_service_coverage_screen.dart';
-import '../technician/technician_emergency_history_screen.dart';
+import '../technician/technician_work_history_screen.dart';
 import '../technician/technician_verification_screen.dart';
 import '../../widgets/technician/technician_availability_card.dart';
 
@@ -251,7 +251,7 @@ class _TechnicianAccountProfileScreenState
                           subtitle: 'Review completed and cancelled jobs',
                           onTap: () => _push(
                             context,
-                            TechnicianEmergencyHistoryScreen(
+                            TechnicianWorkHistoryScreen(
                               technicianId: widget.user.uid,
                             ),
                           ),
