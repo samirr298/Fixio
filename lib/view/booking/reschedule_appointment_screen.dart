@@ -55,10 +55,21 @@ class _RescheduleAppointmentScreenState
     super.initState();
     final now = DateTime.now();
     final firstAvailableDate = DateTime(now.year, now.month, now.day + 1);
-    calendarDates = List.generate(
-      7,
-      (index) => firstAvailableDate.add(Duration(days: index)),
-    );
+    calendarDates = List.generate(90, (index) {
+      return firstAvailableDate.add(Duration(days: index));
+    });
+    final proposedDateKey = widget.booking.schedulingConflictProposedDateKey;
+    final proposedDate = proposedDateKey == null
+        ? null
+        : DateTime.tryParse('${proposedDateKey}T00:00:00');
+    if (proposedDate != null &&
+        calendarDates.any((date) => _isSameDay(date, proposedDate))) {
+      selectedDate = proposedDate;
+    }
+    final proposedTime = widget.booking.schedulingConflictProposedTime;
+    if (proposedTime != null && availableTimeSlots.contains(proposedTime)) {
+      selectedTimeSlot = proposedTime;
+    }
   }
 
   @override
@@ -412,24 +423,30 @@ class _RescheduleAppointmentScreenState
 
             // SECTION 1: Select Date
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Select Date',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
+                const Expanded(
+                  child: Text(
+                    'Select Date',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF0F172A),
+                    ),
                   ),
                 ),
-                Text(
-                  selectedDate == null
-                      ? 'Choose a date'
-                      : '${_getMonthName(selectedDate!)} ${selectedDate!.year}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF64748B),
-                    fontWeight: FontWeight.w500,
+                Flexible(
+                  child: Text(
+                    selectedDate == null
+                        ? 'Choose a date'
+                        : '${_getMonthName(selectedDate!)} ${selectedDate!.year}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF64748B),
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -537,16 +554,18 @@ class _RescheduleAppointmentScreenState
 
             // SECTION 2: Preferred Time Slot - Matching Screen 10
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: const [
-                Text(
-                  'Select Preferred Time Slot',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
+                Expanded(
+                  child: Text(
+                    'Select Preferred Time Slot',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF0F172A),
+                    ),
                   ),
                 ),
+                SizedBox(width: 8),
                 Text(
                   'NPT',
                   style: TextStyle(
@@ -807,7 +826,7 @@ class _RescheduleAppointmentScreenState
 
       // STICKY BOTTOM BAR - Matching Screen 10 Bottom Bar
       bottomNavigationBar: Container(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         decoration: const BoxDecoration(
           color: Colors.white,
           boxShadow: [
@@ -819,9 +838,9 @@ class _RescheduleAppointmentScreenState
           ],
         ),
         child: SafeArea(
-          child: Row(
-            children: [
-              Column(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final estimate = Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -842,52 +861,73 @@ class _RescheduleAppointmentScreenState
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(width: 20),
-              Expanded(
-                child: SizedBox(
-                  height: 52,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0066FF),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      elevation: 0,
+              );
+              final confirmButton = SizedBox(
+                height: 52,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0066FF),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    onPressed: isSubmitting ? null : _validateAndSubmit,
-                    child: isSubmitting
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
+                    elevation: 0,
+                  ),
+                  onPressed: isSubmitting ? null : _validateAndSubmit,
+                  child: isSubmitting
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: Text(
                                 'Confirm New Schedule',
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              SizedBox(width: 8),
-                              Icon(
-                                Icons.arrow_forward,
-                                color: Colors.white,
-                                size: 18,
-                              ),
-                            ],
-                          ),
-                  ),
+                            ),
+                            SizedBox(width: 8),
+                            Icon(
+                              Icons.arrow_forward,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                          ],
+                        ),
                 ),
-              ),
-            ],
+              );
+
+              if (constraints.maxWidth < 380) {
+                return SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      estimate,
+                      const SizedBox(height: 10),
+                      confirmButton,
+                    ],
+                  ),
+                );
+              }
+              return Row(
+                children: [
+                  estimate,
+                  const SizedBox(width: 16),
+                  Expanded(child: confirmButton),
+                ],
+              );
+            },
           ),
         ),
       ),

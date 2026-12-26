@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../model/booking_model.dart';
+import '../model/scheduling_conflict_model.dart';
 import 'fixio_api_client.dart';
 
 String _bookingDateKey(DateTime date) =>
@@ -14,14 +15,6 @@ class BookingFirestoreService {
   final FirebaseFirestore _firestore;
   final String? Function() _currentUserId;
   final FixioApiClient _apiClient;
-
-  static const _mutableBookingStatuses = {
-    'pending',
-    'assigned',
-    'accepted',
-    'confirmed',
-    'rescheduled',
-  };
 
   BookingFirestoreService({
     FirebaseFirestore? firestore,
@@ -55,28 +48,6 @@ class BookingFirestoreService {
     if (selectedDay.isBefore(todayDate)) {
       throw ArgumentError('The new appointment date cannot be in the past.');
     }
-  }
-
-  void _validateBookingStatus(String status, String operation) {
-    if (!_mutableBookingStatuses.contains(status.toLowerCase())) {
-      throw StateError('Cannot $operation a booking with status "$status".');
-    }
-  }
-
-  // Helper to generate deterministic slot reservation document ID
-  String _getSlotDocId(
-    String techId,
-    DateTime date,
-    String time, {
-    String? dateKey,
-  }) {
-    final dateStr =
-        dateKey ??
-        "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}";
-    final cleanTime = time
-        .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')
-        .toLowerCase();
-    return "${techId}_${dateStr}_$cleanTime";
   }
 
   // Stream only bookings assigned to the authenticated technician.
@@ -125,6 +96,43 @@ class BookingFirestoreService {
         });
   }
 
+  Stream<List<SchedulingConflictModel>> watchSchedulingConflicts(
+    String bookingId, {
+    required String participantId,
+    required bool isTechnician,
+  }) {
+    final uid = _currentUserId();
+    if (bookingId.trim().isEmpty ||
+        uid == null ||
+        uid.trim().isEmpty ||
+        uid != participantId) {
+      return Stream.error(
+        StateError('Authenticated booking participant access is required.'),
+      );
+    }
+    return _firestore
+        .collection('scheduling_conflicts')
+        .where(isTechnician ? 'technicianId' : 'customerId', isEqualTo: uid)
+        .snapshots()
+        .map((snapshot) {
+          final conflicts = snapshot.docs
+              .map(
+                (document) => SchedulingConflictModel.fromMap(
+                  document.id,
+                  document.data(),
+                ),
+              )
+              .where((conflict) => conflict.bookingId == bookingId)
+              .toList(growable: false);
+          conflicts.sort(
+            (left, right) => (right.createdAt ?? DateTime(0)).compareTo(
+              left.createdAt ?? DateTime(0),
+            ),
+          );
+          return conflicts;
+        });
+  }
+
   Stream<List<BookingModel>> watchBookingOffers(String technicianId) {
     final uid = _currentUserId();
     if (uid == null || uid.trim().isEmpty || uid != technicianId) {
@@ -166,7 +174,10 @@ class BookingFirestoreService {
     });
   }
 
-  Future<Map<String, dynamic>> dispatchBooking(String bookingId) async {
+  Future<Map<String, dynamic>> dispatchBooking(
+    String bookingId, {
+    bool releasePreferredTechnicianFallback = false,
+  }) async {
     if (bookingId.trim().isEmpty) {
       throw ArgumentError('A booking ID is required.');
     }
@@ -174,10 +185,47 @@ class BookingFirestoreService {
     if (customerId == null || customerId.trim().isEmpty) {
       throw StateError('Customer authentication is required.');
     }
-    return _apiClient.post('/api/bookings/dispatch', {'bookingId': bookingId});
+    return _apiClient.post('/api/bookings/dispatch', {
+      'bookingId': bookingId,
+      if (releasePreferredTechnicianFallback)
+        'releasePreferredTechnicianFallback': true,
+    });
   }
 
-  Future<Map<String, dynamic>> acceptBookingOffer(String bookingId) async {
+  Future<Map<String, dynamic>> checkBookingAvailability({
+    required String serviceId,
+    required double latitude,
+    required double longitude,
+    required DateTime appointmentDate,
+    required List<String> appointmentTimes,
+    String? preferredTechnicianId,
+  }) {
+    final customerId = _currentUserId();
+    if (customerId == null || customerId.trim().isEmpty) {
+      throw StateError('Customer authentication is required.');
+    }
+    if (serviceId.trim().isEmpty ||
+        !latitude.isFinite ||
+        !longitude.isFinite ||
+        appointmentTimes.isEmpty) {
+      throw ArgumentError(
+        'A valid service, location, date, and time are required.',
+      );
+    }
+    return _apiClient.post('/api/bookings/availability', {
+      'serviceId': serviceId,
+      'latitude': latitude,
+      'longitude': longitude,
+      'appointmentDateKey': _bookingDateKey(appointmentDate),
+      'appointmentTimes': appointmentTimes,
+      'preferredTechnicianId': preferredTechnicianId,
+    });
+  }
+
+  Future<Map<String, dynamic>> acceptBookingOffer(
+    String bookingId, {
+    double? expectedEstimateNpr,
+  }) async {
     if (bookingId.trim().isEmpty) {
       throw ArgumentError('A booking ID is required.');
     }
@@ -185,7 +233,21 @@ class BookingFirestoreService {
     if (technicianId == null || technicianId.trim().isEmpty) {
       throw StateError('Technician authentication is required.');
     }
-    return _apiClient.post('/api/bookings/accept', {'bookingId': bookingId});
+    return _apiClient.post('/api/bookings/accept', {
+      'bookingId': bookingId,
+      'expectedEstimateNpr': expectedEstimateNpr,
+    });
+  }
+
+  Future<Map<String, dynamic>> declineBookingOffer(String bookingId) async {
+    if (bookingId.trim().isEmpty) {
+      throw ArgumentError('A booking ID is required.');
+    }
+    final technicianId = _currentUserId();
+    if (technicianId == null || technicianId.trim().isEmpty) {
+      throw StateError('Technician authentication is required.');
+    }
+    return _apiClient.post('/api/bookings/decline', {'bookingId': bookingId});
   }
 
   Future<BookingModel?> getBookingById(String bookingId) async {
@@ -246,8 +308,6 @@ class BookingFirestoreService {
     }
   }
 
-  // Reschedule only unassigned bookings from the client. Assigned bookings
-  // require a trusted workflow to check and reserve the technician's new slot.
   Future<bool> rescheduleBooking(
     String bookingId,
     DateTime newDate,
@@ -259,65 +319,22 @@ class BookingFirestoreService {
       if (reason != null && reason.trim().isEmpty) {
         throw ArgumentError('A rescheduling reason cannot be empty.');
       }
-      final authenticatedUid = _currentUserId();
-      if (authenticatedUid == null) {
-        throw Exception('Unauthorized: User not authenticated.');
+      final customerId = _currentUserId();
+      if (customerId == null || customerId.trim().isEmpty) {
+        throw StateError('Customer authentication is required.');
       }
-
-      final updateData = <String, dynamic>{
-        'appointmentDate': Timestamp.fromDate(newDate),
+      final response = await _apiClient.post('/api/bookings/reschedule', {
+        'bookingId': bookingId,
         'appointmentDateKey': _bookingDateKey(newDate),
         'appointmentTime': newTime,
-        'status': 'rescheduled',
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
-      if (reason != null) updateData['rescheduleReason'] = reason.trim();
-
-      final success = await _firestore.runTransaction<bool>((
-        transaction,
-      ) async {
-        final bookingRef = _firestore.collection('bookings').doc(bookingId);
-
-        // 1. All reads first
-        final snapshot = await transaction.get(bookingRef);
-        if (!snapshot.exists) {
-          throw Exception('Booking not found.');
-        }
-
-        final currentBooking = BookingModel.fromMap(
-          snapshot.id,
-          snapshot.data()!,
-        );
-
-        // Ownership validation
-        if (currentBooking.customerId != authenticatedUid) {
-          throw StateError('Unauthorized: You do not own this booking.');
-        }
-
-        _validateBookingStatus(currentBooking.status, 'reschedule');
-        if (currentBooking.assignedTechnicianId?.trim().isNotEmpty == true) {
-          throw StateError(
-            'Rescheduling an assigned booking requires a trusted workflow to '
-            'check and reserve the replacement slot.',
-          );
-        }
-
-        final rescheduleUpdate = Map<String, dynamic>.from(updateData);
-        if (currentBooking.offeredTechnicianIds.isNotEmpty) {
-          rescheduleUpdate['offeredTechnicianIds'] = <String>[];
-        }
-        transaction.update(bookingRef, rescheduleUpdate);
-
-        return true;
+        if (reason != null) 'reason': reason.trim(),
       });
-      if (success) {
-        try {
-          await dispatchBooking(bookingId);
-        } catch (error) {
-          debugPrint('RESCHEDULED BOOKING DISPATCH ERROR: $error');
-        }
+      if (response['status'] != 'rescheduled') {
+        throw const FormatException(
+          'The reschedule response did not confirm the updated appointment.',
+        );
       }
-      return success;
+      return true;
     } catch (e) {
       debugPrint('RESCHEDULE BOOKING ERROR: $e');
       rethrow;
@@ -333,84 +350,19 @@ class BookingFirestoreService {
       if (reason.trim().isEmpty) {
         throw ArgumentError('A cancellation reason is required.');
       }
-      final authenticatedUid = _currentUserId();
-      if (authenticatedUid == null) {
-        throw Exception('Unauthorized: User not authenticated.');
+      final customerId = _currentUserId();
+      if (customerId == null || customerId.trim().isEmpty) {
+        throw StateError('Customer authentication is required.');
       }
-
-      await _firestore.runTransaction((transaction) async {
-        final bookingRef = _firestore.collection('bookings').doc(bookingId);
-
-        // 1. All reads first
-        final bookingSnap = await transaction.get(bookingRef);
-
-        if (!bookingSnap.exists) {
-          throw Exception('Booking not found.');
-        }
-
-        final booking = BookingModel.fromMap(
-          bookingSnap.id,
-          bookingSnap.data()!,
-        );
-
-        // Ownership validation
-        if (booking.customerId != authenticatedUid) {
-          throw StateError('Unauthorized: You do not own this booking.');
-        }
-
-        _validateBookingStatus(booking.status, 'cancel');
-
-        DocumentReference? slotRef;
-        DocumentSnapshot? slotSnap;
-        if (booking.assignedTechnicianId != null &&
-            booking.assignedTechnicianId!.isNotEmpty) {
-          if (booking.appointmentDate == null ||
-              booking.appointmentTime.trim().isEmpty) {
-            throw StateError(
-              'Cannot cancel an assigned booking without its reserved slot.',
-            );
-          }
-          final slotDocId = _getSlotDocId(
-            booking.assignedTechnicianId!,
-            booking.appointmentDate!,
-            booking.appointmentTime,
-            dateKey: booking.stableAppointmentDateKey,
-          );
-          slotRef = _firestore.collection('slot_reservations').doc(slotDocId);
-          slotSnap = await transaction.get(slotRef);
-
-          if (!slotSnap.exists) {
-            debugPrint(
-              'WARNING: Slot reservation $slotDocId was missing during cancellation.',
-            );
-          } else if (slotSnap.data() != null) {
-            final slotData = slotSnap.data() as Map<String, dynamic>;
-            if (slotData['bookingId'] != bookingId) {
-              throw Exception(
-                'Inconsistent reservation: Slot belongs to another booking.',
-              );
-            }
-          }
-        }
-
-        // 2. All writes after reads
-        if (slotRef != null && slotSnap != null) {
-          if (slotSnap.exists) {
-            transaction.delete(slotRef);
-          }
-        }
-
-        final cancellationUpdate = <String, dynamic>{
-          'status': 'cancelled',
-          'cancellationReason': reason,
-          'cancelledAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        };
-        if (booking.offeredTechnicianIds.isNotEmpty) {
-          cancellationUpdate['offeredTechnicianIds'] = <String>[];
-        }
-        transaction.update(bookingRef, cancellationUpdate);
+      final response = await _apiClient.post('/api/bookings/cancel', {
+        'bookingId': bookingId,
+        'reason': reason.trim(),
       });
+      if (response['status'] != 'cancelled') {
+        throw const FormatException(
+          'The cancellation response did not confirm the booking cancellation.',
+        );
+      }
     } catch (e) {
       debugPrint('CANCEL BOOKING ERROR: $e');
       rethrow;
@@ -461,10 +413,8 @@ class BookingFirestoreService {
     if (bookingId.trim().isEmpty) {
       throw ArgumentError('A booking ID is required.');
     }
-    if (status != 'accepted' && status != 'completed') {
-      throw ArgumentError(
-        'Technicians may only accept or complete assigned bookings.',
-      );
+    if (!{'accepted', 'in_progress', 'completed'}.contains(status)) {
+      throw ArgumentError('Choose a valid technician booking action.');
     }
 
     final technicianId = _currentUserId();
@@ -473,86 +423,60 @@ class BookingFirestoreService {
     }
 
     try {
-      final technicianRef = _firestore
-          .collection('technicians')
-          .doc(technicianId);
-      final bookingRef = _firestore.collection('bookings').doc(bookingId);
-
-      if (status == 'completed') {
-        final bookingSnapshot = await bookingRef.get();
-        if (!bookingSnapshot.exists || bookingSnapshot.data() == null) {
-          throw StateError('Booking was not found.');
-        }
-        final booking = BookingModel.fromMap(
-          bookingSnapshot.id,
-          bookingSnapshot.data()!,
-        );
-        if (booking.assignedTechnicianId != technicianId) {
-          throw StateError('This booking is not assigned to you.');
-        }
-        if (booking.status != 'accepted') {
-          throw StateError(
-            'Invalid booking status transition: '
-            '${booking.status} to completed.',
-          );
-        }
-        final technicianSnapshot = await technicianRef.get();
-        if (!technicianSnapshot.exists ||
-            (technicianSnapshot.data()?['verificationStatus'] != 'approved' &&
-                technicianSnapshot.data()?['isVerified'] != true)) {
-          throw StateError(
-            'Only approved technicians can update assigned jobs.',
-          );
-        }
-        await _apiClient.post('/api/bookings/complete', {
-          'bookingId': bookingId,
-        });
-        return;
-      }
-
-      await _firestore.runTransaction<void>((transaction) async {
-        final technicianSnapshot = await transaction.get(technicianRef);
-        final bookingSnapshot = await transaction.get(bookingRef);
-
-        if (!technicianSnapshot.exists ||
-            (technicianSnapshot.data()?['verificationStatus'] != 'approved' &&
-                technicianSnapshot.data()?['isVerified'] != true)) {
-          throw StateError(
-            'Only approved technicians can update assigned jobs.',
-          );
-        }
-        if (!bookingSnapshot.exists || bookingSnapshot.data() == null) {
-          throw StateError('Booking was not found.');
-        }
-
-        final booking = BookingModel.fromMap(
-          bookingSnapshot.id,
-          bookingSnapshot.data()!,
-        );
-        if (booking.assignedTechnicianId != technicianId) {
-          throw StateError('This booking is not assigned to you.');
-        }
-
-        final expectedStatus = switch (booking.status) {
-          'assigned' => 'accepted',
-          'accepted' => 'completed',
-          _ => null,
-        };
-        if (status != expectedStatus) {
-          throw StateError(
-            'Invalid booking status transition: '
-            '${booking.status} to $status.',
-          );
-        }
-
-        transaction.update(bookingRef, {
-          'status': status,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      });
-    } catch (e) {
-      debugPrint('UPDATE ASSIGNED BOOKING STATUS ERROR: $e');
+      await _apiClient.post(
+        switch (status) {
+          'accepted' => '/api/bookings/accept',
+          'in_progress' => '/api/bookings/start',
+          _ => '/api/bookings/complete',
+        },
+        {'bookingId': bookingId},
+      );
+    } catch (error) {
+      debugPrint('UPDATE ASSIGNED BOOKING STATUS ERROR: $error');
       rethrow;
+    }
+  }
+
+  Future<void> confirmBookingCompletion(String bookingId) async {
+    if (bookingId.trim().isEmpty) {
+      throw ArgumentError('A booking ID is required.');
+    }
+    final customerId = _currentUserId();
+    if (customerId == null || customerId.trim().isEmpty) {
+      throw StateError('Customer authentication is required.');
+    }
+    final response = await _apiClient.post('/api/bookings/confirm-completion', {
+      'bookingId': bookingId,
+    });
+    if (response['status'] != 'completed') {
+      throw const FormatException(
+        'The server did not confirm completed service.',
+      );
+    }
+  }
+
+  Future<void> disputeBookingCompletion({
+    required String bookingId,
+    required String reason,
+  }) async {
+    if (bookingId.trim().isEmpty) {
+      throw ArgumentError('A booking ID is required.');
+    }
+    if (reason.trim().length < 10 || reason.trim().length > 1000) {
+      throw ArgumentError('Describe the problem in 10 to 1,000 characters.');
+    }
+    final customerId = _currentUserId();
+    if (customerId == null || customerId.trim().isEmpty) {
+      throw StateError('Customer authentication is required.');
+    }
+    final response = await _apiClient.post('/api/bookings/dispute-completion', {
+      'bookingId': bookingId,
+      'reason': reason.trim(),
+    });
+    if (response['status'] != 'disputed') {
+      throw const FormatException(
+        'The server did not confirm the reported problem.',
+      );
     }
   }
 
@@ -561,6 +485,8 @@ class BookingFirestoreService {
     required String bookingId,
     required String technicianId,
     required String reason,
+    DateTime? proposedDate,
+    String? proposedTime,
   }) async {
     if (bookingId.trim().isEmpty || technicianId.trim().isEmpty) {
       throw ArgumentError('Booking ID and Technician ID are required.');
@@ -575,36 +501,49 @@ class BookingFirestoreService {
     }
 
     try {
-      final bookingRef = _firestore.collection('bookings').doc(bookingId);
-      final bookingSnap = await bookingRef.get();
-      if (!bookingSnap.exists || bookingSnap.data() == null) {
-        throw StateError('Booking was not found.');
+      final proposal = <String, String>{};
+      if (proposedDate != null) {
+        proposal['proposedDateKey'] = _bookingDateKey(proposedDate);
       }
-      final booking = BookingModel.fromMap(bookingSnap.id, bookingSnap.data()!);
-      if (booking.assignedTechnicianId != technicianId) {
-        throw StateError('This booking is not assigned to you.');
+      if (proposedTime != null) {
+        proposal['proposedTime'] = proposedTime;
       }
-
-      // Update booking with conflict metadata (original appointment remains authoritative)
-      await bookingRef.update({
-        'schedulingConflictReason': reason.trim(),
-        'schedulingConflictStatus': 'pending_review',
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-
-      // Record scheduling conflict in collection 'scheduling_conflicts' for support/customer workflow
-      await _firestore.collection('scheduling_conflicts').add({
+      final response = await _apiClient.post('/api/bookings/conflict', {
         'bookingId': bookingId,
-        'technicianId': technicianId,
-        'customerId': booking.customerId,
-        'serviceTitle': booking.serviceTitle.isNotEmpty ? booking.serviceTitle : booking.serviceName,
         'reason': reason.trim(),
-        'status': 'pending_review',
-        'createdAt': FieldValue.serverTimestamp(),
+        ...proposal,
       });
+      if (response['status'] != 'pending_customer_response') {
+        throw const FormatException(
+          'The conflict report was not accepted by the scheduling service.',
+        );
+      }
     } catch (e) {
       debugPrint('REPORT SCHEDULING CONFLICT ERROR: $e');
       rethrow;
+    }
+  }
+
+  Future<void> respondToSchedulingProposal({
+    required String bookingId,
+    required bool accept,
+  }) async {
+    if (bookingId.trim().isEmpty) {
+      throw ArgumentError('A booking ID is required.');
+    }
+    final customerId = _currentUserId();
+    if (customerId == null || customerId.trim().isEmpty) {
+      throw StateError('Customer authentication is required.');
+    }
+    final response = await _apiClient.post('/api/bookings/conflict/respond', {
+      'bookingId': bookingId,
+      'decision': accept ? 'accept' : 'reject',
+    });
+    final expectedStatus = accept ? 'accepted' : 'rejected';
+    if (response['status'] != expectedStatus) {
+      throw const FormatException(
+        'The server did not confirm the scheduling decision.',
+      );
     }
   }
 }

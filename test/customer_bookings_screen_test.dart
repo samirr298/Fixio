@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:fixio/model/additional_charge_model.dart';
 import 'package:fixio/model/booking_model.dart';
+import 'package:fixio/model/scheduling_conflict_model.dart';
+import 'package:fixio/repository/additional_charge_repository.dart';
 import 'package:fixio/repository/booking_repository.dart';
 import 'package:fixio/view/booking/customer_bookings_screen.dart';
 import 'package:fixio/viewmodel/booking_viewmodel.dart';
@@ -48,6 +51,7 @@ void main() {
         serviceName: 'Electrical repair service',
         appointmentDate: DateTime(2026, 8, 19),
         appointmentTime: '11:30 AM',
+        estimatedTotalNpr: 1500,
       );
       final viewModel = _viewModel(Stream.value([booking]));
       addTearDown(viewModel.dispose);
@@ -61,14 +65,8 @@ void main() {
       expect(find.text('Electrical repair service'), findsOneWidget);
       expect(find.text('Pending'), findsOneWidget);
       expect(find.text('11:30 AM'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-
-      await tester.ensureVisible(find.text('View Details'));
-      await tester.tap(find.text('View Details'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Manage Booking'), findsOneWidget);
-      expect(find.text('Booking ID: active-1'), findsOneWidget);
+      expect(find.text('Current estimate'), findsOneWidget);
+      expect(find.text('NPR 1500.00'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -84,6 +82,104 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Booking Details'), findsOneWidget);
+    });
+
+    testWidgets('opens customer response actions inside the conflict card', (
+      tester,
+    ) async {
+      final booking = _booking(
+        'conflict-1',
+        'accepted',
+        assignedTechnicianId: 'tech-1',
+        schedulingConflictReason: 'A previous appointment is delayed.',
+        schedulingConflictStatus: 'pending_customer_response',
+        schedulingConflictProposedDateKey: '2026-12-30',
+        schedulingConflictProposedTime: '02:30 PM',
+      );
+      final viewModel = _viewModel(
+        Stream.value([booking]),
+        bookingToReturn: booking,
+      );
+      addTearDown(viewModel.dispose);
+
+      await tester.pumpWidget(_app(viewModel));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Waiting for your response'), findsOneWidget);
+      expect(find.text('A previous appointment is delayed.'), findsOneWidget);
+      expect(find.text('Review scheduling issue'), findsOneWidget);
+      await tester.tap(find.text('Review scheduling issue'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Manage Booking'), findsOneWidget);
+      expect(find.text('Accept proposed time'), findsOneWidget);
+      expect(find.text('Reject proposal'), findsOneWidget);
+      expect(find.text('Choose a different time'), findsOneWidget);
+      expect(find.text('Cancel booking'), findsOneWidget);
+      expect(find.text('Reschedule appointment'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'lets the customer offer a waiting preferred booking to others',
+      (tester) async {
+        final booking = _booking(
+          'preferred-1',
+          'pending',
+          preferredTechnicianId: 'tech-1',
+          preferredTechnicianStatus: 'waiting',
+          dispatchStatus: 'offered',
+        );
+        final repository = _BookingRepository(Stream.value([booking]), booking);
+        final viewModel = BookingViewModel(bookingRepository: repository);
+        addTearDown(viewModel.dispose);
+
+        await tester.pumpWidget(_app(viewModel));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('Your saved technician has the first offer'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Offer to Other Technicians'));
+        await tester.pumpAndSettle();
+
+        expect(repository.releasePreferredFallbackRequested, isTrue);
+        expect(
+          find.text(
+            'Your request is now available to other eligible technicians.',
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('does not claim fallback when no eligible technician matches', (
+      tester,
+    ) async {
+      final booking = _booking(
+        'preferred-2',
+        'pending',
+        preferredTechnicianId: 'tech-1',
+        preferredTechnicianStatus: 'unavailable',
+        dispatchStatus: 'no_eligible_technician',
+      );
+      final viewModel = _viewModel(
+        Stream.value([booking]),
+        bookingToReturn: booking,
+      );
+      addTearDown(viewModel.dispose);
+
+      await tester.pumpWidget(_app(viewModel));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('no other eligible technicians match'),
+        findsOneWidget,
+      );
+      expect(find.text('Offer to Other Technicians'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('shows an empty state and no booking history link', (
@@ -118,16 +214,25 @@ void main() {
 }
 
 Widget _app(BookingViewModel viewModel) {
-  return ChangeNotifierProvider<BookingViewModel>.value(
-    value: viewModel,
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<BookingViewModel>.value(value: viewModel),
+      Provider<AdditionalChargeRepository>(
+        create: (_) => _EmptyAdditionalChargeRepository(),
+      ),
+    ],
     child: const MaterialApp(
       home: CustomerBookingsScreen(customerId: 'customer-1'),
     ),
   );
 }
 
-BookingViewModel _viewModel(Stream<List<BookingModel>> customerBookings) =>
-    BookingViewModel(bookingRepository: _BookingRepository(customerBookings));
+BookingViewModel _viewModel(
+  Stream<List<BookingModel>> customerBookings, {
+  BookingModel? bookingToReturn,
+}) => BookingViewModel(
+  bookingRepository: _BookingRepository(customerBookings, bookingToReturn),
+);
 
 BookingModel _booking(
   String id,
@@ -135,6 +240,15 @@ BookingModel _booking(
   String serviceName = 'Plumbing',
   DateTime? appointmentDate,
   String appointmentTime = '',
+  String? assignedTechnicianId,
+  String? preferredTechnicianId,
+  String? preferredTechnicianStatus,
+  String? dispatchStatus,
+  String? schedulingConflictReason,
+  String? schedulingConflictStatus,
+  String? schedulingConflictProposedDateKey,
+  String? schedulingConflictProposedTime,
+  double? estimatedTotalNpr,
 }) => BookingModel(
   id: id,
   customerId: 'customer-1',
@@ -149,20 +263,42 @@ BookingModel _booking(
   appointmentDate: appointmentDate,
   appointmentTime: appointmentTime,
   status: status,
+  assignedTechnicianId: assignedTechnicianId,
+  preferredTechnicianId: preferredTechnicianId,
+  preferredTechnicianStatus: preferredTechnicianStatus,
+  dispatchStatus: dispatchStatus,
+  schedulingConflictReason: schedulingConflictReason,
+  schedulingConflictStatus: schedulingConflictStatus,
+  schedulingConflictProposedDateKey: schedulingConflictProposedDateKey,
+  schedulingConflictProposedTime: schedulingConflictProposedTime,
+  estimatedTotalNpr: estimatedTotalNpr,
 );
 
 class _BookingRepository implements BookingRepository {
   final Stream<List<BookingModel>> customerBookings;
+  late final Stream<List<BookingModel>> _broadcastCustomerBookings =
+      customerBookings.asBroadcastStream();
+  final BookingModel? bookingToReturn;
+  bool releasePreferredFallbackRequested = false;
 
-  _BookingRepository(this.customerBookings);
+  _BookingRepository(this.customerBookings, this.bookingToReturn);
 
   @override
   Stream<List<BookingModel>> watchCustomerBookings(String customerId) =>
-      customerBookings;
+      _broadcastCustomerBookings;
+
+  @override
+  Stream<List<SchedulingConflictModel>> watchSchedulingConflicts(
+    String bookingId, {
+    required String participantId,
+    required bool isTechnician,
+  }) => Stream.value(const []);
 
   @override
   Future<BookingModel?> getBookingById(String bookingId) async =>
-      _booking(bookingId, 'pending');
+      bookingToReturn?.id == bookingId
+      ? bookingToReturn
+      : _booking(bookingId, 'pending');
 
   @override
   Stream<List<BookingModel>> watchAssignedBookings(String technicianId) =>
@@ -173,18 +309,38 @@ class _BookingRepository implements BookingRepository {
       Stream.value(const []);
 
   @override
-  Future<Map<String, dynamic>> dispatchBooking(String bookingId) async => {
-    'status': 'offered',
-  };
+  Future<Map<String, dynamic>> dispatchBooking(
+    String bookingId, {
+    bool releasePreferredTechnicianFallback = false,
+  }) async {
+    releasePreferredFallbackRequested = releasePreferredTechnicianFallback;
+    return {'status': 'offered'};
+  }
 
   @override
-  Future<Map<String, dynamic>> acceptBookingOffer(String bookingId) async => {
-    'status': 'accepted',
+  Future<Map<String, dynamic>> acceptBookingOffer(
+    String bookingId, {
+    double? expectedEstimateNpr,
+  }) async => {'status': 'accepted'};
+
+  @override
+  Future<Map<String, dynamic>> declineBookingOffer(String bookingId) async => {
+    'status': 'declined',
   };
 
   @override
   Future<bool> createBooking(BookingModel booking) =>
       Future<bool>.error(UnimplementedError());
+
+  @override
+  Future<Map<String, dynamic>> checkBookingAvailability({
+    required String serviceId,
+    required double latitude,
+    required double longitude,
+    required DateTime appointmentDate,
+    required List<String> appointmentTimes,
+    String? preferredTechnicianId,
+  }) async => {'availableTimes': appointmentTimes};
 
   @override
   Future<bool> rescheduleBooking(
@@ -207,9 +363,39 @@ class _BookingRepository implements BookingRepository {
       Future<void>.error(UnimplementedError());
 
   @override
+  Future<void> confirmBookingCompletion(String bookingId) =>
+      Future<void>.error(UnimplementedError());
+
+  @override
+  Future<void> disputeBookingCompletion({
+    required String bookingId,
+    required String reason,
+  }) => Future<void>.error(UnimplementedError());
+
+  @override
   Future<void> reportSchedulingConflict({
     required String bookingId,
     required String technicianId,
     required String reason,
+    DateTime? proposedDate,
+    String? proposedTime,
   }) => Future<void>.error(UnimplementedError());
+
+  @override
+  Future<void> respondToSchedulingProposal({
+    required String bookingId,
+    required bool accept,
+  }) => Future<void>.error(UnimplementedError());
+}
+
+class _EmptyAdditionalChargeRepository implements AdditionalChargeRepository {
+  @override
+  Stream<List<AdditionalChargeModel>> watchChargesForBooking(
+    String bookingId, {
+    required String participantId,
+    required bool isTechnician,
+  }) => Stream.value(const []);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

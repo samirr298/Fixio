@@ -22,17 +22,33 @@ class BookingModel {
   status; // 'pending', 'assigned', 'accepted', 'completed', 'cancelled'
   final bool hasStatusData;
   final String? assignedTechnicianId;
+  final String? preferredTechnicianId;
+  final String? preferredTechnicianStatus;
   final String? dispatchStatus;
   final List<String> offeredTechnicianIds;
   final bool isEmergency;
   final bool hasEmergencyData;
   final String? payoutRate;
   final double? estimatedTotalNpr;
+  final int? estimatedTotalPaisa;
+  final int? customerBudgetPaisa;
+  final Map<String, dynamic>? pricingSnapshot;
+  final String? estimatedCostBasis;
   final DateTime? createdAt;
   final String accessNotes;
   final String? rescheduleReason;
   final String? schedulingConflictReason;
   final String? schedulingConflictStatus;
+  final String? schedulingConflictProposedDateKey;
+  final String? schedulingConflictProposedTime;
+  final String? schedulingConflictId;
+  final bool technicianCompleted;
+  final bool customerCompleted;
+  final DateTime? technicianCompletedAt;
+  final DateTime? customerCompletedAt;
+  final DateTime? completedAt;
+  final String? disputeReason;
+  final DateTime? disputedAt;
 
   BookingModel({
     required this.id,
@@ -53,17 +69,33 @@ class BookingModel {
     this.status = 'pending',
     this.hasStatusData = true,
     this.assignedTechnicianId,
+    this.preferredTechnicianId,
+    this.preferredTechnicianStatus,
     this.dispatchStatus,
     this.offeredTechnicianIds = const [],
     this.isEmergency = false,
     this.hasEmergencyData = true,
     this.payoutRate,
     this.estimatedTotalNpr,
+    this.estimatedTotalPaisa,
+    this.customerBudgetPaisa,
+    this.pricingSnapshot,
+    this.estimatedCostBasis,
     this.createdAt,
     this.accessNotes = '',
     this.rescheduleReason,
     this.schedulingConflictReason,
     this.schedulingConflictStatus,
+    this.schedulingConflictProposedDateKey,
+    this.schedulingConflictProposedTime,
+    this.schedulingConflictId,
+    this.technicianCompleted = false,
+    this.customerCompleted = false,
+    this.technicianCompletedAt,
+    this.customerCompletedAt,
+    this.completedAt,
+    this.disputeReason,
+    this.disputedAt,
   });
 
   bool get hasValidCoordinates =>
@@ -118,6 +150,14 @@ class BookingModel {
     if (appointmentDate == null || appointmentTime.trim().isEmpty) {
       throw ArgumentError('An appointment date and time are required.');
     }
+    if (preferredTechnicianId != null &&
+        preferredTechnicianId!.trim().isEmpty) {
+      throw ArgumentError('A preferred technician ID cannot be empty.');
+    }
+    if (customerBudgetPaisa != null &&
+        (customerBudgetPaisa! < 0 || customerBudgetPaisa! > 9007199254740991)) {
+      throw ArgumentError('The proposed budget must be a valid NPR amount.');
+    }
   }
 
   Map<String, dynamic> toMap() {
@@ -143,6 +183,9 @@ class BookingModel {
       'serviceTitle': serviceTitle,
       'assignedTechnicianId': assignedTechnicianId,
     };
+    if (preferredTechnicianId != null) {
+      map['preferredTechnicianId'] = preferredTechnicianId;
+    }
     if (hasStatusData) map['status'] = status;
     if (hasEmergencyData) map['isEmergency'] = isEmergency;
     if (customerName.trim().isNotEmpty) map['customerName'] = customerName;
@@ -162,6 +205,13 @@ class BookingModel {
         schedulingConflictStatus!.trim().isNotEmpty) {
       map['schedulingConflictStatus'] = schedulingConflictStatus;
     }
+    if (schedulingConflictProposedDateKey != null) {
+      map['schedulingConflictProposedDateKey'] =
+          schedulingConflictProposedDateKey;
+    }
+    if (schedulingConflictProposedTime != null) {
+      map['schedulingConflictProposedTime'] = schedulingConflictProposedTime;
+    }
     if (latitude != null) map['latitude'] = latitude;
     if (longitude != null) map['longitude'] = longitude;
     if (appointmentDate != null) {
@@ -176,6 +226,9 @@ class BookingModel {
     }
     if (estimatedTotalNpr != null) {
       map['estimatedTotalNpr'] = estimatedTotalNpr;
+    }
+    if (customerBudgetPaisa != null) {
+      map['customerBudgetPaisa'] = customerBudgetPaisa;
     }
     if (createdAt != null) {
       map['createdAt'] = Timestamp.fromDate(createdAt!);
@@ -234,6 +287,12 @@ class BookingModel {
       status: status is String ? status : '',
       hasStatusData: status is String && status.trim().isNotEmpty,
       assignedTechnicianId: map['assignedTechnicianId'],
+      preferredTechnicianId: map['preferredTechnicianId'] is String
+          ? map['preferredTechnicianId'] as String
+          : null,
+      preferredTechnicianStatus: map['preferredTechnicianStatus'] is String
+          ? map['preferredTechnicianStatus'] as String
+          : null,
       dispatchStatus: map['dispatchStatus'] is String
           ? map['dispatchStatus'] as String
           : null,
@@ -250,6 +309,18 @@ class BookingModel {
       estimatedTotalNpr: map['estimatedTotalNpr'] is num
           ? (map['estimatedTotalNpr'] as num).toDouble()
           : null,
+      estimatedTotalPaisa: map['estimatedTotalPaisa'] is int
+          ? map['estimatedTotalPaisa'] as int
+          : null,
+      customerBudgetPaisa: map['customerBudgetPaisa'] is int
+          ? map['customerBudgetPaisa'] as int
+          : null,
+      pricingSnapshot: map['pricingSnapshot'] is Map
+          ? Map<String, dynamic>.from(map['pricingSnapshot'] as Map)
+          : null,
+      estimatedCostBasis: map['estimatedCostBasis'] is String
+          ? map['estimatedCostBasis'] as String
+          : null,
       createdAt: parseDate(map['createdAt']),
       accessNotes: map['accessNotes'] is String
           ? map['accessNotes'] as String
@@ -263,6 +334,26 @@ class BookingModel {
       schedulingConflictStatus: map['schedulingConflictStatus'] is String
           ? map['schedulingConflictStatus'] as String
           : null,
+      schedulingConflictProposedDateKey:
+          map['schedulingConflictProposedDateKey'] is String
+          ? map['schedulingConflictProposedDateKey'] as String
+          : null,
+      schedulingConflictProposedTime:
+          map['schedulingConflictProposedTime'] is String
+          ? map['schedulingConflictProposedTime'] as String
+          : null,
+      schedulingConflictId: map['schedulingConflictId'] is String
+          ? map['schedulingConflictId'] as String
+          : null,
+      technicianCompleted: map['technicianCompleted'] == true,
+      customerCompleted: map['customerCompleted'] == true,
+      technicianCompletedAt: parseDate(map['technicianCompletedAt']),
+      customerCompletedAt: parseDate(map['customerCompletedAt']),
+      completedAt: parseDate(map['completedAt']),
+      disputeReason: map['disputeReason'] is String
+          ? map['disputeReason'] as String
+          : null,
+      disputedAt: parseDate(map['disputedAt']),
     );
   }
 }
@@ -274,6 +365,8 @@ class BookingDraft {
   final String accessNotes;
   final double latitude;
   final double longitude;
+  final String? preferredTechnicianId;
+  final int? customerBudgetPaisa;
 
   const BookingDraft({
     required this.serviceName,
@@ -282,6 +375,8 @@ class BookingDraft {
     required this.accessNotes,
     required this.latitude,
     required this.longitude,
+    this.preferredTechnicianId,
+    this.customerBudgetPaisa,
   });
 
   String get serviceId => ServiceIdHelper.fromName(serviceName);
@@ -305,6 +400,14 @@ class BookingDraft {
         longitude < -180 ||
         longitude > 180) {
       throw ArgumentError('A valid customer location is required.');
+    }
+    if (preferredTechnicianId != null &&
+        preferredTechnicianId!.trim().isEmpty) {
+      throw ArgumentError('A preferred technician ID cannot be empty.');
+    }
+    if (customerBudgetPaisa != null &&
+        (customerBudgetPaisa! < 0 || customerBudgetPaisa! > 9007199254740991)) {
+      throw ArgumentError('The proposed budget must be a valid NPR amount.');
     }
   }
 
@@ -336,6 +439,8 @@ class BookingDraft {
       appointmentDate: appointmentDate,
       appointmentTime: appointmentTime.trim(),
       createdAt: createdAt,
+      preferredTechnicianId: preferredTechnicianId,
+      customerBudgetPaisa: customerBudgetPaisa,
     );
   }
 }

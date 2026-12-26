@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../../model/booking_model.dart';
 import '../../viewmodel/booking_viewmodel.dart';
+import '../../widgets/common/pricing_breakdown_card.dart';
 import 'booking_screen.dart';
+import 'customer_additional_charge_card.dart';
 import 'reschedule_cancel_booking_screen.dart';
 
 String? activeBookingStatusLabel(String status) {
@@ -26,6 +28,10 @@ String? activeBookingStatusLabel(String status) {
     case 'in progress':
     case 'inprogress':
       return 'In Progress';
+    case 'completion pending customer':
+      return 'Confirm Completion';
+    case 'disputed':
+      return 'Under Review';
     default:
       return null;
   }
@@ -174,6 +180,10 @@ class _BookingCard extends StatelessWidget {
     final timeLabel = booking.appointmentTime.trim().isEmpty
         ? 'Time not provided'
         : booking.appointmentTime;
+    final needsConflictResponse = const {
+      'pending_review',
+      'pending_customer_response',
+    }.contains(booking.schedulingConflictStatus?.trim().toLowerCase());
 
     return Card(
       margin: EdgeInsets.zero,
@@ -213,12 +223,27 @@ class _BookingCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             _BookingMetaRow(icon: Icons.access_time, text: timeLabel),
+            if (booking.estimatedTotalNpr != null) ...[
+              const SizedBox(height: 8),
+              PricingBreakdownCard(
+                snapshot: booking.pricingSnapshot,
+                fallbackNpr: booking.estimatedTotalNpr,
+              ),
+            ],
             const SizedBox(height: 14),
             if (booking.status == 'pending' &&
                 booking.assignedTechnicianId == null) ...[
               _DispatchStatusPanel(booking: booking),
               const SizedBox(height: 8),
             ],
+            if (booking.schedulingConflictStatus?.trim().isNotEmpty == true)
+              _SchedulingConflictNotice(booking: booking),
+            if (booking.assignedTechnicianId?.isNotEmpty == true)
+              AdditionalChargeRequestsPanel(
+                bookingId: booking.id,
+                baseAmountNpr: booking.estimatedTotalNpr,
+                currentUserId: booking.customerId,
+              ),
             Align(
               alignment: Alignment.centerRight,
               child: OutlinedButton(
@@ -230,13 +255,102 @@ class _BookingCard extends StatelessWidget {
                     ),
                   );
                 },
-                child: const Text('View Details'),
+                child: Text(
+                  needsConflictResponse
+                      ? 'Review scheduling issue'
+                      : booking.status == 'completion_pending_customer'
+                      ? 'Review completed job'
+                      : booking.status == 'disputed'
+                      ? 'View reported problem'
+                      : 'View Details',
+                ),
               ),
             ),
           ],
         ),
       ),
     );
+  }
+}
+
+class _SchedulingConflictNotice extends StatelessWidget {
+  const _SchedulingConflictNotice({required this.booking});
+
+  final BookingModel booking;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF7ED),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: const Color(0xFFFDBA74)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Color(0xFFB45309)),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Technician reported a scheduling issue',
+                style: TextStyle(
+                  color: Color(0xFF92400E),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (booking.schedulingConflictReason?.trim().isNotEmpty == true) ...[
+          const SizedBox(height: 6),
+          Text(
+            booking.schedulingConflictReason!,
+            style: const TextStyle(color: Color(0xFF78350F)),
+          ),
+        ],
+        if (booking.schedulingConflictProposedDateKey != null &&
+            booking.schedulingConflictProposedTime != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Proposed time: ${booking.schedulingConflictProposedDateKey} at '
+            '${booking.schedulingConflictProposedTime}',
+            style: const TextStyle(
+              color: Color(0xFF78350F),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        const SizedBox(height: 4),
+        Text(
+          '${_schedulingConflictStatusLabel(booking.schedulingConflictStatus!)}. '
+          '${booking.schedulingConflictStatus == 'pending_customer_response' || booking.schedulingConflictStatus == 'pending_review' ? 'Your original appointment remains scheduled until you choose.' : 'The booking reflects the confirmed schedule.'}',
+          style: const TextStyle(fontSize: 12, color: Color(0xFF78350F)),
+        ),
+      ],
+    ),
+  );
+}
+
+String _schedulingConflictStatusLabel(String status) {
+  switch (status.trim().toLowerCase()) {
+    case 'pending_review':
+    case 'pending_customer_response':
+      return 'Waiting for your response';
+    case 'rescheduled':
+      return 'Resolved: appointment rescheduled';
+    case 'rejected':
+      return 'Resolved: proposed time rejected';
+    case 'cancelled':
+      return 'Resolved: booking cancelled';
+    case 'resolved':
+      return 'Resolved';
+    default:
+      return 'Status: ${status.replaceAll('_', ' ')}';
   }
 }
 
@@ -252,22 +366,62 @@ class _DispatchStatusPanel extends StatefulWidget {
 class _DispatchStatusPanelState extends State<_DispatchStatusPanel> {
   bool _isRetrying = false;
 
-  String get _statusMessage => switch (widget.booking.dispatchStatus) {
-    'offered' =>
-      'Sent to eligible technicians. Waiting for the first acceptance.',
-    'no_eligible_technician' => 'No technician currently matches this service, location, and appointment time.',
-    'invalid_request' =>
-      'The booking location or schedule needs to be updated.',
-    _ => 'Technician matching has not been confirmed yet.',
-  };
+  String get _statusMessage {
+    final noEligibleTechnician =
+        widget.booking.dispatchStatus == 'no_eligible_technician';
+    if (widget.booking.preferredTechnicianStatus == 'waiting' &&
+        widget.booking.dispatchStatus == 'offered') {
+      return 'Your saved technician has the first offer. You can keep waiting or offer it to others.';
+    }
+    if (widget.booking.preferredTechnicianStatus == 'unavailable') {
+      return noEligibleTechnician
+          ? 'Your saved technician is not currently eligible, and no other eligible technicians match this appointment yet.'
+          : 'Your saved technician is not currently eligible. The request is being offered to other eligible technicians.';
+    }
+    if (widget.booking.preferredTechnicianStatus == 'not_saved') {
+      return noEligibleTechnician
+          ? 'That technician is no longer saved, and no other eligible technicians match this appointment yet.'
+          : 'That technician is no longer saved. The request is being offered to other eligible technicians.';
+    }
+    if (widget.booking.preferredTechnicianStatus == 'declined') {
+      return noEligibleTechnician
+          ? 'Your saved technician declined, and no other eligible technicians match this appointment yet.'
+          : 'Your saved technician declined. The request is being offered to other eligible technicians.';
+    }
+    if (widget.booking.preferredTechnicianStatus == 'fallback') {
+      return noEligibleTechnician
+          ? 'No other eligible technicians match this appointment yet. You can retry dispatch later.'
+          : 'The request is now being offered to other eligible technicians.';
+    }
+    return switch (widget.booking.dispatchStatus) {
+      'offered' =>
+        'Sent to eligible technicians. Waiting for the first acceptance.',
+      'no_eligible_technician' => 'No technician currently matches this service, location, and appointment time.',
+      'invalid_request' =>
+        'The booking location or schedule needs to be updated.',
+      _ => 'Technician matching has not been confirmed yet.',
+    };
+  }
 
   Future<void> _retryDispatch() async {
     setState(() => _isRetrying = true);
     final viewModel = context.read<BookingViewModel>();
-    final status = await viewModel.dispatchBooking(widget.booking.id);
+    final isReleasingPreferredTechnician =
+        widget.booking.preferredTechnicianStatus == 'waiting';
+    final status = await viewModel.dispatchBooking(
+      widget.booking.id,
+      releasePreferredTechnicianFallback: isReleasingPreferredTechnician,
+    );
     if (!mounted) return;
     setState(() => _isRetrying = false);
-    final message = status == 'offered'
+    final message = isReleasingPreferredTechnician && status == 'offered'
+        ? 'Your request is now available to other eligible technicians.'
+        : isReleasingPreferredTechnician && status == 'no_eligible_technician'
+        ? 'No other eligible technicians are available right now. Your request remains saved.'
+        : isReleasingPreferredTechnician && status == null
+        ? viewModel.errorMessage ??
+              'Unable to offer this request to other technicians.'
+        : status == 'offered'
         ? 'Booking sent to eligible technicians.'
         : status == 'no_eligible_technician'
         ? 'No eligible technician is available for this appointment yet.'
@@ -310,7 +464,13 @@ class _DispatchStatusPanelState extends State<_DispatchStatusPanel> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.refresh_rounded, size: 18),
-            label: Text(_isRetrying ? 'Retrying' : 'Retry dispatch'),
+            label: Text(
+              _isRetrying
+                  ? 'Please wait'
+                  : widget.booking.preferredTechnicianStatus == 'waiting'
+                  ? 'Offer to Other Technicians'
+                  : 'Retry dispatch',
+            ),
           ),
         ),
       ],

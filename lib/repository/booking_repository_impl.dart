@@ -1,4 +1,5 @@
 import '../model/booking_model.dart';
+import '../model/scheduling_conflict_model.dart';
 import '../services/booking_firestore_service.dart';
 import 'booking_repository.dart';
 
@@ -23,6 +24,19 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
+  Stream<List<SchedulingConflictModel>> watchSchedulingConflicts(
+    String bookingId, {
+    required String participantId,
+    required bool isTechnician,
+  }) {
+    return _firestoreService.watchSchedulingConflicts(
+      bookingId,
+      participantId: participantId,
+      isTechnician: isTechnician,
+    );
+  }
+
+  @override
   Future<BookingModel?> getBookingById(String bookingId) {
     return _firestoreService.getBookingById(bookingId);
   }
@@ -30,6 +44,25 @@ class BookingRepositoryImpl implements BookingRepository {
   @override
   Future<bool> createBooking(BookingModel booking) {
     return _firestoreService.createBooking(booking);
+  }
+
+  @override
+  Future<Map<String, dynamic>> checkBookingAvailability({
+    required String serviceId,
+    required double latitude,
+    required double longitude,
+    required DateTime appointmentDate,
+    required List<String> appointmentTimes,
+    String? preferredTechnicianId,
+  }) {
+    return _firestoreService.checkBookingAvailability(
+      serviceId: serviceId,
+      latitude: latitude,
+      longitude: longitude,
+      appointmentDate: appointmentDate,
+      appointmentTimes: appointmentTimes,
+      preferredTechnicianId: preferredTechnicianId,
+    );
   }
 
   @override
@@ -63,13 +96,46 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> dispatchBooking(String bookingId) {
-    return _firestoreService.dispatchBooking(bookingId);
+  Future<void> confirmBookingCompletion(String bookingId) {
+    return _firestoreService.confirmBookingCompletion(bookingId);
   }
 
   @override
-  Future<Map<String, dynamic>> acceptBookingOffer(String bookingId) {
-    return _firestoreService.acceptBookingOffer(bookingId);
+  Future<void> disputeBookingCompletion({
+    required String bookingId,
+    required String reason,
+  }) {
+    return _firestoreService.disputeBookingCompletion(
+      bookingId: bookingId,
+      reason: reason,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> dispatchBooking(
+    String bookingId, {
+    bool releasePreferredTechnicianFallback = false,
+  }) {
+    return _firestoreService.dispatchBooking(
+      bookingId,
+      releasePreferredTechnicianFallback: releasePreferredTechnicianFallback,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> acceptBookingOffer(
+    String bookingId, {
+    double? expectedEstimateNpr,
+  }) {
+    return _firestoreService.acceptBookingOffer(
+      bookingId,
+      expectedEstimateNpr: expectedEstimateNpr,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> declineBookingOffer(String bookingId) {
+    return _firestoreService.declineBookingOffer(bookingId);
   }
 
   @override
@@ -77,11 +143,26 @@ class BookingRepositoryImpl implements BookingRepository {
     required String bookingId,
     required String technicianId,
     required String reason,
+    DateTime? proposedDate,
+    String? proposedTime,
   }) {
     return _firestoreService.reportSchedulingConflict(
       bookingId: bookingId,
       technicianId: technicianId,
       reason: reason,
+      proposedDate: proposedDate,
+      proposedTime: proposedTime,
+    );
+  }
+
+  @override
+  Future<void> respondToSchedulingProposal({
+    required String bookingId,
+    required bool accept,
+  }) {
+    return _firestoreService.respondToSchedulingProposal(
+      bookingId: bookingId,
+      accept: accept,
     );
   }
 }

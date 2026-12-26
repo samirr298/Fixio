@@ -321,6 +321,23 @@ describe('service catalogue', () => {
       categoryId: 'home-repair',
       isActive: true,
     });
+
+    describe('pricing rules', () => {
+      it('keeps pricing configuration inaccessible to client SDKs', async () => {
+        await seed('pricing_rules/default', {
+          enabled: true,
+          travelFeePaisaPerKm: 100,
+        });
+
+        await assertFails(getDoc(doc(userDb('customer-1'), 'pricing_rules/default')));
+        await assertFails(
+          setDoc(doc(userDb('customer-1'), 'pricing_rules/default'), {
+            enabled: true,
+          }),
+        );
+        await assertFails(getDoc(doc(adminDb(), 'pricing_rules/default')));
+      });
+    });
     await seed('service_categories/home-repair', {
       title: 'Home Repair',
       icon: 'handyman',
@@ -487,12 +504,66 @@ describe('technician verification', () => {
       }),
     );
   });
+
+  it('allows valid self-service pricing updates and rejects invalid pricing', async () => {
+    await seedApprovedTechnician('pricing-tech');
+    const profile = doc(userDb('pricing-tech'), 'technicians/pricing-tech');
+
+    await assertSucceeds(
+      updateDoc(profile, {
+        hourlyRate: 1200,
+        calloutFee: 250,
+        serviceRates: { plumbing: 900, electrical: 1100 },
+      }),
+    );
+    await assertFails(updateDoc(profile, { hourlyRate: -1 }));
+    await assertFails(
+      updateDoc(profile, { serviceRates: { unknown_service: 100 } }),
+    );
+  });
 });
 
 describe('booking ownership and status rules', () => {
   it('allows a customer to create only a valid pending unassigned booking', async () => {
     await assertSucceeds(
       setDoc(doc(userDb('customer-1'), 'bookings/booking-own'), newBooking()),
+    );
+    await seed(
+      'users/customer-1/favourites/tech-1',
+      {
+        technicianId: 'tech-1',
+        addedAt: Timestamp.fromDate(new Date('2026-12-20T00:00:00Z')),
+      },
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(userDb('customer-1'), 'bookings/booking-preferred-technician'),
+        newBooking({ preferredTechnicianId: 'tech-1' }),
+      ),
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(userDb('customer-1'), 'bookings/booking-with-budget'),
+        newBooking({ customerBudgetPaisa: 125000 }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(userDb('customer-1'), 'bookings/booking-invalid-budget'),
+        newBooking({ customerBudgetPaisa: -100 }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(userDb('customer-1'), 'bookings/booking-unsaved-technician'),
+        newBooking({ preferredTechnicianId: 'tech-2' }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(userDb('customer-1'), 'bookings/booking-invalid-preference'),
+        newBooking({ preferredTechnicianId: 12 }),
+      ),
     );
     await assertFails(
       setDoc(
@@ -657,7 +728,7 @@ describe('booking ownership and status rules', () => {
     );
   });
 
-  it('allows approved assigned technicians only the essential status transitions', async () => {
+  it('requires the trusted API for assigned booking status transitions', async () => {
     await seedApprovedTechnician('tech-1');
     await seedApprovedTechnician('tech-2');
     await seed('technicians/tech-pending', {
@@ -693,13 +764,13 @@ describe('booking ownership and status rules', () => {
 
     const tech1 = userDb('tech-1');
     const ownBooking = doc(tech1, 'bookings/assigned-to-tech-1');
-    await assertSucceeds(
+    await assertFails(
       updateDoc(ownBooking, {
         status: 'accepted',
         updatedAt: serverTimestamp(),
       }),
     );
-    await assertSucceeds(
+    await assertFails(
       updateDoc(ownBooking, {
         status: 'completed',
         updatedAt: serverTimestamp(),
@@ -725,7 +796,7 @@ describe('booking ownership and status rules', () => {
     );
   });
 
-  it('allows cancellation and only unassigned rescheduling', async () => {
+  it('requires the trusted API for cancellation, rescheduling, and conflicts', async () => {
     await seed(
       'bookings/cancel-me',
       baseBooking({ offeredTechnicianIds: ['tech-1'] }),
@@ -744,7 +815,7 @@ describe('booking ownership and status rules', () => {
     await seed('bookings/foreign', baseBooking({ customerId: 'customer-2' }));
 
     const owner = userDb('customer-1');
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(owner, 'bookings/cancel-me'), {
         status: 'cancelled',
         cancellationReason: 'Schedule changed',
@@ -753,7 +824,7 @@ describe('booking ownership and status rules', () => {
         offeredTechnicianIds: [],
       }),
     );
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(owner, 'bookings/reschedule-me'), {
         status: 'rescheduled',
         appointmentDate: Timestamp.fromDate(
@@ -765,7 +836,7 @@ describe('booking ownership and status rules', () => {
         offeredTechnicianIds: [],
       }),
     );
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(owner, 'bookings/reschedule-me'), {
         appointmentDate: Timestamp.fromDate(
           new Date('2027-03-20T00:00:00Z'),
@@ -796,6 +867,17 @@ describe('booking ownership and status rules', () => {
         ),
         appointmentTime: '11:00 AM',
         updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(userDb('tech-1'), 'scheduling_conflicts/forged'), {
+        bookingId: 'assigned-reschedule',
+        technicianId: 'tech-1',
+        customerId: 'customer-1',
+        serviceTitle: 'Plumbing',
+        reason: 'I cannot make it.',
+        status: 'pending_customer_response',
+        createdAt: serverTimestamp(),
       }),
     );
   });
@@ -864,7 +946,7 @@ describe('slot reservation rules', () => {
     );
   });
 
-  it('allows missing reservation reads and cancellation without a reservation', async () => {
+  it('allows missing reservation reads but requires the trusted API to cancel', async () => {
     await seedApprovedTechnician();
     await seed(
       'bookings/without-slot',
@@ -878,7 +960,7 @@ describe('slot reservation rules', () => {
     const bookingRef = doc(db, 'bookings/without-slot');
     const missingSlotRef = doc(db, 'slot_reservations/missing-slot');
     await assertSucceeds(getDoc(missingSlotRef));
-    await assertSucceeds(
+    await assertFails(
       runTransaction(db, async (transaction) => {
         await transaction.get(bookingRef);
         const slot = await transaction.get(missingSlotRef);
@@ -893,7 +975,7 @@ describe('slot reservation rules', () => {
     );
   });
 
-  it('allows customer release only with a matching cancellation transaction', async () => {
+  it('denies client-side slot release even when booking cancellation is attempted', async () => {
     await seedApprovedTechnician();
     await seed(
       'bookings/to-cancel',
@@ -913,7 +995,7 @@ describe('slot reservation rules', () => {
     const db = userDb('customer-1');
     const bookingRef = doc(db, 'bookings/to-cancel');
     const slotRef = doc(db, 'slot_reservations/slot-cancel');
-    await assertSucceeds(
+    await assertFails(
       runTransaction(db, async (transaction) => {
         await transaction.get(bookingRef);
         await transaction.get(slotRef);
@@ -1036,6 +1118,60 @@ describe('emergency request rules', () => {
     );
   });
 
+  it('allows emergency creation both with and without a valid pricing quote', async () => {
+    await seed('pricing_quotes/quote-1', {
+      customerId: 'customer-1',
+      category: 'Burst Pipe / Flooding',
+      serviceId: 'plumbing',
+      latitude: 27.7,
+      longitude: 85.3,
+      status: 'available',
+      currency: 'NPR',
+      minimumPaisa: 50000,
+      maximumPaisa: 100000,
+      expiresAt: Timestamp.fromDate(
+        new Date(Date.now() + 60 * 60 * 1000),
+      ),
+    });
+
+    await assertSucceeds(
+      setDoc(
+        doc(userDb('customer-1'), 'emergency_requests/no-quote'),
+        newEmergency(),
+      ),
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(userDb('customer-1'), 'emergency_requests/with-quote'),
+        newEmergency({ pricingQuoteId: 'quote-1' }),
+      ),
+    );
+  });
+
+  it("rejects an emergency request linked to another customer's quote", async () => {
+    await seed('pricing_quotes/quote-foreign', {
+      customerId: 'customer-2',
+      category: 'Burst Pipe / Flooding',
+      serviceId: 'plumbing',
+      latitude: 27.7,
+      longitude: 85.3,
+      status: 'available',
+      currency: 'NPR',
+      minimumPaisa: 50000,
+      maximumPaisa: 100000,
+      expiresAt: Timestamp.fromDate(
+        new Date(Date.now() + 60 * 60 * 1000),
+      ),
+    });
+
+    await assertFails(
+      setDoc(
+        doc(userDb('customer-1'), 'emergency_requests/foreign-quote'),
+        newEmergency({ pricingQuoteId: 'quote-foreign' }),
+      ),
+    );
+  });
+
   it('rejects customer-supplied trusted estimates on emergency creation', async () => {
     await assertFails(
       setDoc(
@@ -1054,7 +1190,7 @@ describe('emergency request rules', () => {
     );
   });
 
-  it('allows customer cancellation only before assignment', async () => {
+  it('requires the trusted API for emergency cancellation', async () => {
     await seed('emergency_requests/cancellable', baseEmergency());
     await seed(
       'emergency_requests/assigned',
@@ -1064,7 +1200,7 @@ describe('emergency request rules', () => {
       }),
     );
 
-    await assertSucceeds(
+    await assertFails(
       updateDoc(
         doc(userDb('customer-1'), 'emergency_requests/cancellable'),
         {
@@ -1377,5 +1513,254 @@ describe('emergency request rules', () => {
         ),
       );
     }
+  });
+});
+
+describe('emergency ratings', () => {
+  it('denies client review writes so aggregates can only be updated by the trusted API', async () => {
+    await seedApprovedTechnician();
+    await seed(
+      'emergency_requests/review-1',
+      baseEmergency({
+        status: 'completed',
+        assignedTechnicianId: 'tech-1',
+      }),
+    );
+    const customer = userDb('customer-1');
+    const requestRef = doc(customer, 'emergency_requests/review-1');
+    const ratingRef = doc(customer, 'ratings/review-1');
+
+    await assertFails(
+      runTransaction(customer, async (transaction) => {
+        await transaction.get(requestRef);
+        transaction.set(ratingRef, {
+          requestId: 'review-1',
+          customerId: 'customer-1',
+          technicianId: 'tech-1',
+          stars: 5,
+          compliments: ['Professional'],
+          reviewText: 'Arrived promptly.',
+          tipAmount: 0,
+          moderationStatus: 'pending',
+          visibility: 'private',
+          createdAt: serverTimestamp(),
+        });
+        transaction.update(requestRef, {
+          isRated: true,
+          rating: 5,
+          updatedAt: serverTimestamp(),
+        });
+      }),
+    );
+    await assertFails(getDoc(ratingRef));
+    await assertSucceeds(getDoc(doc(adminDb(), 'ratings/review-1')));
+    await assertFails(
+      setDoc(ratingRef, {
+        requestId: 'review-1',
+        customerId: 'customer-1',
+        technicianId: 'tech-1',
+        stars: 1,
+        compliments: [],
+        reviewText: 'Changed review',
+        tipAmount: 0,
+        moderationStatus: 'pending',
+        visibility: 'private',
+        createdAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(requestRef, {
+        isRated: true,
+        rating: 5,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it('denies direct review creation for invalid and non-completed jobs', async () => {
+    await seedApprovedTechnician();
+    await seed(
+      'emergency_requests/not-complete',
+      baseEmergency({
+        status: 'in_progress',
+        assignedTechnicianId: 'tech-1',
+      }),
+    );
+    const customer = userDb('customer-1');
+    await assertFails(
+      setDoc(doc(customer, 'ratings/not-complete'), {
+        requestId: 'not-complete',
+        customerId: 'customer-1',
+        technicianId: 'tech-1',
+        stars: 7,
+        compliments: [],
+        reviewText: '',
+        tipAmount: 0,
+        moderationStatus: 'pending',
+        visibility: 'private',
+        createdAt: serverTimestamp(),
+      }),
+    );
+  });
+});
+
+describe('emergency escalations', () => {
+  it('records an eligible customer escalation and denies forged queue entries', async () => {
+    await seed(
+      'emergency_requests/escalate-1',
+      baseEmergency({ status: 'pending' }),
+    );
+    const customer = userDb('customer-1');
+    const requestRef = doc(customer, 'emergency_requests/escalate-1');
+    const escalationRef = doc(customer, 'escalations/escalation-1');
+
+    await assertSucceeds(
+      runTransaction(customer, async (transaction) => {
+        await transaction.get(requestRef);
+        transaction.update(requestRef, {
+          escalationId: 'escalation-1',
+          escalationStatus: 'open',
+          escalationReason: 'Delayed',
+          escalationResolution: 'Please contact me',
+          escalationNotes: '',
+          escalatedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        transaction.set(escalationRef, {
+          requestId: 'escalate-1',
+          customerId: 'customer-1',
+          technicianId: null,
+          requestStatus: 'pending',
+          reason: 'Delayed',
+          requestedNextStep: 'Please contact me',
+          notes: '',
+          queue: 'emergency_support',
+          status: 'open',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }),
+    );
+    await assertFails(getDoc(escalationRef));
+    await assertSucceeds(
+      getDoc(doc(adminDb(), 'escalations/escalation-1')),
+    );
+
+    await assertFails(
+      setDoc(doc(customer, 'escalations/forged'), {
+        requestId: 'escalate-1',
+        customerId: 'customer-1',
+        technicianId: null,
+        requestStatus: 'pending',
+        reason: 'Forged',
+        requestedNextStep: 'None',
+        notes: '',
+        queue: 'emergency_support',
+        status: 'open',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+});
+
+describe('additional charge requests', () => {
+  it('lets participants read charges but requires the trusted API for writes', async () => {
+    await seed(
+      'bookings/charge-job',
+      baseBooking({
+        status: 'in_progress',
+        assignedTechnicianId: 'tech-1',
+        estimatedTotalPaisa: 120000,
+      }),
+    );
+    const charge = {
+      id: 'charge-1',
+      bookingId: 'charge-job',
+      emergencyRequestId: null,
+      customerId: 'customer-1',
+      technicianId: 'tech-1',
+      technicianName: 'Approved Technician',
+      description: 'Replace damaged connector.',
+      category: 'Parts & Materials',
+      reason: 'The existing connector is cracked.',
+      labourCostPaisa: 20000,
+      materialCostPaisa: 30000,
+      otherCostPaisa: 0,
+      totalAmountPaisa: 50000,
+      originalBookingAmountPaisa: 120000,
+      currency: 'NPR',
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      respondedAt: null,
+      respondedBy: null,
+    };
+    await seed('additional_charge_requests/charge-1', charge);
+
+    await assertFails(
+      setDoc(
+        doc(userDb('tech-1'), 'additional_charge_requests/charge-2'),
+        { ...charge, id: 'charge-2' },
+      ),
+    );
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(userDb('tech-1'), 'additional_charge_requests'),
+          where('technicianId', '==', 'tech-1'),
+        ),
+      ),
+    );
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(userDb('customer-1'), 'additional_charge_requests'),
+          where('customerId', '==', 'customer-1'),
+        ),
+      ),
+    );
+    await assertFails(
+      getDoc(
+        doc(
+          userDb('customer-2'),
+          'additional_charge_requests/charge-1',
+        ),
+      ),
+    );
+    const customerCharge = doc(
+      userDb('customer-1'),
+      'additional_charge_requests/charge-1',
+    );
+    await assertFails(
+      updateDoc(customerCharge, {
+        status: 'approved',
+        updatedAt: serverTimestamp(),
+        respondedAt: serverTimestamp(),
+        respondedBy: 'customer-1',
+      }),
+    );
+    await assertFails(
+      updateDoc(
+        doc(userDb('tech-1'), 'additional_charge_requests/charge-1'),
+        { status: 'cancelled', updatedAt: serverTimestamp() },
+      ),
+    );
+    await assertFails(
+      updateDoc(customerCharge, { totalAmountPaisa: 999 }),
+    );
+  });
+
+  it('denies customers and unrelated users access to a charge', async () => {
+    await seed('additional_charge_requests/charge-1', {
+      customerId: 'customer-1',
+      technicianId: 'tech-1',
+      status: 'pending',
+    });
+    await assertFails(
+      getDoc(
+        doc(userDb('customer-2'), 'additional_charge_requests/charge-1'),
+      ),
+    );
   });
 });

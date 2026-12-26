@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../model/booking_model.dart';
+import '../model/scheduling_conflict_model.dart';
 import '../repository/booking_repository.dart';
 import '../services/fixio_api_client.dart';
 
@@ -15,6 +16,18 @@ class BookingViewModel extends ChangeNotifier {
 
   Stream<List<BookingModel>> watchCustomerBookings(String customerId) {
     return bookingRepository.watchCustomerBookings(customerId);
+  }
+
+  Stream<List<SchedulingConflictModel>> watchSchedulingConflicts(
+    String bookingId, {
+    required String participantId,
+    required bool isTechnician,
+  }) {
+    return bookingRepository.watchSchedulingConflicts(
+      bookingId,
+      participantId: participantId,
+      isTechnician: isTechnician,
+    );
   }
 
   Stream<List<BookingModel>> watchAssignedBookings(String technicianId) {
@@ -32,12 +45,18 @@ class BookingViewModel extends ChangeNotifier {
     return bookingRepository.watchBookingOffers(technicianId);
   }
 
-  Future<String?> dispatchBooking(String bookingId) async {
+  Future<String?> dispatchBooking(
+    String bookingId, {
+    bool releasePreferredTechnicianFallback = false,
+  }) async {
     errorMessage = null;
     isLoading = true;
     notifyListeners();
     try {
-      final result = await bookingRepository.dispatchBooking(bookingId);
+      final result = await bookingRepository.dispatchBooking(
+        bookingId,
+        releasePreferredTechnicianFallback: releasePreferredTechnicianFallback,
+      );
       return result['status'] is String ? result['status'] as String : null;
     } catch (error) {
       errorMessage = error is FixioApiException
@@ -51,18 +70,43 @@ class BookingViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> acceptBookingOffer(String bookingId) async {
+  Future<bool> acceptBookingOffer(
+    String bookingId, {
+    double? expectedEstimateNpr,
+  }) async {
     errorMessage = null;
     isLoading = true;
     notifyListeners();
     try {
-      final result = await bookingRepository.acceptBookingOffer(bookingId);
+      final result = await bookingRepository.acceptBookingOffer(
+        bookingId,
+        expectedEstimateNpr: expectedEstimateNpr,
+      );
       return result['status'] == 'accepted';
     } catch (error) {
       errorMessage = error is FixioApiException
           ? error.message
           : error.toString();
       debugPrint('ACCEPT BOOKING OFFER VM ERROR: $error');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> declineBookingOffer(String bookingId) async {
+    errorMessage = null;
+    isLoading = true;
+    notifyListeners();
+    try {
+      final result = await bookingRepository.declineBookingOffer(bookingId);
+      return result['status'] == 'declined';
+    } catch (error) {
+      errorMessage = error is FixioApiException
+          ? error.message
+          : error.toString();
+      debugPrint('DECLINE BOOKING OFFER VM ERROR: $error');
       return false;
     } finally {
       isLoading = false;
@@ -96,6 +140,33 @@ class BookingViewModel extends ChangeNotifier {
     } finally {
       isLoading = false;
       notifyListeners();
+    }
+  }
+
+  Future<Map<String, dynamic>?> checkBookingAvailability({
+    required String serviceId,
+    required double latitude,
+    required double longitude,
+    required DateTime appointmentDate,
+    required List<String> appointmentTimes,
+    String? preferredTechnicianId,
+  }) async {
+    errorMessage = null;
+    try {
+      return await bookingRepository.checkBookingAvailability(
+        serviceId: serviceId,
+        latitude: latitude,
+        longitude: longitude,
+        appointmentDate: appointmentDate,
+        appointmentTimes: appointmentTimes,
+        preferredTechnicianId: preferredTechnicianId,
+      );
+    } catch (error) {
+      errorMessage = error is FixioApiException
+          ? error.message
+          : error.toString();
+      debugPrint('CHECK BOOKING AVAILABILITY VM ERROR: $error');
+      return null;
     }
   }
 
@@ -213,7 +284,7 @@ class BookingViewModel extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    if (status != 'accepted' && status != 'completed') {
+    if (!{'accepted', 'in_progress', 'completed'}.contains(status)) {
       errorMessage = 'Choose a valid assigned-job action.';
       notifyListeners();
       return false;
@@ -235,10 +306,71 @@ class BookingViewModel extends ChangeNotifier {
     }
   }
 
+  Future<bool> confirmBookingCompletion(String bookingId) async {
+    errorMessage = null;
+    if (bookingId.trim().isEmpty) {
+      errorMessage = 'A booking ID is required.';
+      notifyListeners();
+      return false;
+    }
+    isLoading = true;
+    notifyListeners();
+    try {
+      await bookingRepository.confirmBookingCompletion(bookingId);
+      return true;
+    } catch (error) {
+      errorMessage = error is FixioApiException
+          ? error.message
+          : error.toString().replaceAll('Exception: ', '');
+      debugPrint('CONFIRM BOOKING COMPLETION VM ERROR: $error');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> disputeBookingCompletion({
+    required String bookingId,
+    required String reason,
+  }) async {
+    errorMessage = null;
+    if (bookingId.trim().isEmpty) {
+      errorMessage = 'A booking ID is required.';
+      notifyListeners();
+      return false;
+    }
+    if (reason.trim().length < 10 || reason.trim().length > 1000) {
+      errorMessage = 'Describe the problem in 10 to 1,000 characters.';
+      notifyListeners();
+      return false;
+    }
+    isLoading = true;
+    notifyListeners();
+    try {
+      await bookingRepository.disputeBookingCompletion(
+        bookingId: bookingId,
+        reason: reason.trim(),
+      );
+      return true;
+    } catch (error) {
+      errorMessage = error is FixioApiException
+          ? error.message
+          : error.toString().replaceAll('Exception: ', '');
+      debugPrint('DISPUTE BOOKING COMPLETION VM ERROR: $error');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> reportSchedulingConflict({
     required String bookingId,
     required String technicianId,
     required String reason,
+    DateTime? proposedDate,
+    String? proposedTime,
   }) async {
     errorMessage = null;
     isLoading = true;
@@ -248,6 +380,8 @@ class BookingViewModel extends ChangeNotifier {
         bookingId: bookingId,
         technicianId: technicianId,
         reason: reason,
+        proposedDate: proposedDate,
+        proposedTime: proposedTime,
       );
       return true;
     } catch (error) {
@@ -255,6 +389,36 @@ class BookingViewModel extends ChangeNotifier {
           ? error.message
           : error.toString().replaceAll('Exception: ', '');
       debugPrint('REPORT SCHEDULING CONFLICT VM ERROR: $error');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> respondToSchedulingProposal({
+    required String bookingId,
+    required bool accept,
+  }) async {
+    errorMessage = null;
+    if (bookingId.trim().isEmpty) {
+      errorMessage = 'A booking ID is required.';
+      notifyListeners();
+      return false;
+    }
+    isLoading = true;
+    notifyListeners();
+    try {
+      await bookingRepository.respondToSchedulingProposal(
+        bookingId: bookingId,
+        accept: accept,
+      );
+      return true;
+    } catch (error) {
+      errorMessage = error is FixioApiException
+          ? error.message
+          : error.toString().replaceAll('Exception: ', '');
+      debugPrint('RESPOND TO SCHEDULING PROPOSAL VM ERROR: $error');
       return false;
     } finally {
       isLoading = false;
