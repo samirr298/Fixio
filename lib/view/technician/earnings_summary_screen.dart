@@ -170,7 +170,58 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                 ),
               ),
 
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
+
+              // AC3: Electronic payment lock notice or Cash confirmation button
+              if (record.isElectronicPayment) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                  ),
+                  child: Row(
+                    children: const [
+                      Icon(Icons.lock_outline, color: Color(0xFF64748B), size: 18),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Verified via Electronic Payment Gateway. Status cannot be manually modified.',
+                          style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ] else if (record.canConfirmCash) ...[
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _showConfirmCashDialog(record);
+                    },
+                    icon: const Icon(Icons.price_check, color: Colors.white),
+                    label: const Text(
+                      'Confirm Cash Payment Received',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF059669),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
 
               SizedBox(
                 width: double.infinity,
@@ -869,9 +920,66 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
     );
   }
 
+  void _showConfirmCashDialog(EarningsRecordModel record) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: const [
+            Icon(Icons.price_check, color: Color(0xFF059669), size: 26),
+            SizedBox(width: 8),
+            Text('Confirm Cash Payment'),
+          ],
+        ),
+        content: Text(
+          'Confirm that you received Rs. ${record.grossAmount.toStringAsFixed(0)} cash payment for Booking #${record.bookingId} (${record.serviceTitle})?',
+          style: const TextStyle(fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              final uid = _resolvedUid;
+              final vm = context.read<EarningsViewModel>();
+              final success = await vm.confirmCashPayment(
+                paymentId: record.id,
+                technicianId: uid,
+              );
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    success
+                        ? 'Cash payment confirmed successfully!'
+                        : (vm.errorMessage ?? 'Failed to confirm cash payment.'),
+                  ),
+                  backgroundColor:
+                      success ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF059669),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Confirm Cash Received'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStatusPill(String status) {
     Color bg = _getStatusBgColor(status);
     Color fg = _getStatusColor(status);
+    final displayLabel = status.toLowerCase() == 'cash_confirmed'
+        ? 'CASH CONFIRMED'
+        : status.toUpperCase();
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -880,8 +988,12 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        status.toUpperCase(),
-        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: fg),
+        displayLabel,
+        style: TextStyle(
+          fontSize: 9.5,
+          fontWeight: FontWeight.bold,
+          color: fg,
+        ),
       ),
     );
   }
@@ -889,7 +1001,10 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
   Color _getStatusColor(String status) {
     switch (status.toLowerCase()) {
       case 'completed':
+      case 'paid':
         return const Color(0xFF16A34A);
+      case 'cash_confirmed':
+        return const Color(0xFF059669);
       case 'pending':
         return const Color(0xFFD97706);
       case 'refunded':
@@ -903,7 +1018,10 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
   Color _getStatusBgColor(String status) {
     switch (status.toLowerCase()) {
       case 'completed':
+      case 'paid':
         return const Color(0xFFF0FDF4);
+      case 'cash_confirmed':
+        return const Color(0xFFECFDF5);
       case 'pending':
         return const Color(0xFFFFFBEB);
       case 'refunded':
@@ -917,7 +1035,10 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
   IconData _getStatusIcon(String status) {
     switch (status.toLowerCase()) {
       case 'completed':
+      case 'paid':
         return Icons.check_circle_outline_rounded;
+      case 'cash_confirmed':
+        return Icons.price_check_rounded;
       case 'pending':
         return Icons.hourglass_top_rounded;
       case 'refunded':

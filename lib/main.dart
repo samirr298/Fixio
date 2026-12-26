@@ -48,8 +48,8 @@ final Set<String> fixioPushInitializedUsers = {};
 
 @pragma('vm:entry-point')
 Future<void> fixioFirebaseMessagingBackgroundHandler(
-  RemoteMessage message,
-) async {}
+    RemoteMessage message,
+    ) async {}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -86,73 +86,73 @@ void main() async {
       value: appearance,
       child: MultiProvider(
         providers: [
-        Provider<FixioApiClient>(
-          create: (_) => FixioApiClient(),
-          dispose: (_, apiClient) => apiClient.close(),
-        ),
-        Provider<UserRepository>(
-          create: (_) => UserRepositoryImpl(FirestoreService()),
-        ),
-        Provider<BookingRepository>(
-          create: (_) => BookingRepositoryImpl(BookingFirestoreService()),
-        ),
-        Provider<EmergencyRepository>(
-          create: (context) => EmergencyRepositoryImpl(
-            EmergencyFirestoreService(
-              apiClient: context.read<FixioApiClient>(),
+          Provider<FixioApiClient>(
+            create: (_) => FixioApiClient(),
+            dispose: (_, apiClient) => apiClient.close(),
+          ),
+          Provider<UserRepository>(
+            create: (_) => UserRepositoryImpl(FirestoreService()),
+          ),
+          Provider<BookingRepository>(
+            create: (_) => BookingRepositoryImpl(BookingFirestoreService()),
+          ),
+          Provider<EmergencyRepository>(
+            create: (context) => EmergencyRepositoryImpl(
+              EmergencyFirestoreService(
+                apiClient: context.read<FixioApiClient>(),
+              ),
             ),
           ),
-        ),
-        Provider<FavouriteRepository>(
-          create: (context) => FavouriteRepositoryImpl(
-            FavouriteFirestoreService(
+          Provider<FavouriteRepository>(
+            create: (context) => FavouriteRepositoryImpl(
+              FavouriteFirestoreService(
+                profileFunctionsService: TechnicianProfileFunctionsService(
+                  apiClient: context.read<FixioApiClient>(),
+                ),
+              ),
+            ),
+          ),
+          Provider<ServiceRepository>(
+            create: (_) => ServiceRepositoryImpl(ServiceFirestoreService()),
+          ),
+          Provider<AuthViewModel>(
+            create: (context) =>
+                AuthViewModel(userRepository: context.read<UserRepository>()),
+          ),
+          ChangeNotifierProvider<CategoryViewModel>(
+            create: (_) => CategoryViewModel()..loadCategories(),
+          ),
+          Provider<TechnicianRepository>(
+            create: (context) => TechnicianRepositoryImpl(
+              TechnicianFirestoreService(),
               profileFunctionsService: TechnicianProfileFunctionsService(
                 apiClient: context.read<FixioApiClient>(),
               ),
             ),
           ),
-        ),
-        Provider<ServiceRepository>(
-          create: (_) => ServiceRepositoryImpl(ServiceFirestoreService()),
-        ),
-        Provider<AuthViewModel>(
-          create: (context) =>
-              AuthViewModel(userRepository: context.read<UserRepository>()),
-        ),
-        ChangeNotifierProvider<CategoryViewModel>(
-          create: (_) => CategoryViewModel()..loadCategories(),
-        ),
-        Provider<TechnicianRepository>(
-          create: (context) => TechnicianRepositoryImpl(
-            TechnicianFirestoreService(),
-            profileFunctionsService: TechnicianProfileFunctionsService(
-              apiClient: context.read<FixioApiClient>(),
+          ChangeNotifierProvider<TechnicianViewModel>(
+            create: (context) => TechnicianViewModel(
+              technicianRepository: context.read<TechnicianRepository>(),
             ),
           ),
-        ),
-        ChangeNotifierProvider<TechnicianViewModel>(
-          create: (context) => TechnicianViewModel(
-            technicianRepository: context.read<TechnicianRepository>(),
+          ChangeNotifierProvider<BookingViewModel>(
+            create: (context) => BookingViewModel(
+              bookingRepository: context.read<BookingRepository>(),
+            ),
           ),
-        ),
-        ChangeNotifierProvider<BookingViewModel>(
-          create: (context) => BookingViewModel(
-            bookingRepository: context.read<BookingRepository>(),
+          ChangeNotifierProvider<EmergencyViewModel>(
+            create: (context) => EmergencyViewModel(
+              emergencyRepository: context.read<EmergencyRepository>(),
+            ),
           ),
-        ),
-        ChangeNotifierProvider<EmergencyViewModel>(
-          create: (context) => EmergencyViewModel(
-            emergencyRepository: context.read<EmergencyRepository>(),
+          ChangeNotifierProvider<FavouriteViewModel>(
+            create: (context) => FavouriteViewModel(
+              favouriteRepository: context.read<FavouriteRepository>(),
+            ),
           ),
-        ),
-        ChangeNotifierProvider<FavouriteViewModel>(
-          create: (context) => FavouriteViewModel(
-            favouriteRepository: context.read<FavouriteRepository>(),
+          ChangeNotifierProvider<EarningsViewModel>(
+            create: (_) => EarningsViewModel(),
           ),
-        ),
-        ChangeNotifierProvider<EarningsViewModel>(
-          create: (_) => EarningsViewModel(),
-        ),
         ],
         child: const MyApp(),
       ),
