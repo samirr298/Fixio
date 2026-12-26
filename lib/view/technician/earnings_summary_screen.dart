@@ -6,6 +6,7 @@ import '../../model/earnings_record_model.dart';
 import '../../model/user_model.dart';
 import '../../viewmodel/auth_viewmodel.dart';
 import '../../viewmodel/earnings_viewmodel.dart';
+import 'request_withdrawal_screen.dart';
 
 class EarningsSummaryScreen extends StatefulWidget {
   final UserModel? user;
@@ -322,6 +323,18 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
               ],
             ),
             actions: [
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => RequestWithdrawalScreen(user: widget.user),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.outbox_rounded, size: 16, color: Color(0xFF0066FF)),
+                label: const Text('Withdraw', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0066FF))),
+              ),
               IconButton(
                 icon: const Icon(
                   Icons.refresh_rounded,
