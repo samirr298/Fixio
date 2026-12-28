@@ -68,9 +68,15 @@ function baseAmountPaisa(job, jobType) {
     jobType === 'emergency' ? 'estimatedCostPaisa' : 'estimatedTotalPaisa';
   const nprField =
     jobType === 'emergency' ? 'estimatedCostNpr' : 'estimatedTotalNpr';
-  const paisa = job[paisaField];
+  const paisa =
+    jobType === 'booking'
+      ? job.confirmedLabourPricePaisa ?? job[paisaField]
+      : job[paisaField];
   if (Number.isSafeInteger(paisa) && paisa >= 0) return paisa;
-  const npr = job[nprField];
+  const npr =
+    jobType === 'booking'
+      ? job.confirmedLabourPrice ?? job[nprField]
+      : job[nprField];
   if (typeof npr !== 'number' || !Number.isFinite(npr) || npr < 0) {
     return null;
   }
@@ -255,6 +261,16 @@ export async function createAdditionalChargeRequest({
       throw new AdditionalChargeError(
         'failed-precondition',
         'Additional charges can only be requested for an active job.',
+      );
+    }
+    if (
+      jobType === 'booking' &&
+      String(job.problemId ?? '').endsWith('_other') &&
+      job.pricingStatus !== 'confirmed'
+    ) {
+      throw new AdditionalChargeError(
+        'failed-precondition',
+        'Additional charge requests require an approved labour quotation.',
       );
     }
     if (

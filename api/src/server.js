@@ -11,6 +11,8 @@ import { createBookingsRouter } from './routes/bookings.js';
 import { createAdditionalChargesRouter } from './routes/additional_charges.js';
 import { createEmergencyRouter } from './routes/emergency.js';
 import { createTechniciansRouter } from './routes/technicians.js';
+import { createLabourQuotationsRouter } from './routes/labour_quotations.js';
+import { createCloudinaryRouter } from './routes/cloudinary.js';
 
 const JSON_BODY_LIMIT = '32kb';
 const ALLOWED_METHODS = ['GET', 'POST', 'OPTIONS'];
@@ -122,6 +124,11 @@ export function createApp({
   db,
   fieldValue = FieldValue,
   messaging,
+  cloudinaryConfig = {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME,
+    apiKey: process.env.CLOUDINARY_API_KEY,
+    apiSecret: process.env.CLOUDINARY_API_SECRET,
+  },
 } = {}) {
   if (!Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
     throw new Error('An explicit CORS origin allowlist is required.');
@@ -156,6 +163,16 @@ export function createApp({
     '/api/emergency',
     authenticate,
     createEmergencyRouter({ db, fieldValue, messaging }),
+  );
+  app.use(
+    '/api/cloudinary',
+    authenticate,
+    createCloudinaryRouter({ config: cloudinaryConfig }),
+  );
+  app.use(
+    '/api/bookings',
+    authenticate,
+    createLabourQuotationsRouter({ db, fieldValue }),
   );
   app.use(
     '/api/bookings',
@@ -206,6 +223,11 @@ export async function startServer({
     allowedOrigins,
     db,
     messaging,
+    cloudinaryConfig: {
+      cloudName: env.CLOUDINARY_CLOUD_NAME,
+      apiKey: env.CLOUDINARY_API_KEY,
+      apiSecret: env.CLOUDINARY_API_SECRET,
+    },
     verifyIdToken: (token, checkRevoked) =>
       auth.verifyIdToken(token, checkRevoked),
   });

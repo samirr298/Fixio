@@ -82,7 +82,8 @@ export async function listBookingOffers({ db, uid }) {
       delete booking.preferredTechnicianId;
       delete booking.preferredTechnicianStatus;
       delete booking.preferredTechnicianFallbackReleased;
-      const pricingSnapshot = bookingPricingSnapshot({
+      const needsInspection = needsInspectionQuotation(booking);
+      const pricingSnapshot = needsInspection ? null : bookingPricingSnapshot({
         booking,
         technician,
         rules: pricingRules,
@@ -93,21 +94,27 @@ export async function listBookingOffers({ db, uid }) {
           technician.longitude,
         ),
       });
-      const estimate = pricingSnapshot == null
-        ? estimateBookingPrice(booking, technician, pricingRules)
-        : {
+      const estimate = needsInspection
+        ? { amount: null, basis: null }
+        : pricingSnapshot == null
+          ? estimateBookingPrice(booking, technician, pricingRules)
+          : {
             amount: pricingSnapshot.totalNpr,
             basis: pricingSnapshot.basis,
           };
       return {
         ...booking,
         id: document.id,
-        estimatedTotalNpr: pricingSnapshot?.totalNpr ?? estimate.amount,
-        estimatedTotalPaisa:
-          pricingSnapshot?.totalPaisa ?? booking.estimatedTotalPaisa ?? null,
+        estimatedTotalNpr: needsInspection
+          ? null
+          : pricingSnapshot?.totalNpr ?? estimate.amount,
+        estimatedTotalPaisa: needsInspection
+          ? null
+          : pricingSnapshot?.totalPaisa ?? booking.estimatedTotalPaisa ?? null,
         estimatedCostBasis: estimate.basis,
-        pricingSnapshot:
-          pricingSnapshot ?? booking.pricingSnapshot ?? null,
+        pricingSnapshot: needsInspection
+          ? null
+          : pricingSnapshot ?? booking.pricingSnapshot ?? null,
       };
     })
     .filter(
@@ -127,6 +134,10 @@ function validDocumentId(id) {
     id.length <= 128 &&
     !id.includes('/')
   );
+}
+
+function needsInspectionQuotation(booking) {
+  return String(booking.problemId ?? '').endsWith('_other');
 }
 
 function appointmentDateOf(value) {
@@ -841,7 +852,8 @@ export async function acceptRegularBooking({
         'Your approval, service, availability, coverage, or working hours no longer match this booking.',
       );
     }
-    const pricingSnapshot = bookingPricingSnapshot({
+    const needsInspection = needsInspectionQuotation(booking);
+    const pricingSnapshot = needsInspection ? null : bookingPricingSnapshot({
       booking,
       technician,
       rules: pricingRules,
@@ -852,9 +864,11 @@ export async function acceptRegularBooking({
         technician.longitude,
       ),
     });
-    const estimate = pricingSnapshot == null
-      ? estimateBookingPrice(booking, technician, pricingRules)
-      : {
+    const estimate = needsInspection
+      ? { amount: null, basis: null }
+      : pricingSnapshot == null
+        ? estimateBookingPrice(booking, technician, pricingRules)
+        : {
           amount: pricingSnapshot.totalNpr,
           basis: pricingSnapshot.basis,
         };
@@ -917,11 +931,14 @@ export async function acceptRegularBooking({
       preferredTechnicianId: null,
       preferredTechnicianStatus: null,
       preferredTechnicianFallbackReleased: false,
-      estimatedTotalNpr: pricingSnapshot?.totalNpr ?? estimate.amount,
-      estimatedTotalPaisa:
-        pricingSnapshot?.totalPaisa ?? booking.estimatedTotalPaisa ?? null,
+      estimatedTotalNpr: needsInspection
+        ? null
+        : pricingSnapshot?.totalNpr ?? estimate.amount,
+      estimatedTotalPaisa: needsInspection
+        ? null
+        : pricingSnapshot?.totalPaisa ?? booking.estimatedTotalPaisa ?? null,
       estimatedCostBasis: estimate.basis,
-      ...(pricingSnapshot == null ? {} : { pricingSnapshot }),
+      ...(needsInspection || pricingSnapshot == null ? {} : { pricingSnapshot }),
       acceptedAt: fieldValue.serverTimestamp(),
       updatedAt: fieldValue.serverTimestamp(),
     });
@@ -1881,6 +1898,15 @@ export async function startRegularBooking({
         'Only the assigned technician can start an accepted booking.',
       );
     }
+    if (
+      String(booking.problemId ?? '').endsWith('_other') &&
+      booking.pricingStatus !== 'confirmed'
+    ) {
+      throw new BookingDispatchError(
+        'failed-precondition',
+        'The customer must approve the labour quotation before work can start.',
+      );
+    }
     const technicianSnapshot = await transaction.get(
       db.collection('technicians').doc(uid),
     );
@@ -2098,8 +2124,9 @@ export async function confirmRegularBookingCompletion({
       jobType: 'booking',
       technicianId: booking.assignedTechnicianId,
       serviceTitle: booking.serviceTitle || booking.serviceName || 'Service booking',
-      baseAmount: booking.estimatedTotalNpr,
-      baseAmountPaisa: booking.estimatedTotalPaisa,
+      baseAmount: booking.confirmedLabourPrice ?? booking.estimatedTotalNpr,
+      baseAmountPaisa:
+        booking.confirmedLabourPricePaisa ?? booking.estimatedTotalPaisa,
     });
     transaction.update(bookingRef, {
       status: 'completed',
