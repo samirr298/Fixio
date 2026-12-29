@@ -3,16 +3,25 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../model/booking_model.dart';
+import '../../model/service_problem_model.dart';
+import '../../services/cloudinary_upload_service.dart';
+import '../../services/fixio_api_client.dart';
 import '../../services/firestore_service.dart';
 import '../../viewmodel/booking_viewmodel.dart';
 
 class ScheduleEstimateScreen extends StatefulWidget {
   final BookingDraft draft;
+  final List<XFile> problemPhotos;
 
-  const ScheduleEstimateScreen({super.key, required this.draft});
+  const ScheduleEstimateScreen({
+    super.key,
+    required this.draft,
+    this.problemPhotos = const [],
+  });
 
   @override
   State<ScheduleEstimateScreen> createState() => _ScheduleEstimateScreenState();
@@ -28,6 +37,10 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
   Map<String, String> _unavailableReasons = {};
   Map<String, Map<String, dynamic>> _pricingEstimatesByTime = {};
   String? _availabilityMessage;
+  ServiceProblem? _selectedProblem;
+  LabourEstimate? _labourEstimate;
+  bool _isLoadingLabourEstimate = false;
+  double? _photoUploadProgress;
 
   static const List<String> timeSlots = [
     '09:00 AM',
@@ -84,6 +97,42 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
       _isCheckingAvailability = true;
     });
     unawaited(_loadAvailability(index));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.draft.problemId != null &&
+        !widget.draft.problemId!.endsWith('_other')) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadLabourEstimate();
+      });
+    }
+  }
+
+  Future<void> _loadLabourEstimate() async {
+    if (mounted) setState(() => _isLoadingLabourEstimate = true);
+    try {
+      final bookingViewModel = context.read<BookingViewModel>();
+      final problems = await bookingViewModel.getServiceProblems(
+        widget.draft.serviceId,
+      );
+      final problem = problems
+          .where((item) => item.id == widget.draft.problemId)
+          .firstOrNull;
+      final estimate = problem == null
+          ? null
+          : await bookingViewModel.getLabourEstimate(problem);
+      if (!mounted) return;
+      setState(() {
+        _selectedProblem = problem;
+        _labourEstimate = estimate;
+      });
+    } catch (error) {
+      debugPrint('LOAD LABOUR ESTIMATE ERROR: $error');
+    } finally {
+      if (mounted) setState(() => _isLoadingLabourEstimate = false);
+    }
   }
 
   Future<void> _loadAvailability(int dateIndex) async {
@@ -148,6 +197,7 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
   }
 
   Future<void> _handleContinueToReview() async {
+    final apiClient = context.read<FixioApiClient>();
     if (selectedDateIndex == null || selectedTimeIndex == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -218,6 +268,18 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
           .collection('bookings')
           .doc()
           .id;
+      final uploader = CloudinaryUploadService(apiClient: apiClient);
+      late final List<String> photoUrls;
+      try {
+        photoUrls = await uploader.uploadImages(
+          widget.problemPhotos,
+          onProgress: (progress) {
+            if (mounted) setState(() => _photoUploadProgress = progress);
+          },
+        );
+      } finally {
+        uploader.close();
+      }
       final newBooking = widget.draft.toBooking(
         id: bookingId,
         customerId: currentUser.uid,
@@ -226,6 +288,9 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
         appointmentDate: chosenDate,
         appointmentTime: chosenTime,
         createdAt: DateTime.now(),
+        photoUrls: photoUrls,
+        estimatedMinPrice: _labourEstimate?.minimumNpr,
+        estimatedMaxPrice: _labourEstimate?.maximumNpr,
       );
       newBooking.validateForCreation();
 
@@ -246,18 +311,16 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
       }
 
       final dispatchStatus = await bookingViewModel.dispatchBooking(bookingId);
-      final dispatchError = bookingViewModel.errorMessage;
       if (!mounted) return;
       final dispatchMessage = switch (dispatchStatus) {
         'offered' =>
           widget.draft.preferredTechnicianId == null
-              ? 'Your booking is saved and has been offered to eligible technicians. The first technician to accept will be assigned.'
-              : 'Your saved technician gets the first offer if they are still saved and eligible. If they do not respond, you can offer the request to other eligible technicians from My Bookings.',
-        'no_eligible_technician' => 'Your booking is saved, but no eligible technician matched the service, location, and selected working hours. You can retry from My Bookings.',
-        null =>
-          'Your booking is saved, but technicians could not be contacted${dispatchError == null ? '' : ': $dispatchError'}. You can retry from My Bookings.',
-        _ =>
-          'Your booking is saved. Dispatch status: $dispatchStatus. You can retry from My Bookings if needed.',
+              ? 'Request sent to technicians. The first to accept will be assigned.'
+              : 'Request sent to your saved technician. If they cannot take it, you can ask others from My Bookings.',
+        'no_eligible_technician' =>
+          'No technician is available now. You can try again from My Bookings.',
+        null => 'Your request is saved, but we could not contact technicians. Try again from My Bookings.',
+        _ => 'Request saved. Check My Bookings for updates.',
       };
 
       showDialog(
@@ -277,10 +340,7 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
                 ),
                 const SizedBox(width: 10),
                 const Expanded(
-                  child: Text(
-                    'Booking Request Saved',
-                    style: TextStyle(fontSize: 18),
-                  ),
+                  child: Text('Booking saved', style: TextStyle(fontSize: 20)),
                 ),
               ],
             ),
@@ -289,8 +349,8 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$dispatchMessage The selected date and time are preferences; availability and the final quote still need confirmation.',
-                  style: const TextStyle(color: Colors.black54, fontSize: 13),
+                  '$dispatchMessage The technician will confirm the time and price.',
+                  style: const TextStyle(color: Colors.black54, fontSize: 16),
                 ),
                 const SizedBox(height: 16),
                 Container(
@@ -304,27 +364,25 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Booking ID: $bookingId',
+                        'Preferred date: ${_formatDate(chosenDate)}',
                         style: const TextStyle(
+                          fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          fontSize: 11,
-                          color: Colors.grey,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Preferred date: ${_formatDate(chosenDate)}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
                         'Preferred time: $chosenTime',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       const Text(
                         'Quote: Pending',
                         style: TextStyle(
+                          fontSize: 16,
                           fontWeight: FontWeight.bold,
                           color: Colors.blue,
                         ),
@@ -366,7 +424,12 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _isSaving = false);
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _photoUploadProgress = null;
+        });
+      }
     }
   }
 
@@ -589,11 +652,20 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
             }),
             if (selectedTimeIndex != null) ...[
               const SizedBox(height: 4),
-              _SelectedTimeEstimate(
-                estimate:
-                    _pricingEstimatesByTime[timeSlots[selectedTimeIndex!]],
-                customerBudgetPaisa: widget.draft.customerBudgetPaisa,
-              ),
+              if (widget.draft.problemId?.endsWith('_other') == true)
+                const _InspectionEstimate()
+              else if (widget.draft.problemId != null)
+                _ProblemLabourEstimate(
+                  problem: _selectedProblem,
+                  estimate: _labourEstimate,
+                  isLoading: _isLoadingLabourEstimate,
+                )
+              else
+                _SelectedTimeEstimate(
+                  estimate:
+                      _pricingEstimatesByTime[timeSlots[selectedTimeIndex!]],
+                  customerBudgetPaisa: widget.draft.customerBudgetPaisa,
+                ),
             ],
           ],
         ),
@@ -610,35 +682,96 @@ class _ScheduleEstimateScreenState extends State<ScheduleEstimateScreen> {
             ),
           ],
         ),
-        child: SizedBox(
-          width: double.infinity,
-          height: 52,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.blue.shade700,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_photoUploadProgress != null) ...[
+              LinearProgressIndicator(value: _photoUploadProgress),
+              const SizedBox(height: 8),
+              Text(
+                'Uploading photos '
+                '${(_photoUploadProgress! * 100).round()}%',
+              ),
+              const SizedBox(height: 8),
+            ],
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue.shade700,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: _isSaving ? null : _handleContinueToReview,
+                child: _isSaving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Text(
+                        "Submit Booking Request",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
               ),
             ),
-            onPressed: _isSaving ? null : _handleContinueToReview,
-            child: _isSaving
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 2,
-                    ),
-                  )
-                : const Text(
-                    "Submit Booking Request",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-          ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InspectionEstimate extends StatelessWidget {
+  const _InspectionEstimate();
+
+  @override
+  Widget build(BuildContext context) => const Card(
+    child: ListTile(
+      leading: Icon(Icons.fact_check_outlined),
+      title: Text('Pending technician inspection'),
+      subtitle: Text(
+        'The technician will inspect the issue and submit a labour quotation.',
+      ),
+    ),
+  );
+}
+
+class _ProblemLabourEstimate extends StatelessWidget {
+  const _ProblemLabourEstimate({
+    required this.problem,
+    required this.estimate,
+    required this.isLoading,
+  });
+
+  final ServiceProblem? problem;
+  final LabourEstimate? estimate;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    final price = estimate == null
+        ? 'Estimate unavailable'
+        : 'NPR ${estimate!.minimumNpr.toStringAsFixed(2)} – '
+              'NPR ${estimate!.maximumNpr.toStringAsFixed(2)}';
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.payments_outlined),
+        title: Text(isLoading ? 'Loading estimate…' : price),
+        subtitle: Text(
+          '${problem?.name ?? 'Estimated labour'}\n'
+          'Estimated labour and service charge. Final pricing will be '
+          'confirmed after inspection. Materials are charged separately '
+          'with customer approval.',
         ),
       ),
     );
