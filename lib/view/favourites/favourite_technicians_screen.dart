@@ -203,6 +203,7 @@ class _FavouriteTechniciansScreenState
       bookingServiceName = ServiceIdHelper.canonicalTradeNames[serviceId];
       if (bookingServiceName != null) break;
     }
+    final selectedBookingServiceName = bookingServiceName;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -235,10 +236,14 @@ class _FavouriteTechniciansScreenState
                       children: [
                         Text(
                           technician.name,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         Text(
                           services.isEmpty ? 'Services unavailable' : services,
+                          style: Theme.of(context).textTheme.bodyMedium,
                         ),
                       ],
                     ),
@@ -270,22 +275,44 @@ class _FavouriteTechniciansScreenState
               ],
             ),
             const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton(
-                onPressed: bookingServiceName == null
-                    ? null
-                    : () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => CreateBookingScreen(
-                            initialServiceName: bookingServiceName,
-                            preferredTechnicianId: technician.technicianId,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          TechnicianProfileScreen(technician: technician),
+                    ),
+                  ),
+                  child: const Text(
+                    'View Profile',
+                    style: TextStyle(fontSize: 16),
+                  ),
+                ),
+                FilledButton(
+                  onPressed:
+                      technician.isAvailable != true ||
+                          selectedBookingServiceName == null
+                      ? null
+                      : () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CreateBookingScreen(
+                              initialServiceName: selectedBookingServiceName,
+                              preferredTechnicianId: technician.technicianId,
+                            ),
                           ),
                         ),
-                      ),
-                child: const Text('Book a service'),
-              ),
+                  child: const Text(
+                    'Book Service',
+                    style: TextStyle(fontSize: 16),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -381,7 +408,7 @@ class _Detail extends StatelessWidget {
     children: [
       Icon(icon, size: 15),
       const SizedBox(width: 4),
-      Text(text, style: Theme.of(context).textTheme.bodySmall),
+      Text(text, style: Theme.of(context).textTheme.bodyMedium),
     ],
   );
 }

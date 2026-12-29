@@ -43,7 +43,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Browse services'), findsOneWidget);
+    expect(find.text('Choose a service'), findsOneWidget);
     expect(find.text('Core Diagnostics & Repairs'), findsNothing);
     expect(find.text('Plumbing'), findsOneWidget);
     expect(find.text('Electrical'), findsOneWidget);

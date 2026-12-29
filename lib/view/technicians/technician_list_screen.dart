@@ -407,7 +407,10 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
                     technician.name.isEmpty
                         ? 'Name unavailable'
                         : technician.name,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -421,7 +424,11 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
                 ),
               ],
             ),
-            Text(services.isEmpty ? 'Services unavailable' : services),
+            Text(
+              services.isEmpty ? 'Services unavailable' : services,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(fontSize: 16),
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 16,
@@ -443,10 +450,12 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
               ],
             ),
             const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                TextButton(
+                OutlinedButton(
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -454,20 +463,30 @@ class _TechnicianListScreenState extends State<TechnicianListScreen> {
                           TechnicianProfileScreen(technician: technician),
                     ),
                   ),
-                  child: const Text('View profile'),
-                ),
-                if (canonicalServiceNames.isNotEmpty)
-                  FilledButton(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => CreateBookingScreen(
-                          initialServiceName: canonicalServiceNames.first,
-                        ),
-                      ),
-                    ),
-                    child: const Text('Request service'),
+                  child: const Text(
+                    'View Profile',
+                    style: TextStyle(fontSize: 16),
                   ),
+                ),
+                FilledButton(
+                  onPressed:
+                      technician.isAvailable != true ||
+                          canonicalServiceNames.isEmpty
+                      ? null
+                      : () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CreateBookingScreen(
+                              initialServiceName: canonicalServiceNames.first,
+                              preferredTechnicianId: technician.technicianId,
+                            ),
+                          ),
+                        ),
+                  child: const Text(
+                    'Book Service',
+                    style: TextStyle(fontSize: 16),
+                  ),
+                ),
               ],
             ),
           ],
@@ -510,7 +529,10 @@ class _Detail extends StatelessWidget {
     children: [
       Icon(icon, size: 15),
       const SizedBox(width: 4),
-      Text(text, style: Theme.of(context).textTheme.bodySmall),
+      Text(
+        text,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14),
+      ),
     ],
   );
 }

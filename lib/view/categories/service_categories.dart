@@ -9,7 +9,6 @@ import '../../repository/service_repository.dart';
 import '../../services/location_service.dart';
 import '../../utils/service_catalogue.dart';
 import '../../utils/service_id_helper.dart';
-import '../booking/booking_screen.dart';
 import '../../view/technicians/technician_results_screen.dart';
 import '../../viewmodel/categories_viewmodel.dart';
 import '../../widgets/common/fixio_components.dart';
@@ -82,6 +81,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
             serviceId: serviceId,
             customerLatitude: position.latitude,
             customerLongitude: position.longitude,
+            onBookingCreated: widget.onBookingCreated,
           ),
         ),
       );
@@ -260,26 +260,28 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                   side: const BorderSide(color: Color(0xFFD6DFF0)),
                 ),
                 child: ListTile(
-                  leading: Icon(
-                    getCategoryIcon(service.canonicalId),
-                    color: Colors.blue,
+                  leading: CircleAvatar(
+                    radius: 24,
+                    backgroundColor: const Color(0xFFEAF1FF),
+                    child: Icon(
+                      getCategoryIcon(service.canonicalId),
+                      color: Colors.blue,
+                      size: 24,
+                    ),
                   ),
-                  title: Text(displayName),
-                  subtitle: const Text('Tap to start a booking'),
+                  title: Text(
+                    displayName,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: const Text('Find a technician'),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-                  onTap: () async {
-                    final bookingCreated = await Navigator.push<bool>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => CreateBookingScreen(
-                          initialServiceName: displayName,
-                        ),
-                      ),
-                    );
-                    if (bookingCreated == true) {
-                      widget.onBookingCreated?.call();
-                    }
-                  },
+                  onTap: () => searchTechnicians(
+                    displayName,
+                    serviceCategory: category?.title ?? displayName,
+                  ),
                 ),
               ),
               if (subServices.isNotEmpty)
@@ -330,21 +332,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Find the right service',
+                'Choose a service',
                 style: Theme.of(context).textTheme.headlineSmall
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 4),
-              const Text(
-                'Browse services',
-                style: TextStyle(
-                  color: Color(0xFF64748B),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 6),
               Text(
-                'Choose a category, then select the exact job you need.',
+                'Choose a category or job to find a technician.',
                 style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(color: const Color(0xFF64748B)),
               ),
@@ -352,7 +346,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               TextField(
                 onChanged: (value) => setState(() => searchQuery = value),
                 decoration: const InputDecoration(
-                  hintText: 'Search services or categories',
+                  hintText: 'Search services',
                   prefixIcon: Icon(Icons.search_rounded),
                 ),
               ),
@@ -433,10 +427,16 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                       mainAxisAlignment:
                                           MainAxisAlignment.center,
                                       children: [
-                                        Icon(
-                                          getCategoryIcon(category.title),
-                                          color: const Color(0xFF2563EB),
-                                          size: 28,
+                                        CircleAvatar(
+                                          radius: 24,
+                                          backgroundColor: const Color(
+                                            0xFFEAF1FF,
+                                          ),
+                                          child: Icon(
+                                            getCategoryIcon(category.title),
+                                            color: const Color(0xFF2563EB),
+                                            size: 24,
+                                          ),
                                         ),
                                         const SizedBox(height: 8),
                                         Padding(
@@ -447,6 +447,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                             category.title,
                                             textAlign: TextAlign.center,
                                             style: const TextStyle(
+                                              fontSize: 16,
                                               fontWeight: FontWeight.w700,
                                             ),
                                           ),
@@ -488,17 +489,19 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                             vertical: 8,
                           ),
                           leading: const CircleAvatar(
+                            radius: 24,
                             backgroundColor: Color(0xFFEAF1FF),
                             foregroundColor: Color(0xFF2563EB),
-                            child: Icon(Icons.handyman_outlined),
+                            child: Icon(Icons.handyman_outlined, size: 24),
                           ),
                           title: Text(
                             service,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                          subtitle: const Text(
-                            'Find technicians or create a booking',
-                          ),
+                          subtitle: const Text('Find a technician'),
                           trailing: const Icon(
                             Icons.arrow_forward_ios_rounded,
                             size: 18,

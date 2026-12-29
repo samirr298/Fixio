@@ -191,6 +191,43 @@ service cloud.firestore {
       ];
     }
 
+    function isCloudinaryPhotoUrl(url) {
+      return url is string
+        && url.matches('^https://res\\.cloudinary\\.com/[^/]+/image/upload/.*$');
+    }
+
+    function validBookingPhotos(data) {
+      return !('photoUrls' in data)
+        || (data.photoUrls is list
+          && data.photoUrls.size() <= 5
+          && (data.photoUrls.size() < 1
+            || isCloudinaryPhotoUrl(data.photoUrls[0]))
+          && (data.photoUrls.size() < 2
+            || isCloudinaryPhotoUrl(data.photoUrls[1]))
+          && (data.photoUrls.size() < 3
+            || isCloudinaryPhotoUrl(data.photoUrls[2]))
+          && (data.photoUrls.size() < 4
+            || isCloudinaryPhotoUrl(data.photoUrls[3]))
+          && (data.photoUrls.size() < 5
+            || isCloudinaryPhotoUrl(data.photoUrls[4])));
+    }
+
+    function validSelectedProblem(data) {
+      return !('problemId' in data)
+        || (exists(
+          /databases/$(database)/documents/service_problems/$(data.problemId)
+        )
+          && get(
+            /databases/$(database)/documents/service_problems/$(data.problemId)
+          ).data.serviceId == data.serviceId
+          && get(
+            /databases/$(database)/documents/service_problems/$(data.problemId)
+          ).data.name == data.problemName
+          && get(
+            /databases/$(database)/documents/service_problems/$(data.problemId)
+          ).data.isActive == true);
+    }
+
     function validNewBooking(data) {
       return signedIn()
         && data.keys().hasAll([
@@ -237,7 +274,14 @@ service cloud.firestore {
           'updatedAt',
           'accessNotes',
           'rescheduleReason',
-          'customerBudgetPaisa'
+          'customerBudgetPaisa',
+          'problemId',
+          'problemName',
+          'problemDescription',
+          'photoUrls',
+          'estimatedMinPrice',
+          'estimatedMaxPrice',
+          'pricingStatus'
         ])
         && data.customerId == request.auth.uid
         && data.customerName is string
@@ -284,7 +328,36 @@ service cloud.firestore {
         && (!('customerBudgetPaisa' in data)
           || (data.customerBudgetPaisa is int
             && data.customerBudgetPaisa >= 0
-            && data.customerBudgetPaisa <= 9007199254740991));
+            && data.customerBudgetPaisa <= 9007199254740991))
+        && (!('problemId' in data)
+          || (data.problemId is string
+            && data.problemId.size() > 0
+            && data.problemId.size() <= 128))
+        && (!('problemName' in data)
+          || (data.problemName is string
+            && data.problemName.size() > 0
+            && data.problemName.size() <= 100))
+        && validSelectedProblem(data)
+        && (!('problemDescription' in data)
+          || (data.problemDescription is string
+            && data.problemDescription.size() >= 10
+            && data.problemDescription.size() <= 500))
+        && validBookingPhotos(data)
+        && ((!('estimatedMinPrice' in data)
+              && !('estimatedMaxPrice' in data))
+          || (data.estimatedMinPrice is number
+            && data.estimatedMaxPrice is number
+            && data.estimatedMinPrice >= 0
+            && data.estimatedMaxPrice >= data.estimatedMinPrice))
+        && (!('pricingStatus' in data)
+          || data.pricingStatus == 'estimated'
+          || data.pricingStatus == 'pendingInspection')
+        && (!('problemId' in data)
+          || (data.problemId.matches('.*_other$')
+            && data.get('pricingStatus', '') == 'pendingInspection'
+            && 'problemDescription' in data)
+          || (!data.problemId.matches('.*_other$')
+            && data.get('pricingStatus', '') == 'estimated'));
     }
 
     function validEmergencyPricingQuote(data) {
@@ -532,6 +605,16 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if validNewService(serviceId);
       allow update, delete: if false;
+    }
+
+    match /service_problems/{problemId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /service_labour_rates/{rateId} {
+      allow read: if signedIn();
+      allow write: if false;
     }
 
     match /payments/{paymentId} {

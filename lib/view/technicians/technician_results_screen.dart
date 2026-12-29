@@ -7,12 +7,14 @@ import '../../viewmodel/favourite_viewmodel.dart';
 import '../../viewmodel/technician_viewmodel.dart';
 import '../../utils/service_id_helper.dart';
 import '../technician_profile/technician_profile_screen.dart';
+import '../booking/booking_screen.dart';
 
 class TechnicianResultsScreen extends StatefulWidget {
   final String serviceName;
   final String? serviceId;
   final double customerLatitude;
   final double customerLongitude;
+  final VoidCallback? onBookingCreated;
 
   const TechnicianResultsScreen({
     super.key,
@@ -20,6 +22,7 @@ class TechnicianResultsScreen extends StatefulWidget {
     this.serviceId,
     required this.customerLatitude,
     required this.customerLongitude,
+    this.onBookingCreated,
   });
 
   @override
@@ -62,21 +65,14 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<TechnicianViewModel>();
+    final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: theme.colorScheme.surface,
       appBar: AppBar(
-        title: Text(
-          widget.serviceName,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: Colors.black87,
-          ),
-        ),
-        backgroundColor: Colors.white,
+        title: Text(widget.serviceName),
+        backgroundColor: theme.colorScheme.surface,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.black),
       ),
       body: _customerId == null
           ? _buildBody(viewModel, const [])
@@ -144,12 +140,10 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
                 const SizedBox(height: 8),
                 Text(
                   viewModel.hasMoreTechnicians
-                      ? 'No matching technicians in this batch. Load more to '
-                            'continue checking.'
-                      : 'No verified and available technicians found for this '
-                            'service.',
+                      ? 'No match yet. Load more to check other technicians.'
+                      : 'No available technicians found for this service.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: Colors.grey),
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
             ),
@@ -207,13 +201,22 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
     TechnicianDirectoryProfile technician, {
     required bool isFavourite,
   }) {
+    final serviceId =
+        widget.serviceId ?? ServiceIdHelper.fromName(widget.serviceName);
+    final bookingServiceName = ServiceIdHelper.canonicalTradeNames.entries
+        .where((entry) => entry.value == serviceId)
+        .map((entry) => entry.key)
+        .firstOrNull;
+    final canBook =
+        technician.isAvailable == true && bookingServiceName != null;
+    final theme = Theme.of(context);
     return Card(
-      color: Colors.white,
+      color: theme.colorScheme.surface,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFD6DFF0)),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -242,7 +245,7 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
                       Text(
                         technician.name,
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: 18,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -261,10 +264,7 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
                           const SizedBox(width: 4),
                           Text(
                             technician.verificationSummary,
-                            style: const TextStyle(
-                              fontSize: 10,
-                              color: Colors.grey,
-                            ),
+                            style: theme.textTheme.bodyMedium,
                           ),
                         ],
                       ),
@@ -313,20 +313,50 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
 
             Text(
               technician.completedJobsSummary,
-              style: const TextStyle(fontSize: 11, color: Colors.grey),
+              style: theme.textTheme.bodyMedium,
             ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        TechnicianProfileScreen(technician: technician),
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          TechnicianProfileScreen(technician: technician),
+                    ),
+                  ),
+                  child: const Text(
+                    'View Profile',
+                    style: TextStyle(fontSize: 16),
                   ),
                 ),
-                child: const Text('View profile'),
-              ),
+                FilledButton(
+                  onPressed: !canBook
+                      ? null
+                      : () async {
+                          final created = await Navigator.push<bool>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => CreateBookingScreen(
+                                initialServiceName: bookingServiceName,
+                                preferredTechnicianId: technician.technicianId,
+                              ),
+                            ),
+                          );
+                          if (created == true) {
+                            widget.onBookingCreated?.call();
+                          }
+                        },
+                  child: const Text(
+                    'Book Service',
+                    style: TextStyle(fontSize: 16),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -365,7 +395,8 @@ class _TechnicianResultsScreenState extends State<TechnicianResultsScreen> {
           Flexible(
             child: Text(
               value,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(fontWeight: FontWeight.w500),
             ),
           ),
         ],
@@ -378,28 +409,35 @@ class _NearbyRankingNotice extends StatelessWidget {
   const _NearbyRankingNotice();
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: const Color(0xFFF2F6FC),
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: const Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Nearby recommendations',
-          style: TextStyle(fontWeight: FontWeight.w600),
-        ),
-        SizedBox(height: 4),
-        Text(
-          'Ranked among results loaded so far, not as a global nearest-first '
-          'list. Load more to compare additional matches.',
-          style: TextStyle(fontSize: 12, color: Colors.black54),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Nearby recommendations',
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.onSecondaryContainer,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Recommendations use the technicians shown. Load more to see others.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSecondaryContainer,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
