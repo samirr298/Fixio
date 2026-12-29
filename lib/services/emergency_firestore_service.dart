@@ -525,6 +525,22 @@ class EmergencyFirestoreService {
   }
 
   // US-25: Submit Emergency Service Rating & Feedback
+  Future<Map<String, dynamic>?> getEmergencyReview(String requestId) async {
+    _requireCurrentUserId();
+    if (requestId.trim().isEmpty || requestId.contains('/')) {
+      throw ArgumentError('A valid emergency request ID is required.');
+    }
+    final response = await _apiClient.post('/api/emergency/review/details', {
+      'requestId': requestId,
+    });
+    final review = response['review'];
+    if (review == null) return null;
+    if (review is! Map) {
+      throw const FormatException('The saved review response is invalid.');
+    }
+    return Map<String, dynamic>.from(review);
+  }
+
   Future<void> submitEmergencyRating({
     required String requestId,
     required String technicianId,

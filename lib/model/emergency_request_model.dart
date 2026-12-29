@@ -44,6 +44,7 @@ class EmergencyRequestModel {
   final DateTime? updatedAt;
   final bool hasStoredCoordinates;
   final bool isRated;
+  final int? rating;
   final String? escalationStatus;
 
   EmergencyRequestModel({
@@ -75,6 +76,7 @@ class EmergencyRequestModel {
     this.updatedAt,
     this.hasStoredCoordinates = true,
     this.isRated = false,
+    this.rating,
     this.escalationStatus,
   });
 
@@ -169,6 +171,12 @@ class EmergencyRequestModel {
       updatedAt: _parseDate(map['updatedAt']),
       hasStoredCoordinates: latitude is num && longitude is num,
       isRated: map['isRated'] == true,
+      rating:
+          map['rating'] is int &&
+              (map['rating'] as int) >= 1 &&
+              (map['rating'] as int) <= 5
+          ? map['rating'] as int
+          : null,
       escalationStatus: map['escalationStatus'] is String
           ? map['escalationStatus'] as String
           : null,

@@ -334,4 +334,11 @@ class EmergencyViewModel extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Future<Map<String, dynamic>?> getEmergencyReview(String requestId) {
+    if (requestId.trim().isEmpty) {
+      throw ArgumentError('An emergency request ID is required.');
+    }
+    return emergencyRepository.getEmergencyReview(requestId);
+  }
 }

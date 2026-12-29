@@ -140,4 +140,9 @@ class EmergencyRepositoryImpl
       tipAmount: tipAmount,
     );
   }
+
+  @override
+  Future<Map<String, dynamic>?> getEmergencyReview(String requestId) {
+    return _firestoreService.getEmergencyReview(requestId);
+  }
 }

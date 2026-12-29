@@ -39,6 +39,7 @@ abstract class EmergencyRepository {
     String? reviewText,
     int tipAmount = 0,
   });
+  Future<Map<String, dynamic>?> getEmergencyReview(String requestId);
 }
 
 abstract interface class EmergencyPricingRepository {
