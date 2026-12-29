@@ -1,5 +1,7 @@
 import '../model/booking_model.dart';
+import '../model/booking_payment_summary.dart';
 import '../model/scheduling_conflict_model.dart';
+import '../model/service_problem_model.dart';
 
 abstract class BookingRepository {
   Stream<List<BookingModel>> watchAssignedBookings(String technicianId);
@@ -11,6 +13,9 @@ abstract class BookingRepository {
     required bool isTechnician,
   });
   Future<BookingModel?> getBookingById(String bookingId);
+  Future<BookingPaymentSummary?> getBookingPaymentSummary(String bookingId);
+  Future<List<ServiceProblem>> getServiceProblems(String serviceId);
+  Future<LabourEstimate?> getLabourEstimate(ServiceProblem problem);
   Future<bool> createBooking(BookingModel booking);
   Future<Map<String, dynamic>> checkBookingAvailability({
     required String serviceId,
@@ -53,5 +58,13 @@ abstract class BookingRepository {
   Future<void> respondToSchedulingProposal({
     required String bookingId,
     required bool accept,
+  });
+  Future<void> submitLabourQuotation({
+    required String bookingId,
+    required double priceNpr,
+  });
+  Future<void> respondToLabourQuotation({
+    required String bookingId,
+    required bool approve,
   });
 }

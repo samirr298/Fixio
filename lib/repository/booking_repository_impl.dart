@@ -1,5 +1,7 @@
 import '../model/booking_model.dart';
+import '../model/booking_payment_summary.dart';
 import '../model/scheduling_conflict_model.dart';
+import '../model/service_problem_model.dart';
 import '../services/booking_firestore_service.dart';
 import 'booking_repository.dart';
 
@@ -39,6 +41,21 @@ class BookingRepositoryImpl implements BookingRepository {
   @override
   Future<BookingModel?> getBookingById(String bookingId) {
     return _firestoreService.getBookingById(bookingId);
+  }
+
+  @override
+  Future<BookingPaymentSummary?> getBookingPaymentSummary(String bookingId) {
+    return _firestoreService.getBookingPaymentSummary(bookingId);
+  }
+
+  @override
+  Future<List<ServiceProblem>> getServiceProblems(String serviceId) {
+    return _firestoreService.getServiceProblems(serviceId);
+  }
+
+  @override
+  Future<LabourEstimate?> getLabourEstimate(ServiceProblem problem) {
+    return _firestoreService.getLabourEstimate(problem);
   }
 
   @override
@@ -163,6 +180,28 @@ class BookingRepositoryImpl implements BookingRepository {
     return _firestoreService.respondToSchedulingProposal(
       bookingId: bookingId,
       accept: accept,
+    );
+  }
+
+  @override
+  Future<void> submitLabourQuotation({
+    required String bookingId,
+    required double priceNpr,
+  }) {
+    return _firestoreService.submitLabourQuotation(
+      bookingId: bookingId,
+      priceNpr: priceNpr,
+    );
+  }
+
+  @override
+  Future<void> respondToLabourQuotation({
+    required String bookingId,
+    required bool approve,
+  }) {
+    return _firestoreService.respondToLabourQuotation(
+      bookingId: bookingId,
+      approve: approve,
     );
   }
 }

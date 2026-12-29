@@ -2,7 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../model/booking_model.dart';
+import '../model/booking_payment_summary.dart';
 import '../model/scheduling_conflict_model.dart';
+import '../model/service_problem_model.dart';
 import '../repository/booking_repository.dart';
 import '../services/fixio_api_client.dart';
 
@@ -39,6 +41,67 @@ class BookingViewModel extends ChangeNotifier {
       throw ArgumentError('A booking ID is required.');
     }
     return bookingRepository.getBookingById(bookingId);
+  }
+
+  Future<BookingPaymentSummary?> getBookingPaymentSummary(String bookingId) {
+    if (bookingId.trim().isEmpty) {
+      throw ArgumentError('A booking ID is required.');
+    }
+    return bookingRepository.getBookingPaymentSummary(bookingId);
+  }
+
+  Future<List<ServiceProblem>> getServiceProblems(String serviceId) =>
+      bookingRepository.getServiceProblems(serviceId);
+
+  Future<LabourEstimate?> getLabourEstimate(ServiceProblem problem) =>
+      bookingRepository.getLabourEstimate(problem);
+
+  Future<bool> submitLabourQuotation({
+    required String bookingId,
+    required double priceNpr,
+  }) async {
+    errorMessage = null;
+    isLoading = true;
+    notifyListeners();
+    try {
+      await bookingRepository.submitLabourQuotation(
+        bookingId: bookingId,
+        priceNpr: priceNpr,
+      );
+      return true;
+    } catch (error) {
+      errorMessage = error is FixioApiException
+          ? error.message
+          : error.toString();
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> respondToLabourQuotation({
+    required String bookingId,
+    required bool approve,
+  }) async {
+    errorMessage = null;
+    isLoading = true;
+    notifyListeners();
+    try {
+      await bookingRepository.respondToLabourQuotation(
+        bookingId: bookingId,
+        approve: approve,
+      );
+      return true;
+    } catch (error) {
+      errorMessage = error is FixioApiException
+          ? error.message
+          : error.toString();
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
   }
 
   Stream<List<BookingModel>> watchBookingOffers(String technicianId) {

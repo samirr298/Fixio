@@ -3,8 +3,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../model/booking_model.dart';
+import '../model/booking_payment_summary.dart';
 import '../model/scheduling_conflict_model.dart';
+import '../model/service_problem_model.dart';
+import '../utils/service_id_helper.dart';
 import 'fixio_api_client.dart';
+import 'service_problem_firestore_service.dart';
 
 String _bookingDateKey(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-'
@@ -15,13 +19,18 @@ class BookingFirestoreService {
   final FirebaseFirestore _firestore;
   final String? Function() _currentUserId;
   final FixioApiClient _apiClient;
+  final ServiceProblemFirestoreService _problemService;
 
   BookingFirestoreService({
     FirebaseFirestore? firestore,
     FixioApiClient? apiClient,
     String? Function()? currentUserId,
+    ServiceProblemFirestoreService? problemService,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
        _apiClient = apiClient ?? FixioApiClient(),
+       _problemService =
+           problemService ??
+           ServiceProblemFirestoreService(firestore: firestore),
        _currentUserId =
            currentUserId ?? (() => FirebaseAuth.instance.currentUser?.uid);
 
@@ -254,7 +263,6 @@ class BookingFirestoreService {
     if (bookingId.trim().isEmpty) {
       throw ArgumentError('A booking ID is required.');
     }
-
     final authenticatedUid = _currentUserId();
     if (authenticatedUid == null) {
       throw StateError('User is not authenticated.');
@@ -276,6 +284,75 @@ class BookingFirestoreService {
       debugPrint('GET BOOKING BY ID ERROR: $error');
       rethrow;
     }
+  }
+
+  Future<BookingPaymentSummary?> getBookingPaymentSummary(
+    String bookingId,
+  ) async {
+    if (bookingId.trim().isEmpty) {
+      throw ArgumentError('A booking ID is required.');
+    }
+    final uid = _currentUserId();
+    if (uid == null || uid.trim().isEmpty) {
+      throw StateError('Authentication is required.');
+    }
+    final response = await _apiClient.post('/api/bookings/payment-summary', {
+      'bookingId': bookingId,
+    });
+    final payment = response['payment'];
+    if (payment == null) return null;
+    if (payment is! Map) {
+      throw const FormatException('The payment summary is invalid.');
+    }
+    return BookingPaymentSummary.fromMap(Map<String, dynamic>.from(payment));
+  }
+
+  Future<List<ServiceProblem>> getServiceProblems(String serviceId) {
+    if (!ServiceIdHelper.canonicalTradeIds.contains(serviceId)) {
+      throw ArgumentError('A canonical service ID is required.');
+    }
+    return _problemService.getActiveProblems(serviceId);
+  }
+
+  Future<LabourEstimate?> getLabourEstimate(ServiceProblem problem) {
+    return _problemService.getEstimate(problem);
+  }
+
+  Future<void> submitLabourQuotation({
+    required String bookingId,
+    required double priceNpr,
+  }) async {
+    if (bookingId.trim().isEmpty ||
+        !priceNpr.isFinite ||
+        priceNpr <= 0 ||
+        priceNpr > 50000) {
+      throw ArgumentError('Enter a valid labour quotation up to NPR 50,000.');
+    }
+    final technicianId = _currentUserId();
+    if (technicianId == null || technicianId.trim().isEmpty) {
+      throw StateError('Technician authentication is required.');
+    }
+    await _apiClient.post('/api/bookings/quotation', {
+      'bookingId': bookingId,
+      'pricePaisa': (priceNpr * 100).round(),
+    });
+  }
+
+  Future<void> respondToLabourQuotation({
+    required String bookingId,
+    required bool approve,
+  }) async {
+    if (bookingId.trim().isEmpty) {
+      throw ArgumentError('A booking ID is required.');
+    }
+    final customerId = _currentUserId();
+    if (customerId == null || customerId.trim().isEmpty) {
+      throw StateError('Customer authentication is required.');
+    }
+    await _apiClient.post('/api/bookings/quotation/respond', {
+      'bookingId': bookingId,
+      'decision': approve ? 'approve' : 'reject',
+    });
   }
 
   // Customer booking creation does not assign a technician or reserve a slot.
