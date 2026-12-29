@@ -230,4 +230,8 @@ class _UnusedEmergencyRepository implements EmergencyRepository {
     String? reviewText,
     int tipAmount = 0,
   }) async {}
+
+  @override
+  Future<Map<String, dynamic>?> getEmergencyReview(String requestId) async =>
+      null;
 }
