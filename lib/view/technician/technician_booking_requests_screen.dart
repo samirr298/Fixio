@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../../model/booking_model.dart';
 import '../../viewmodel/booking_viewmodel.dart';
 import '../booking/history_date_filter.dart';
-import '../../widgets/common/pricing_breakdown_card.dart';
+import '../../widgets/common/booking_pricing_card.dart';
 import '../../widgets/common/slide_to_accept.dart';
 import 'review_job_details_screen.dart';
 
@@ -354,7 +354,6 @@ class _BookingRequestCardState extends State<_BookingRequestCard> {
         : '${MaterialLocalizations.of(context).formatMediumDate(booking.appointmentDate!)}'
               '${booking.appointmentTime.isEmpty ? '' : ' • ${booking.appointmentTime}'}';
     final serviceTitle = booking.serviceDisplayName;
-    final amount = booking.estimatedTotalNpr;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -432,11 +431,7 @@ class _BookingRequestCardState extends State<_BookingRequestCard> {
                   icon: Icons.info_outline_rounded,
                   text: 'Customer guidance: ${booking.accessNotes}',
                 ),
-              if (amount != null)
-                PricingBreakdownCard(
-                  snapshot: booking.pricingSnapshot,
-                  fallbackNpr: amount,
-                ),
+              BookingPricingCard(booking: booking, compact: true),
               const SizedBox(height: 10),
               if (widget.isOffer) ...[
                 Row(

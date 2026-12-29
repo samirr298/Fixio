@@ -20,7 +20,7 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
     'thursday',
     'friday',
     'saturday',
-    'sunday'
+    'sunday',
   ];
 
   Map<String, dynamic> _localSchedule = {};
@@ -31,13 +31,18 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_isInitialized) {
-      final viewModel = Provider.of<TechnicianViewModel>(context, listen: false);
+      final viewModel = Provider.of<TechnicianViewModel>(
+        context,
+        listen: false,
+      );
       final currentUser = FirebaseAuth.instance.currentUser;
       if (currentUser != null) {
         viewModel.loadWorkingHours(currentUser.uid).then((_) {
           if (mounted) {
             setState(() {
-              _localSchedule = Map<String, dynamic>.from(viewModel.workingHours);
+              _localSchedule = Map<String, dynamic>.from(
+                viewModel.workingHours,
+              );
               _isAvailable = viewModel.isAvailable;
               _isInitialized = true;
             });
@@ -51,12 +56,20 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
     }
   }
 
-  String _capitalize(String s) => s.isEmpty ? '' : '${s[0].toUpperCase()}${s.substring(1)}';
+  String _capitalize(String s) =>
+      s.isEmpty ? '' : '${s[0].toUpperCase()}${s.substring(1)}';
 
-  Future<void> _selectTime(BuildContext context, String day, bool isStart) async {
-    final dayData = Map<String, dynamic>.from(_localSchedule[day] ?? {'enabled': true, 'start': '09:00', 'end': '17:00'});
+  Future<void> _selectTime(
+    BuildContext context,
+    String day,
+    bool isStart,
+  ) async {
+    final dayData = Map<String, dynamic>.from(
+      _localSchedule[day] ??
+          {'enabled': true, 'start': '09:00', 'end': '17:00'},
+    );
     final currentTimeStr = isStart ? dayData['start'] : dayData['end'];
-    
+
     final parts = currentTimeStr.split(':');
     final initialHour = int.tryParse(parts[0]) ?? (isStart ? 9 : 17);
     final initialMinute = int.tryParse(parts[1]) ?? 0;
@@ -67,8 +80,9 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
     );
 
     if (picked != null) {
-      final formattedTime = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-      
+      final formattedTime =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+
       setState(() {
         if (isStart) {
           dayData['start'] = formattedTime;
@@ -90,13 +104,19 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
         final startParts = start.split(':');
         final endParts = end.split(':');
 
-        final startMinutes = (int.tryParse(startParts[0]) ?? 0) * 60 + (int.tryParse(startParts[1]) ?? 0);
-        final endMinutes = (int.tryParse(endParts[0]) ?? 0) * 60 + (int.tryParse(endParts[1]) ?? 0);
+        final startMinutes =
+            (int.tryParse(startParts[0]) ?? 0) * 60 +
+            (int.tryParse(startParts[1]) ?? 0);
+        final endMinutes =
+            (int.tryParse(endParts[0]) ?? 0) * 60 +
+            (int.tryParse(endParts[1]) ?? 0);
 
         if (startMinutes >= endMinutes) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Invalid time range for ${_capitalize(day)}: Start time must be before end time.'),
+              content: Text(
+                'Invalid time range for ${_capitalize(day)}: Start time must be before end time.',
+              ),
               backgroundColor: const Color(0xFFDC2626),
             ),
           );
@@ -141,7 +161,9 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(viewModel.errorMessage ?? 'Failed to update working hours.'),
+          content: Text(
+            viewModel.errorMessage ?? 'Failed to update working hours.',
+          ),
           backgroundColor: const Color(0xFFDC2626),
           behavior: SnackBarBehavior.floating,
         ),
@@ -160,7 +182,7 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         title: const Text(
-          'Manage Working Hours (US-31)',
+          'Manage working hours',
           style: TextStyle(
             color: Color(0xFF0F172A),
             fontSize: 17,
@@ -170,7 +192,9 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
         centerTitle: true,
       ),
       body: viewModel.isLoading && !_isInitialized
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF0066FF)))
+          ? const Center(
+              child: CircularProgressIndicator(color: Color(0xFF0066FF)),
+            )
           : SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -189,12 +213,16 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: _isAvailable ? const Color(0xFFDCFCE7) : const Color(0xFFF1F5F9),
+                            color: _isAvailable
+                                ? const Color(0xFFDCFCE7)
+                                : const Color(0xFFF1F5F9),
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
                             Icons.power_settings_new_rounded,
-                            color: _isAvailable ? const Color(0xFF16A34A) : const Color(0xFF64748B),
+                            color: _isAvailable
+                                ? const Color(0xFF16A34A)
+                                : const Color(0xFF64748B),
                             size: 24,
                           ),
                         ),
@@ -213,10 +241,14 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _isAvailable ? 'Online and receiving routine & emergency requests' : 'Offline / Paused from incoming dispatch',
+                                _isAvailable
+                                    ? 'Online and receiving routine & emergency requests'
+                                    : 'Offline / Paused from incoming dispatch',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: _isAvailable ? const Color(0xFF16A34A) : const Color(0xFF64748B),
+                                  color: _isAvailable
+                                      ? const Color(0xFF16A34A)
+                                      : const Color(0xFF64748B),
                                 ),
                               ),
                             ],
@@ -250,19 +282,27 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
 
                   // Weekly Days Schedule List
                   ..._daysOfWeek.map((day) {
-                    final dayData = Map<String, dynamic>.from(_localSchedule[day] ?? {'enabled': true, 'start': '09:00', 'end': '17:00'});
+                    final dayData = Map<String, dynamic>.from(
+                      _localSchedule[day] ??
+                          {'enabled': true, 'start': '09:00', 'end': '17:00'},
+                    );
                     final bool isEnabled = dayData['enabled'] == true;
                     final String startTime = dayData['start'] ?? '09:00';
                     final String endTime = dayData['end'] ?? '17:00';
 
                     return Container(
                       margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: isEnabled ? const Color(0xFFCBD5E1) : const Color(0xFFE2E8F0),
+                          color: isEnabled
+                              ? const Color(0xFFCBD5E1)
+                              : const Color(0xFFE2E8F0),
                         ),
                       ),
                       child: Column(
@@ -275,7 +315,9 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,
-                                  color: isEnabled ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
+                                  color: isEnabled
+                                      ? const Color(0xFF0F172A)
+                                      : const Color(0xFF94A3B8),
                                 ),
                               ),
                               Switch(
@@ -294,37 +336,68 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
                             const Divider(height: 16, color: Color(0xFFF1F5F9)),
                             Row(
                               children: [
-                                const Text('Hours:', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                                const Text(
+                                  'Hours:',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: OutlinedButton(
                                     style: OutlinedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(vertical: 8),
-                                      side: const BorderSide(color: Color(0xFFCBD5E1)),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      side: const BorderSide(
+                                        color: Color(0xFFCBD5E1),
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
                                     ),
-                                    onPressed: () => _selectTime(context, day, true),
+                                    onPressed: () =>
+                                        _selectTime(context, day, true),
                                     child: Text(
                                       startTime,
-                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF0F172A),
+                                      ),
                                     ),
                                   ),
                                 ),
                                 const Padding(
                                   padding: EdgeInsets.symmetric(horizontal: 8),
-                                  child: Text('to', style: TextStyle(color: Color(0xFF64748B))),
+                                  child: Text(
+                                    'to',
+                                    style: TextStyle(color: Color(0xFF64748B)),
+                                  ),
                                 ),
                                 Expanded(
                                   child: OutlinedButton(
                                     style: OutlinedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(vertical: 8),
-                                      side: const BorderSide(color: Color(0xFFCBD5E1)),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      side: const BorderSide(
+                                        color: Color(0xFFCBD5E1),
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
                                     ),
-                                    onPressed: () => _selectTime(context, day, false),
+                                    onPressed: () =>
+                                        _selectTime(context, day, false),
                                     child: Text(
                                       endTime,
-                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF0F172A),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -335,7 +408,11 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
                               alignment: Alignment.centerLeft,
                               child: Text(
                                 'Day Off / Closed',
-                                style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8), fontStyle: FontStyle.italic),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF94A3B8),
+                                  fontStyle: FontStyle.italic,
+                                ),
                               ),
                             ),
                           ],
@@ -353,19 +430,30 @@ class _ManageWorkingHoursScreenState extends State<ManageWorkingHoursScreen> {
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF0066FF),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                         elevation: 0,
                       ),
-                      onPressed: viewModel.isSavingHours ? null : _saveWorkingHours,
+                      onPressed: viewModel.isSavingHours
+                          ? null
+                          : _saveWorkingHours,
                       child: viewModel.isSavingHours
                           ? const SizedBox(
                               height: 20,
                               width: 20,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
                             )
                           : const Text(
                               'Save Working Hours',
-                              style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                     ),
                   ),

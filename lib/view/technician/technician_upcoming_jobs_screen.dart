@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../model/booking_model.dart';
+import '../../utils/booking_pricing_formatter.dart';
 import '../../viewmodel/booking_viewmodel.dart';
+import '../../widgets/common/booking_pricing_card.dart';
 import 'review_job_details_screen.dart';
 import 'technician_work_history_screen.dart';
 
@@ -31,7 +33,7 @@ class _TechnicianUpcomingJobsScreenState
         elevation: 0,
         scrolledUnderElevation: 0,
         title: const Text(
-          'Upcoming Jobs & Schedule (US-42)',
+          'Upcoming jobs & schedule',
           style: TextStyle(
             color: Color(0xFF0F172A),
             fontSize: 18,
@@ -325,9 +327,7 @@ class _TechnicianUpcomingJobsScreenState
               children: [
                 Expanded(
                   child: Text(
-                    job.serviceTitle.isNotEmpty
-                        ? job.serviceTitle
-                        : job.serviceName,
+                    job.serviceDisplayName,
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -339,6 +339,11 @@ class _TechnicianUpcomingJobsScreenState
               ],
             ),
             const SizedBox(height: 6),
+            if (job.problemName?.trim().isNotEmpty == true)
+              Text(
+                job.problemName!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             Text(
               'Job ID: ${job.id}',
               style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
@@ -453,21 +458,8 @@ class _TechnicianUpcomingJobsScreenState
               ),
             ],
 
-            const SizedBox(height: 14),
-
-            // Estimated Amount Footer
-            if (job.estimatedTotalNpr != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  'Est: NPR ${job.estimatedTotalNpr!.toStringAsFixed(0)}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0066FF),
-                  ),
-                ),
-              ),
+            const SizedBox(height: 12),
+            BookingPricingCard(booking: job, compact: true),
           ],
         ),
       ),
@@ -493,40 +485,35 @@ class _TechnicianUpcomingJobsScreenState
   }
 
   Widget _buildStatusBadge(String status) {
-    Color bg = const Color(0xFFEFF6FF);
-    Color fg = const Color(0xFF0066FF);
-    String label = status.toUpperCase();
+    final theme = Theme.of(context);
+    Color bg = theme.colorScheme.primaryContainer;
+    Color fg = theme.colorScheme.onPrimaryContainer;
+    final label = bookingStatusLabel(status);
 
     switch (status) {
       case 'accepted':
         bg = const Color(0xFFDCFCE7);
-        fg = const Color(0xFF16A34A);
-        label = 'ACCEPTED';
+        fg = const Color(0xFF166534);
         break;
       case 'completed':
         bg = const Color(0xFFDCFCE7);
-        fg = const Color(0xFF15803D);
-        label = 'COMPLETED';
+        fg = const Color(0xFF166534);
         break;
       case 'rescheduled':
         bg = const Color(0xFFFEF3C7);
-        fg = const Color(0xFFB45309);
-        label = 'RESCHEDULED';
+        fg = const Color(0xFF92400E);
         break;
       case 'assigned':
-        bg = const Color(0xFFEFF6FF);
-        fg = const Color(0xFF0066FF);
-        label = 'ASSIGNED';
+        bg = theme.colorScheme.primaryContainer;
+        fg = theme.colorScheme.onPrimaryContainer;
         break;
       case 'completion_pending_customer':
         bg = const Color(0xFFFEF3C7);
-        fg = const Color(0xFFB45309);
-        label = 'AWAITING CUSTOMER';
+        fg = const Color(0xFF92400E);
         break;
       case 'disputed':
         bg = const Color(0xFFFFEDD5);
-        fg = const Color(0xFFB45309);
-        label = 'UNDER REVIEW';
+        fg = const Color(0xFF9A3412);
         break;
     }
 

@@ -51,6 +51,7 @@ class _ReportSchedulingConflictSheetState
   }
 
   Future<void> _submitConflict() async {
+    final messenger = ScaffoldMessenger.of(context);
     final reason = _reasonController.text.trim().isNotEmpty
         ? _reasonController.text.trim()
         : _selectedPresetReason ?? '';
@@ -97,8 +98,8 @@ class _ReportSchedulingConflictSheetState
     });
 
     if (success) {
-      Navigator.pop(context, true);
-      ScaffoldMessenger.of(context).showSnackBar(
+      Navigator.of(context).pop(true);
+      messenger.showSnackBar(
         const SnackBar(
           content: Text(
             'Scheduling conflict reported successfully. Customer notified.',
@@ -185,7 +186,7 @@ class _ReportSchedulingConflictSheetState
                     const SizedBox(width: 14),
                     const Expanded(
                       child: Text(
-                        'Report Scheduling Conflict (US-43)',
+                        'Report scheduling issue',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,

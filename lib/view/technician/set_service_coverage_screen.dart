@@ -394,7 +394,7 @@ class _SetServiceCoverageScreenState extends State<SetServiceCoverageScreen> {
                   ),
                 ),
                 Text(
-                  'US-30 • Manage Travel Radius & Hub',
+                  'Manage travel radius and service hub',
                   style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
                 ),
               ],

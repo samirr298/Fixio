@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../model/booking_model.dart';
+import '../../utils/booking_pricing_formatter.dart';
 import '../../viewmodel/booking_viewmodel.dart';
+import '../../widgets/common/booking_pricing_card.dart';
 import '../../widgets/common/booking_progress_timeline.dart';
 import '../../widgets/common/pricing_breakdown_card.dart';
 import '../../widgets/common/scheduling_conflict_history_panel.dart';
@@ -99,154 +101,153 @@ class ReviewJobDetailsScreen extends StatelessWidget {
       'pending_customer_response',
     }.contains(booking.schedulingConflictStatus?.trim().toLowerCase());
 
+    final theme = Theme.of(context);
+    final price = BookingPricingSummary.fromBooking(booking);
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        title: const Text('Job details'),
-      ),
+      backgroundColor: theme.colorScheme.surfaceContainerLowest,
+      appBar: AppBar(title: const Text('Job details')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          if (hasConflict) ...[
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFFCA5A5)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.warning_amber_rounded,
-                        color: Color(0xFFDC2626),
-                        size: 20,
-                      ),
-                      SizedBox(width: 8),
-                      Text(
-                        'Scheduling Conflict Reported',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFDC2626),
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${_conflictStatusLabel(booking.schedulingConflictStatus!)}. '
-                    '${hasOpenConflict ? 'Waiting for the customer to choose whether to reschedule or cancel.' : 'The booking reflects the confirmed schedule.'}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF7F1D1D),
-                    ),
-                  ),
-                  if (booking.schedulingConflictReason != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'Reason: ${booking.schedulingConflictReason}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF7F1D1D),
-                      ),
-                    ),
-                  ],
-                  if (booking.schedulingConflictProposedDateKey != null &&
-                      booking.schedulingConflictProposedTime != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'Proposed time: '
-                      '${booking.schedulingConflictProposedDateKey} at '
-                      '${booking.schedulingConflictProposedTime}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF7F1D1D),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-          Card(
-            color: Colors.white,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    serviceTitle.isEmpty
-                        ? 'Service details unavailable'
-                        : serviceTitle,
-                    style: Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  _DetailRow(label: 'Booking ID', value: booking.id),
-                  _DetailRow(label: 'Status', value: booking.status),
-                  _DetailRow(
-                    label: 'Customer',
-                    value: booking.customerName.trim().isEmpty
-                        ? 'Name unavailable'
-                        : booking.customerName,
-                  ),
-                  if (booking.customerPhone.trim().isNotEmpty)
-                    _DetailRow(label: 'Phone', value: booking.customerPhone),
-                  _DetailRow(
-                    label: 'Address',
-                    value: booking.address.trim().isEmpty
-                        ? 'Address unavailable'
-                        : booking.address,
-                  ),
-                  _DetailRow(
-                    label: 'Appointment',
-                    value: _appointmentLabel(booking),
-                  ),
-                  if (booking.description.trim().isNotEmpty)
-                    _DetailRow(
-                      label: 'Description',
-                      value: booking.description,
-                    ),
-                  if (booking.accessNotes.trim().isNotEmpty)
-                    _DetailRow(
-                      label: 'Customer guidance',
-                      value: booking.accessNotes,
-                    ),
-                  if (booking.estimatedTotalNpr == null &&
-                      booking.payoutRate?.trim().isNotEmpty == true)
-                    _DetailRow(label: 'Estimate', value: booking.payoutRate!),
-                ],
-              ),
-            ),
+          _ServiceHeader(
+            serviceTitle: serviceTitle,
+            problemName: booking.problemName,
+            status: booking.status,
           ),
+          BookingPricingCard(booking: booking),
           BookingProgressTimeline(
             status: booking.status,
             technicianCompleted: booking.technicianCompleted,
             customerCompleted: booking.customerCompleted,
           ),
-          if (booking.disputeReason?.trim().isNotEmpty == true)
-            Card(
-              color: const Color(0xFFFFF7ED),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Text(
-                  'Customer reported: ${booking.disputeReason}',
-                  style: const TextStyle(color: Color(0xFF92400E)),
-                ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Customer', style: theme.textTheme.titleMedium),
+                  _DetailRow(
+                    icon: Icons.person_outline,
+                    label: 'Name',
+                    value: booking.customerName.trim().isEmpty
+                        ? 'Name unavailable'
+                        : booking.customerName,
+                  ),
+                  if (booking.customerPhone.trim().isNotEmpty)
+                    _DetailRow(
+                      icon: Icons.phone_outlined,
+                      label: 'Phone',
+                      value: booking.customerPhone,
+                    ),
+                  const Divider(height: 24),
+                  Text('Appointment', style: theme.textTheme.titleMedium),
+                  _DetailRow(
+                    icon: Icons.calendar_month_outlined,
+                    label: 'Date and time',
+                    value: _appointmentLabel(booking),
+                  ),
+                  const Divider(height: 24),
+                  Text('Location', style: theme.textTheme.titleMedium),
+                  _DetailRow(
+                    icon: Icons.location_on_outlined,
+                    label: 'Address',
+                    value: booking.address.trim().isEmpty
+                        ? 'Address unavailable'
+                        : booking.address,
+                  ),
+                ],
               ),
             ),
-          if (booking.estimatedTotalNpr != null)
+          ),
+          if (booking.description.trim().isNotEmpty ||
+              booking.problemDescription?.trim().isNotEmpty == true ||
+              booking.accessNotes.trim().isNotEmpty ||
+              booking.photoUrls.isNotEmpty)
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: ExpansionTile(
+                leading: const Icon(Icons.notes_outlined),
+                title: const Text('Problem details and photos'),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (booking.description.trim().isNotEmpty)
+                    _DetailRow(
+                      icon: Icons.description_outlined,
+                      label: 'Description',
+                      value: booking.description,
+                    ),
+                  if (booking.problemDescription?.trim().isNotEmpty == true)
+                    _DetailRow(
+                      icon: Icons.build_outlined,
+                      label: 'Inspection details',
+                      value: booking.problemDescription!,
+                    ),
+                  if (booking.accessNotes.trim().isNotEmpty)
+                    _DetailRow(
+                      icon: Icons.info_outline,
+                      label: 'Customer guidance',
+                      value: booking.accessNotes,
+                    ),
+                  if (booking.photoUrls.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text('Customer photos', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: booking.photoUrls
+                          .map(
+                            (url) => ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.network(
+                                url,
+                                width: 88,
+                                height: 88,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  width: 88,
+                                  height: 88,
+                                  color: theme.colorScheme.surfaceContainerHigh,
+                                  alignment: Alignment.center,
+                                  child: const Icon(
+                                    Icons.broken_image_outlined,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(growable: false),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  _DetailRow(
+                    icon: Icons.tag_outlined,
+                    label: 'Booking ID',
+                    value: booking.id,
+                  ),
+                ],
+              ),
+            ),
+          if (hasConflict)
+            _ConflictNotice(booking: booking, hasOpenConflict: hasOpenConflict),
+          if (booking.disputeReason?.trim().isNotEmpty == true)
+            Card(
+              child: ListTile(
+                leading: Icon(
+                  Icons.report_problem_outlined,
+                  color: theme.colorScheme.error,
+                ),
+                title: const Text('Customer reported a problem'),
+                subtitle: Text(booking.disputeReason!),
+              ),
+            ),
+          if (booking.problemId == null && booking.estimatedTotalNpr != null)
             PricingBreakdownCard(
               snapshot: booking.pricingSnapshot,
               fallbackNpr: booking.estimatedTotalNpr,
+              title: 'Trusted service pricing breakdown',
             ),
           if (isAssigned)
             SchedulingConflictHistoryPanel(
@@ -257,9 +258,35 @@ class ReviewJobDetailsScreen extends StatelessWidget {
           if (isAssigned)
             AdditionalChargeRequestsPanel(
               bookingId: booking.id,
-              baseAmountNpr: booking.estimatedTotalNpr,
+              baseAmountNpr: price.chargeBaseNpr,
+              baseAmountLabel: booking.confirmedLabourPrice == null
+                  ? 'Trusted service estimate'
+                  : 'Confirmed labour price',
               currentUserId: technicianId,
               isTechnician: true,
+            ),
+          if (isAssigned &&
+              const {
+                'pendingInspection',
+                'rejected',
+              }.contains(booking.pricingStatus)) ...[
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => _submitLabourQuotation(context),
+              icon: const Icon(Icons.request_quote_outlined),
+              label: Text(
+                booking.pricingStatus == 'rejected'
+                    ? 'Submit revised labour quotation'
+                    : 'Submit labour quotation',
+              ),
+            ),
+          ],
+          if (isAssigned && booking.pricingStatus == 'quotationPendingApproval')
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.hourglass_top, color: Color(0xFFD97706)),
+              title: Text('Pending customer quotation approval'),
+              subtitle: Text('Do not begin repair work until approved.'),
             ),
           if (isAssigned &&
               const {
@@ -280,10 +307,14 @@ class ReviewJobDetailsScreen extends StatelessWidget {
                   'in_progress' => 'Start job',
                   _ => 'Submit completion for customer confirmation',
                 };
+                final awaitingQuotation =
+                    booking.problemId?.endsWith('_other') == true &&
+                    booking.pricingStatus != 'confirmed' &&
+                    nextStatus == 'in_progress';
                 return SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: viewModel.isLoading
+                    onPressed: viewModel.isLoading || awaitingQuotation
                         ? null
                         : () =>
                               _updateJobStatus(context, booking.id, nextStatus),
@@ -303,7 +334,11 @@ class ReviewJobDetailsScreen extends StatelessWidget {
                                 ? Icons.play_arrow_rounded
                                 : Icons.task_alt_rounded,
                           ),
-                    label: Text(actionLabel),
+                    label: Text(
+                      awaitingQuotation
+                          ? 'Waiting for quotation approval'
+                          : actionLabel,
+                    ),
                   ),
                 );
               },
@@ -319,23 +354,21 @@ class ReviewJobDetailsScreen extends StatelessWidget {
               ),
             ),
           if (isAssigned &&
-              booking.estimatedTotalNpr != null &&
+              price.chargeBaseNpr != null &&
               const {
                 'assigned',
                 'accepted',
                 'in_progress',
               }.contains(booking.status.toLowerCase())) ...[
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: FilledButton.icon(
-                onPressed: () =>
-                    _requestAdditionalCharges(context, technicianId),
-                icon: const Icon(Icons.add_card_outlined),
-                label: const Text('Request additional charges (US-37)'),
+            FilledButton.icon(
+              onPressed: () => _requestAdditionalCharges(
+                context,
+                technicianId,
+                price.chargeBaseNpr!,
               ),
+              icon: const Icon(Icons.add_card_outlined),
+              label: const Text('Request additional charges'),
             ),
-            const SizedBox(height: 16),
           ],
           if (isAssigned &&
               !hasOpenConflict &&
@@ -360,23 +393,8 @@ class ReviewJobDetailsScreen extends StatelessWidget {
                     ),
                   );
                 },
-                icon: const Icon(
-                  Icons.warning_amber_rounded,
-                  color: Color(0xFFDC2626),
-                ),
-                label: const Text(
-                  'Report Scheduling Conflict (US-43)',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFFDC2626),
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Color(0xFFDC2626)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
+                icon: const Icon(Icons.warning_amber_rounded),
+                label: const Text('Report scheduling issue'),
               ),
             ),
           ],
@@ -397,24 +415,6 @@ class ReviewJobDetailsScreen extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  String _conflictStatusLabel(String status) {
-    switch (status.trim().toLowerCase()) {
-      case 'pending_review':
-      case 'pending_customer_response':
-        return 'Waiting for customer response';
-      case 'rescheduled':
-        return 'Resolved: appointment rescheduled';
-      case 'rejected':
-        return 'Resolved: customer rejected the proposed time';
-      case 'cancelled':
-        return 'Resolved: booking cancelled';
-      case 'resolved':
-        return 'Resolved';
-      default:
-        return 'Status: ${status.replaceAll('_', ' ')}';
-    }
   }
 
   Future<void> _respondToOffer(
@@ -469,6 +469,7 @@ class ReviewJobDetailsScreen extends StatelessWidget {
   Future<void> _requestAdditionalCharges(
     BuildContext context,
     String technicianId,
+    double baseAmountNpr,
   ) async {
     final user = FirebaseAuth.instance.currentUser;
     final submitted = await RequestAdditionalChargeDialog.show(
@@ -479,13 +480,76 @@ class ReviewJobDetailsScreen extends StatelessWidget {
       technicianName: user?.displayName?.trim().isNotEmpty == true
           ? user!.displayName!.trim()
           : 'Assigned technician',
-      originalBookingAmount: booking.estimatedTotalNpr!,
+      originalBookingAmount: baseAmountNpr,
     );
     if (!context.mounted || submitted != true) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text(
           'Charge request sent to the customer for approval. The confirmed amount is unchanged.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _submitLabourQuotation(BuildContext context) async {
+    final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final amount = await showDialog<double>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Labour quotation'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Labour price (NPR)',
+              hintText: 'Materials are requested separately',
+            ),
+            validator: (value) {
+              final parsed = double.tryParse(value?.trim() ?? '');
+              if (parsed == null ||
+                  !parsed.isFinite ||
+                  parsed <= 0 ||
+                  parsed > 50000) {
+                return 'Enter a price greater than NPR 0 and no more than NPR 50,000.';
+              }
+              return null;
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(context, double.parse(controller.text.trim()));
+              }
+            },
+            child: const Text('Submit'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (amount == null || !context.mounted) return;
+    final viewModel = context.read<BookingViewModel>();
+    final submitted = await viewModel.submitLabourQuotation(
+      bookingId: booking.id,
+      priceNpr: amount,
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          submitted
+              ? 'Labour quotation sent to the customer.'
+              : viewModel.errorMessage ?? 'Unable to submit the quotation.',
         ),
       ),
     );
@@ -501,39 +565,194 @@ class ReviewJobDetailsScreen extends StatelessWidget {
   }
 }
 
-class _DetailRow extends StatelessWidget {
-  final String label;
-  final String value;
+class _ServiceHeader extends StatelessWidget {
+  const _ServiceHeader({
+    required this.serviceTitle,
+    required this.problemName,
+    required this.status,
+  });
 
-  const _DetailRow({required this.label, required this.value});
+  final String serviceTitle;
+  final String? problemName;
+  final String status;
 
   @override
   Widget build(BuildContext context) {
-    final isStatus = label == 'Status';
+    final theme = Theme.of(context);
+    final service = serviceTitle.trim().isEmpty
+        ? 'Service details unavailable'
+        : serviceTitle.trim();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              backgroundColor: theme.colorScheme.primaryContainer,
+              foregroundColor: theme.colorScheme.onPrimaryContainer,
+              child: const Icon(Icons.home_repair_service_outlined),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    service,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (problemName?.trim().isNotEmpty == true) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      problemName!.trim(),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  _StatusChip(status: status),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final label = bookingStatusLabel(status);
+    final isTerminal = const {
+      'completed',
+      'cancelled',
+      'disputed',
+    }.contains(status.trim().toLowerCase());
+    final color = isTerminal
+        ? theme.colorScheme.tertiary
+        : theme.colorScheme.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: color,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _ConflictNotice extends StatelessWidget {
+  const _ConflictNotice({required this.booking, required this.hasOpenConflict});
+
+  final BookingModel booking;
+  final bool hasOpenConflict;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      color: theme.colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Scheduling issue',
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.onErrorContainer,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              hasOpenConflict
+                  ? 'Waiting for the customer to respond. The current appointment remains in place.'
+                  : 'The booking reflects the confirmed schedule.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onErrorContainer,
+              ),
+            ),
+            if (booking.schedulingConflictReason?.trim().isNotEmpty == true)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Reason: ${booking.schedulingConflictReason}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onErrorContainer,
+                  ),
+                ),
+              ),
+            if (booking.schedulingConflictProposedDateKey != null &&
+                booking.schedulingConflictProposedTime != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Proposed time: ${booking.schedulingConflictProposedDateKey} at ${booking.schedulingConflictProposedTime}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onErrorContainer,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+
+  const _DetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 112,
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: Color(0xFF64748B),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
+          Icon(icon, size: 19, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontWeight: isStatus ? FontWeight.w600 : FontWeight.normal,
-                color: isStatus
-                    ? const Color(0xFF2563EB)
-                    : const Color(0xFF0F172A),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                SelectableText(value, style: theme.textTheme.bodyMedium),
+              ],
             ),
           ),
         ],

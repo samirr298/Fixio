@@ -38,12 +38,12 @@ class _TechnicianDashboardTabsScreenState
           BottomNavigationBarItem(
             icon: Icon(Icons.verified_user_outlined),
             activeIcon: Icon(Icons.verified_user),
-            label: 'US-28 Verification',
+            label: 'Verification',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.home_repair_service_outlined),
             activeIcon: Icon(Icons.home_repair_service),
-            label: 'US-29 Skills Profile',
+            label: 'Skills profile',
           ),
         ],
       ),
