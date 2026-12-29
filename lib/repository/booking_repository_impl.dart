@@ -108,8 +108,16 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
-  Future<void> updateAssignedBookingStatus(String bookingId, String status) {
-    return _firestoreService.updateAssignedBookingStatus(bookingId, status);
+  Future<void> updateAssignedBookingStatus(
+    String bookingId,
+    String status, {
+    List<String>? completionPhotos,
+  }) {
+    return _firestoreService.updateAssignedBookingStatus(
+      bookingId,
+      status,
+      completionPhotos: completionPhotos,
+    );
   }
 
   @override

@@ -33,7 +33,11 @@ abstract class BookingRepository {
   ]);
   Future<void> cancelBooking(String bookingId, String reason);
   Future<void> updateBooking(String bookingId, Map<String, dynamic> data);
-  Future<void> updateAssignedBookingStatus(String bookingId, String status);
+  Future<void> updateAssignedBookingStatus(
+    String bookingId,
+    String status, {
+    List<String>? completionPhotos,
+  });
   Future<void> confirmBookingCompletion(String bookingId);
   Future<void> disputeBookingCompletion({
     required String bookingId,

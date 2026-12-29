@@ -7,6 +7,7 @@ import '../booking/history_date_filter.dart';
 import '../../widgets/common/booking_pricing_card.dart';
 import '../../widgets/common/slide_to_accept.dart';
 import 'review_job_details_screen.dart';
+import 'upload_job_photos_dialog.dart';
 
 class TechnicianBookingRequestsScreen extends StatelessWidget {
   const TechnicianBookingRequestsScreen({
@@ -310,6 +311,16 @@ class _BookingRequestCardState extends State<_BookingRequestCard> {
     setState(() => _isUpdating = true);
     final viewModel = context.read<BookingViewModel>();
     final assignedActionStatus = _assignedActionStatus;
+
+    if (!widget.isOffer && assignedActionStatus == 'completed') {
+      setState(() => _isUpdating = false);
+      final uploaded = await UploadJobPhotosDialog.show(
+        context,
+        booking: widget.booking,
+      );
+      return uploaded == true;
+    }
+
     final success = widget.isOffer
         ? declineOffer
               ? await viewModel.declineBookingOffer(widget.booking.id)

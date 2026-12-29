@@ -339,8 +339,9 @@ class BookingViewModel extends ChangeNotifier {
 
   Future<bool> updateAssignedBookingStatus(
     String bookingId,
-    String status,
-  ) async {
+    String status, {
+    List<String>? completionPhotos,
+  }) async {
     errorMessage = null;
     if (bookingId.trim().isEmpty) {
       errorMessage = 'A booking ID is required.';
@@ -357,7 +358,11 @@ class BookingViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await bookingRepository.updateAssignedBookingStatus(bookingId, status);
+      await bookingRepository.updateAssignedBookingStatus(
+        bookingId,
+        status,
+        completionPhotos: completionPhotos,
+      );
       return true;
     } catch (e) {
       errorMessage = 'Failed to update assigned booking: $e';

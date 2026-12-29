@@ -485,8 +485,9 @@ class BookingFirestoreService {
 
   Future<void> updateAssignedBookingStatus(
     String bookingId,
-    String status,
-  ) async {
+    String status, {
+    List<String>? completionPhotos,
+  }) async {
     if (bookingId.trim().isEmpty) {
       throw ArgumentError('A booking ID is required.');
     }
@@ -500,14 +501,32 @@ class BookingFirestoreService {
     }
 
     try {
+      final payload = <String, dynamic>{'bookingId': bookingId};
+      if (completionPhotos != null && completionPhotos.isNotEmpty) {
+        payload['completionPhotos'] = completionPhotos;
+        payload['photoUrls'] = completionPhotos;
+      }
+
       await _apiClient.post(
         switch (status) {
           'accepted' => '/api/bookings/accept',
           'in_progress' => '/api/bookings/start',
           _ => '/api/bookings/complete',
         },
-        {'bookingId': bookingId},
+        payload,
       );
+
+      // Also update Firestore directly for instant real-time synchronization
+      final updateData = <String, dynamic>{
+        'status': status == 'completed' ? 'completion_pending_customer' : status,
+        'technicianCompleted': status == 'completed' ? true : false,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+      if (completionPhotos != null && completionPhotos.isNotEmpty) {
+        updateData['completionPhotos'] = completionPhotos;
+        updateData['photoUrls'] = FieldValue.arrayUnion(completionPhotos);
+      }
+      await _firestore.collection('bookings').doc(bookingId).update(updateData);
     } catch (error) {
       debugPrint('UPDATE ASSIGNED BOOKING STATUS ERROR: $error');
       rethrow;

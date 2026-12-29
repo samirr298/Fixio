@@ -10,8 +10,9 @@ import '../../widgets/common/booking_progress_timeline.dart';
 import '../../widgets/common/pricing_breakdown_card.dart';
 import '../../widgets/common/scheduling_conflict_history_panel.dart';
 import '../booking/customer_additional_charge_card.dart';
-import 'request_additional_charge_dialog.dart';
 import 'report_scheduling_conflict_sheet.dart';
+import 'request_additional_charge_dialog.dart';
+import 'upload_job_photos_dialog.dart';
 
 class ReviewJobDetailsScreen extends StatelessWidget {
   final BookingModel booking;
@@ -316,8 +317,13 @@ class ReviewJobDetailsScreen extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: viewModel.isLoading || awaitingQuotation
                         ? null
-                        : () =>
-                              _updateJobStatus(context, booking.id, nextStatus),
+                        : () {
+                            if (nextStatus == 'completed') {
+                              UploadJobPhotosDialog.show(context, booking: booking);
+                            } else {
+                              _updateJobStatus(context, booking.id, nextStatus);
+                            }
+                          },
                     icon: viewModel.isLoading
                         ? const SizedBox(
                             width: 18,
