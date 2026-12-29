@@ -69,10 +69,32 @@ class _EmergencyEstimateBody extends StatelessWidget {
             ),
           ),
         if (request.isRated)
-          const ListTile(
-            leading: Icon(Icons.rate_review_outlined, color: Color(0xFF2563EB)),
-            title: Text('Review submitted'),
-            subtitle: Text('Your review is private and awaiting moderation.'),
+          ListTile(
+            leading: const Icon(
+              Icons.rate_review_outlined,
+              color: Color(0xFF2563EB),
+            ),
+            title: const Text('Review submitted'),
+            subtitle: Text(
+              request.rating == null
+                  ? 'Your review is private while awaiting moderation.'
+                  : 'Your rating: ${request.rating} out of 5 · awaiting moderation.',
+            ),
+            trailing: request.assignedTechnicianId == null
+                ? null
+                : const Icon(Icons.chevron_right),
+            onTap: request.assignedTechnicianId == null
+                ? null
+                : () => _open(
+                    context,
+                    RateEmergencyServiceScreen(
+                      orderId: request.id,
+                      technicianId: request.assignedTechnicianId!,
+                      technicianName: 'Assigned technician',
+                      serviceTitle: request.category,
+                      readOnly: true,
+                    ),
+                  ),
           ),
         if (const {
           'pending',
