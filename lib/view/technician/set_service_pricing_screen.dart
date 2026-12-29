@@ -140,8 +140,10 @@ class _SetServicePricingScreenState extends State<SetServicePricingScreen> {
       return;
     }
 
-    final hourlyRate = double.tryParse(_hourlyRateController.text.trim()) ?? 0.0;
-    final calloutFee = double.tryParse(_calloutFeeController.text.trim()) ?? 0.0;
+    final hourlyRate =
+        double.tryParse(_hourlyRateController.text.trim()) ?? 0.0;
+    final calloutFee =
+        double.tryParse(_calloutFeeController.text.trim()) ?? 0.0;
 
     final Map<String, double> serviceRates = {};
     for (var entry in _serviceRateControllers.entries) {
@@ -168,7 +170,8 @@ class _SetServicePricingScreenState extends State<SetServicePricingScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            technicianViewModel.errorMessage ?? 'Unable to save service pricing.',
+            technicianViewModel.errorMessage ??
+                'Unable to save service pricing.',
           ),
           behavior: SnackBarBehavior.floating,
         ),
@@ -204,7 +207,7 @@ class _SetServicePricingScreenState extends State<SetServicePricingScreen> {
           },
         ),
         title: const Text(
-          'Set Service Pricing (US-41)',
+          'Set service pricing',
           style: TextStyle(
             color: Color(0xFF0F172A),
             fontSize: 18,
@@ -326,10 +329,12 @@ class _SetServicePricingScreenState extends State<SetServicePricingScreen> {
             // Standard Hourly Rate Field
             TextFormField(
               controller: _hourlyRateController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: InputDecoration(
                 labelText: 'Standard Hourly Rate (NPR)',
-                hintText: 'e.g. 500',
+                hintText: 'Enter labour rate',
                 prefixIcon: const Icon(Icons.access_time_outlined),
                 suffixText: 'NPR / hr',
                 filled: true,
@@ -353,7 +358,9 @@ class _SetServicePricingScreenState extends State<SetServicePricingScreen> {
             // Base Callout Fee Field
             TextFormField(
               controller: _calloutFeeController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: InputDecoration(
                 labelText: 'Base Callout / Diagnostic Fee (NPR)',
                 hintText: 'e.g. 300',
@@ -454,7 +461,8 @@ class _SetServicePricingScreenState extends State<SetServicePricingScreen> {
                           ),
                           const SizedBox(height: 12),
                           TextFormField(
-                            controller: _serviceRateControllers[service.canonicalId],
+                            controller:
+                                _serviceRateControllers[service.canonicalId],
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
@@ -471,7 +479,8 @@ class _SetServicePricingScreenState extends State<SetServicePricingScreen> {
                               ),
                             ),
                             validator: (val) {
-                              if (val == null || val.trim().isEmpty) return null;
+                              if (val == null || val.trim().isEmpty)
+                                return null;
                               final parsed = double.tryParse(val.trim());
                               if (parsed == null || parsed < 0) {
                                 return 'Rate must be a positive number.';
