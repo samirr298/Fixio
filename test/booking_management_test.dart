@@ -1026,6 +1026,9 @@ Future<void> _seedAssignedBooking(
 
 class _FailingCancellationRepository implements BookingRepository {
   @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
   Future<BookingModel?> getBookingById(String bookingId) async => null;
 
   @override

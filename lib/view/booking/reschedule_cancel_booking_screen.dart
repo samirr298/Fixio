@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../model/booking_model.dart';
+import '../../model/booking_payment_summary.dart';
+import '../../utils/booking_pricing_formatter.dart';
 import '../../viewmodel/booking_viewmodel.dart';
+import '../../widgets/common/booking_pricing_card.dart';
 import '../../widgets/common/booking_progress_timeline.dart';
 import '../../widgets/common/pricing_breakdown_card.dart';
 import '../../widgets/common/scheduling_conflict_history_panel.dart';
@@ -102,163 +105,181 @@ class _RescheduleCancelBookingScreenState
       'pending_review',
       'pending_customer_response',
     }.contains(booking.schedulingConflictStatus?.trim().toLowerCase());
-    final hasProposedTime =
-        booking.schedulingConflictProposedDateKey != null &&
-        booking.schedulingConflictProposedTime != null;
     final isResponding = context.watch<BookingViewModel>().isLoading;
     final theme = Theme.of(context);
+    final pricing = BookingPricingSummary.fromBooking(booking);
 
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        Text(
-          booking.serviceName.trim().isNotEmpty
-              ? booking.serviceName
-              : 'Service name unavailable',
-          style: theme.textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 8),
-        Text('Booking ID: ${booking.id}'),
-        const SizedBox(height: 20),
-        _BookingDetail(label: 'Status', value: _display(booking.status)),
-        _BookingDetail(
-          label: 'Customer',
-          value: _display(booking.customerName),
-        ),
-        _BookingDetail(
-          label: 'Appointment date',
-          value: booking.appointmentDate == null
-              ? 'Not provided'
-              : _formatDate(booking.appointmentDate!),
-        ),
-        _BookingDetail(
-          label: 'Appointment time',
-          value: _display(booking.appointmentTime),
-        ),
-        _BookingDetail(label: 'Address', value: _display(booking.address)),
-        _BookingDetail(
-          label: 'Description',
-          value: _display(booking.description),
-        ),
-        if (booking.schedulingConflictStatus?.trim().isNotEmpty == true)
-          Container(
-            margin: const EdgeInsets.only(top: 12),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF7ED),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFFDBA74)),
-            ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Technician reported a scheduling issue',
-                  style: TextStyle(
-                    color: Color(0xFF92400E),
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                if (booking.schedulingConflictReason?.trim().isNotEmpty == true)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(booking.schedulingConflictReason!),
-                  ),
-                if (booking.schedulingConflictProposedDateKey != null &&
-                    booking.schedulingConflictProposedTime != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Technician proposed: '
-                      '${booking.schedulingConflictProposedDateKey} at '
-                      '${booking.schedulingConflictProposedTime}',
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        booking.serviceDisplayName.isEmpty
+                            ? 'Service name unavailable'
+                            : booking.serviceDisplayName,
+                        style: theme.textTheme.titleLarge,
+                      ),
                     ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    '${_conflictStatusLabel(booking.schedulingConflictStatus!)}. '
-                    '${hasOpenConflict ? 'Your response is needed; the current appointment remains in place until you choose.' : 'The current appointment reflects the latest confirmed schedule.'}',
-                  ),
+                    const SizedBox(width: 8),
+                    _BookingStatusChip(status: booking.status),
+                  ],
                 ),
-                if (hasOpenConflict && canManage) ...[
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (hasProposedTime) ...[
-                        FilledButton.icon(
-                          onPressed: isResponding
-                              ? null
-                              : () => _respondToProposal(
-                                  context,
-                                  booking,
-                                  accept: true,
-                                ),
-                          icon: const Icon(Icons.check_circle_outline),
-                          label: const Text('Accept proposed time'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: isResponding
-                              ? null
-                              : () => _respondToProposal(
-                                  context,
-                                  booking,
-                                  accept: false,
-                                ),
-                          icon: const Icon(Icons.close_rounded),
-                          label: const Text('Reject proposal'),
-                        ),
-                      ],
-                      OutlinedButton.icon(
-                        onPressed: () => _openReschedule(context, booking),
-                        icon: const Icon(Icons.calendar_month_outlined),
-                        label: Text(
-                          hasProposedTime
-                              ? 'Choose a different time'
-                              : 'Choose a new time',
-                        ),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => _openCancellation(context, booking),
-                        icon: const Icon(Icons.cancel_outlined),
-                        label: const Text('Cancel booking'),
-                      ),
-                    ],
-                  ),
+                if (booking.problemName?.trim().isNotEmpty == true) ...[
+                  const SizedBox(height: 6),
+                  Text(booking.problemName!, style: theme.textTheme.bodyMedium),
                 ],
               ],
             ),
           ),
-        SchedulingConflictHistoryPanel(
-          bookingId: booking.id,
-          participantId: booking.customerId,
-          isTechnician: false,
         ),
-        const SizedBox(height: 16),
+        BookingPricingCard(booking: booking),
+        if (booking.pricingSnapshot != null)
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ExpansionTile(
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: const Text('Trusted service pricing breakdown'),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                  child: PricingBreakdownCard(
+                    snapshot: booking.pricingSnapshot,
+                    fallbackNpr: booking.estimatedTotalNpr,
+                    title: 'Server-calculated service estimate',
+                  ),
+                ),
+              ],
+            ),
+          ),
         BookingProgressTimeline(
           status: booking.status,
           technicianCompleted: booking.technicianCompleted,
           customerCompleted: booking.customerCompleted,
         ),
-        if (booking.estimatedTotalNpr != null)
-          PricingBreakdownCard(
-            snapshot: booking.pricingSnapshot,
-            fallbackNpr: booking.estimatedTotalNpr,
+        if (booking.schedulingConflictStatus?.trim().isNotEmpty == true)
+          _SchedulingConflictCard(
+            booking: booking,
+            hasOpenConflict: hasOpenConflict,
+            canManage: canManage,
+            isResponding: isResponding,
+            onAccept: () => _respondToProposal(context, booking, accept: true),
+            onReject: () => _respondToProposal(context, booking, accept: false),
+            onReschedule: () => _openReschedule(context, booking),
+            onCancel: () => _openCancellation(context, booking),
+          ),
+        if (booking.status == 'completed')
+          _FinalPayableCard(bookingId: booking.id),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Appointment', style: theme.textTheme.titleMedium),
+                _BookingDetail(
+                  icon: Icons.calendar_month_outlined,
+                  label: 'Date',
+                  value: booking.appointmentDate == null
+                      ? 'Not provided'
+                      : MaterialLocalizations.of(context)
+                            .formatMediumDate(booking.appointmentDate!),
+                ),
+                _BookingDetail(
+                  icon: Icons.access_time,
+                  label: 'Time',
+                  value: _display(booking.appointmentTime),
+                ),
+                const Divider(height: 24),
+                Text('Service location', style: theme.textTheme.titleMedium),
+                _BookingDetail(
+                  icon: Icons.location_on_outlined,
+                  label: 'Address',
+                  value: _display(booking.address),
+                ),
+                if (booking.accessNotes.trim().isNotEmpty)
+                  _BookingDetail(
+                    icon: Icons.info_outline,
+                    label: 'Access notes',
+                    value: booking.accessNotes,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (booking.description.trim().isNotEmpty ||
+            booking.problemDescription?.trim().isNotEmpty == true ||
+            booking.photoUrls.isNotEmpty)
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ExpansionTile(
+              leading: const Icon(Icons.description_outlined),
+              title: const Text('Problem details and photos'),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (booking.description.trim().isNotEmpty)
+                  _BookingDetail(
+                    icon: Icons.notes_outlined,
+                    label: 'Description',
+                    value: booking.description,
+                  ),
+                if (booking.problemDescription?.trim().isNotEmpty == true)
+                  _BookingDetail(
+                    icon: Icons.build_outlined,
+                    label: 'Inspection details',
+                    value: booking.problemDescription!,
+                  ),
+                if (booking.photoUrls.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text('Customer photos', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: booking.photoUrls
+                        .map(
+                          (url) => ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.network(
+                              url,
+                              width: 88,
+                              height: 88,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(
+                                width: 88,
+                                height: 88,
+                                color: theme.colorScheme.surfaceContainerHigh,
+                                alignment: Alignment.center,
+                                child: const Icon(Icons.broken_image_outlined),
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(growable: false),
+                  ),
+                ],
+              ],
+            ),
           ),
         if (booking.assignedTechnicianId?.trim().isNotEmpty == true) ...[
           AdditionalChargeRequestsPanel(
             bookingId: booking.id,
-            baseAmountNpr: booking.estimatedTotalNpr,
+            baseAmountNpr: pricing.chargeBaseNpr,
+            baseAmountLabel: booking.confirmedLabourPrice == null
+                ? 'Trusted service estimate'
+                : 'Confirmed labour price',
             currentUserId: booking.customerId,
           ),
-          _BookingDetail(
-            label: 'Technician ID',
-            value: booking.assignedTechnicianId!,
-          ),
-          const SizedBox(height: 8),
-          FilledButton.icon(
+          FilledButton.tonalIcon(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => AssignedTechnicianProfileScreen(
@@ -272,58 +293,86 @@ class _RescheduleCancelBookingScreenState
           ),
         ],
         if (booking.rescheduleReason?.trim().isNotEmpty == true)
-          _BookingDetail(
-            label: 'Reschedule reason',
-            value: booking.rescheduleReason!,
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.event_repeat_outlined),
+              title: const Text('Reschedule reason'),
+              subtitle: Text(booking.rescheduleReason!),
+            ),
           ),
         if (booking.status == 'completion_pending_customer') ...[
-          const SizedBox(height: 12),
-          const Text(
-            'The technician marked this job complete. Confirm the work or report a problem.',
-            style: TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            onPressed: () => _confirmCompletion(context, booking),
-            icon: const Icon(Icons.check_circle_outline),
-            label: const Text('Confirm completed work'),
-          ),
-          OutlinedButton.icon(
-            onPressed: () => _reportCompletionProblem(context, booking),
-            icon: const Icon(Icons.flag_outlined),
-            label: const Text('Report a problem'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'The technician marked this job complete. Confirm the work or report a problem.',
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: isResponding
+                        ? null
+                        : () => _confirmCompletion(context, booking),
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: const Text('Confirm completed work'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: isResponding
+                        ? null
+                        : () => _reportCompletionProblem(context, booking),
+                    icon: const Icon(Icons.flag_outlined),
+                    label: const Text('Report a problem'),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
         if (booking.status == 'disputed' &&
             booking.disputeReason?.trim().isNotEmpty == true)
-          _BookingDetail(
-            label: 'Reported problem',
-            value: booking.disputeReason!,
+          Card(
+            child: ListTile(
+              leading: Icon(
+                Icons.report_problem_outlined,
+                color: theme.colorScheme.error,
+              ),
+              title: const Text('Reported problem'),
+              subtitle: Text(booking.disputeReason!),
+            ),
           ),
         if (!canManage) ...[
           const SizedBox(height: 16),
           const Text('This booking can no longer be changed.'),
         ],
+        SchedulingConflictHistoryPanel(
+          bookingId: booking.id,
+          participantId: booking.customerId,
+          isTechnician: false,
+        ),
         if (!hasOpenConflict) ...[
           const SizedBox(height: 24),
-          OutlinedButton.icon(
-            onPressed: canManage
-                ? () => _openReschedule(context, booking)
-                : null,
-            icon: const Icon(Icons.calendar_month),
-            label: const Text('Reschedule appointment'),
-          ),
-          const SizedBox(height: 12),
-          TextButton.icon(
-            onPressed: canManage
-                ? () => _openCancellation(context, booking)
-                : null,
-            icon: const Icon(Icons.cancel_outlined),
-            label: const Text('Cancel booking'),
-            style: TextButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
+          if (canManage)
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _openReschedule(context, booking),
+                  icon: const Icon(Icons.calendar_month),
+                  label: const Text('Reschedule appointment'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _openCancellation(context, booking),
+                  icon: const Icon(Icons.cancel_outlined),
+                  label: const Text('Cancel booking'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: theme.colorScheme.error,
+                  ),
+                ),
+              ],
             ),
-          ),
         ],
       ],
     );
@@ -477,24 +526,6 @@ class _RescheduleCancelBookingScreenState
     );
   }
 
-  String _conflictStatusLabel(String status) {
-    switch (status.trim().toLowerCase()) {
-      case 'pending_review':
-      case 'pending_customer_response':
-        return 'Waiting for your response';
-      case 'rescheduled':
-        return 'Resolved: appointment rescheduled';
-      case 'rejected':
-        return 'Resolved: proposed time rejected';
-      case 'cancelled':
-        return 'Resolved: booking cancelled';
-      case 'resolved':
-        return 'Resolved';
-      default:
-        return 'Status: ${status.replaceAll('_', ' ')}';
-    }
-  }
-
   bool _canManage(String? status) {
     const manageableStatuses = {
       'pending',
@@ -508,37 +539,295 @@ class _RescheduleCancelBookingScreenState
 
   String _display(String? value) =>
       value == null || value.trim().isEmpty ? 'Not provided' : value;
-
-  String _formatDate(DateTime date) =>
-      '${date.year.toString().padLeft(4, '0')}-'
-      '${date.month.toString().padLeft(2, '0')}-'
-      '${date.day.toString().padLeft(2, '0')}';
 }
 
 class _BookingDetail extends StatelessWidget {
-  const _BookingDetail({required this.label, required this.value});
+  const _BookingDetail({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
+  final IconData icon;
   final String label;
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 130,
-          child: Text(
-            label,
-            style: const TextStyle(fontWeight: FontWeight.w600),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 19, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                SelectableText(
+                  value,
+                  style: theme.textTheme.bodyMedium?.copyWith(fontSize: 16),
+                ),
+              ],
+            ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BookingStatusChip extends StatelessWidget {
+  const _BookingStatusChip({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = status.toLowerCase() == 'disputed'
+        ? theme.colorScheme.error
+        : theme.colorScheme.primary;
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 150),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        bookingStatusLabel(status),
+        textAlign: TextAlign.center,
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontSize: 14,
         ),
-        Expanded(child: Text(value)),
-      ],
-    ),
+      ),
+    );
+  }
+}
+
+class _SchedulingConflictCard extends StatelessWidget {
+  const _SchedulingConflictCard({
+    required this.booking,
+    required this.hasOpenConflict,
+    required this.canManage,
+    required this.isResponding,
+    required this.onAccept,
+    required this.onReject,
+    required this.onReschedule,
+    required this.onCancel,
+  });
+
+  final BookingModel booking;
+  final bool hasOpenConflict;
+  final bool canManage;
+  final bool isResponding;
+  final VoidCallback onAccept;
+  final VoidCallback onReject;
+  final VoidCallback onReschedule;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hasProposedTime =
+        booking.schedulingConflictProposedDateKey != null &&
+        booking.schedulingConflictProposedTime != null;
+    final conflictStatus = switch (booking.schedulingConflictStatus
+        ?.trim()
+        .toLowerCase()) {
+      'pending_review' ||
+      'pending_customer_response' => 'Waiting for your response',
+      'rescheduled' => 'The appointment was rescheduled',
+      'rejected' => 'The proposed time was rejected',
+      'cancelled' => 'The booking was cancelled',
+      'resolved' => 'Resolved',
+      _ => 'Status unavailable',
+    };
+
+    return Card(
+      color: theme.colorScheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Scheduling issue',
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.onTertiaryContainer,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '$conflictStatus. '
+              '${hasOpenConflict ? 'Your original appointment remains scheduled until you choose.' : 'The booking reflects the latest confirmed schedule.'}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onTertiaryContainer,
+              ),
+            ),
+            if (booking.schedulingConflictReason?.trim().isNotEmpty == true)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  booking.schedulingConflictReason!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onTertiaryContainer,
+                  ),
+                ),
+              ),
+            if (hasProposedTime)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Proposed: ${booking.schedulingConflictProposedDateKey} at ${booking.schedulingConflictProposedTime}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onTertiaryContainer,
+                  ),
+                ),
+              ),
+            if (hasOpenConflict && canManage) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (hasProposedTime) ...[
+                    FilledButton.icon(
+                      onPressed: isResponding ? null : onAccept,
+                      icon: const Icon(Icons.check_circle_outline),
+                      label: const Text('Accept proposed time'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: isResponding ? null : onReject,
+                      icon: const Icon(Icons.close_rounded),
+                      label: const Text('Reject proposal'),
+                    ),
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: isResponding ? null : onReschedule,
+                    icon: const Icon(Icons.calendar_month_outlined),
+                    label: const Text('Choose a different time'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: isResponding ? null : onCancel,
+                    icon: const Icon(Icons.cancel_outlined),
+                    label: const Text('Cancel booking'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FinalPayableCard extends StatefulWidget {
+  const _FinalPayableCard({required this.bookingId});
+
+  final String bookingId;
+
+  @override
+  State<_FinalPayableCard> createState() => _FinalPayableCardState();
+}
+
+class _FinalPayableCardState extends State<_FinalPayableCard> {
+  late Future<BookingPaymentSummary?> _paymentFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _paymentFuture = context.read<BookingViewModel>().getBookingPaymentSummary(
+      widget.bookingId,
+    );
+  }
+
+  void _retry() {
+    setState(() {
+      _paymentFuture = context
+          .read<BookingViewModel>()
+          .getBookingPaymentSummary(widget.bookingId);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<BookingPaymentSummary?>(
+    future: _paymentFuture,
+    builder: (context, snapshot) {
+      final theme = Theme.of(context);
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return const Card(
+          child: ListTile(
+            leading: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            title: Text('Loading final payable amount'),
+          ),
+        );
+      }
+      if (snapshot.hasError) {
+        return Card(
+          child: ListTile(
+            leading: Icon(Icons.error_outline, color: theme.colorScheme.error),
+            title: const Text('Unable to load final payable amount'),
+            trailing: IconButton(
+              tooltip: 'Retry',
+              onPressed: _retry,
+              icon: const Icon(Icons.refresh),
+            ),
+          ),
+        );
+      }
+      final payment = snapshot.data;
+      final amount = payment?.grossAmountPaisa;
+      return Card(
+        child: ListTile(
+          leading: Icon(
+            Icons.receipt_long_outlined,
+            color: theme.colorScheme.primary,
+          ),
+          title: const Text('Final payable amount'),
+          subtitle: Text(
+            amount == null
+                ? 'Final amount unavailable'
+                : BookingPricingSummary.formatNpr(amount / 100),
+          ),
+          trailing: payment?.paymentStatus == null
+              ? null
+              : Text(
+                  bookingPaymentStatusLabel(payment!.paymentStatus!),
+                  style: theme.textTheme.labelMedium,
+                ),
+        ),
+      );
+    },
   );
 }
+
+String bookingPaymentStatusLabel(String status) =>
+    switch (status.trim().toLowerCase()) {
+      'pending' => 'Payment pending',
+      'paid' || 'completed' => 'Paid',
+      'failed' => 'Payment failed',
+      _ => 'Status unavailable',
+    };
 
 class _MessageState extends StatelessWidget {
   const _MessageState({

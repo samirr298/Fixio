@@ -14,13 +14,13 @@ import 'package:provider/provider.dart';
 void main() {
   group('active customer bookings', () {
     test('maps active lifecycle statuses and excludes completed bookings', () {
-      expect(activeBookingStatusLabel('pending'), 'Pending');
-      expect(activeBookingStatusLabel('rescheduled'), 'Pending');
-      expect(activeBookingStatusLabel('assigned'), 'Confirmed');
+      expect(activeBookingStatusLabel('pending'), 'Awaiting technician');
+      expect(activeBookingStatusLabel('rescheduled'), 'Rescheduled');
+      expect(activeBookingStatusLabel('assigned'), 'Technician assigned');
       expect(activeBookingStatusLabel('confirmed'), 'Confirmed');
-      expect(activeBookingStatusLabel('accepted'), 'Accepted');
-      expect(activeBookingStatusLabel('in_progress'), 'In Progress');
-      expect(activeBookingStatusLabel('in-progress'), 'In Progress');
+      expect(activeBookingStatusLabel('accepted'), 'Confirmed');
+      expect(activeBookingStatusLabel('in_progress'), 'In progress');
+      expect(activeBookingStatusLabel('in-progress'), 'In progress');
       expect(activeBookingStatusLabel('completed'), isNull);
       expect(activeBookingStatusLabel('cancelled'), isNull);
 
@@ -63,10 +63,10 @@ void main() {
       expect(find.text('Create Booking'), findsOneWidget);
       expect(find.text('Active Bookings'), findsOneWidget);
       expect(find.text('Electrical repair service'), findsOneWidget);
-      expect(find.text('Pending'), findsOneWidget);
+      expect(find.text('Awaiting technician'), findsOneWidget);
       expect(find.text('11:30 AM'), findsOneWidget);
-      expect(find.text('Current estimate'), findsOneWidget);
-      expect(find.text('NPR 1500.00'), findsOneWidget);
+      expect(find.text('Trusted service estimate'), findsOneWidget);
+      expect(find.text('NPR 1500'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -282,6 +282,9 @@ class _BookingRepository implements BookingRepository {
   bool releasePreferredFallbackRequested = false;
 
   _BookingRepository(this.customerBookings, this.bookingToReturn);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   @override
   Stream<List<BookingModel>> watchCustomerBookings(String customerId) =>

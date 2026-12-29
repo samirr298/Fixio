@@ -12,13 +12,7 @@ class BookingProgressTimeline extends StatelessWidget {
   final bool technicianCompleted;
   final bool customerCompleted;
 
-  static const _stages = [
-    'Requested',
-    'Accepted',
-    'In progress',
-    'Technician completed',
-    'Customer confirmed',
-  ];
+  static const _stages = ['Requested', 'Accepted', 'Started', 'Complete'];
 
   @override
   Widget build(BuildContext context) {
@@ -26,146 +20,183 @@ class BookingProgressTimeline extends StatelessWidget {
     if (normalizedStatus == 'cancelled') {
       return const _TerminalNotice(
         label: 'Booking cancelled',
-        color: Color(0xFFB91C1C),
+        icon: Icons.cancel_outlined,
       );
     }
     if (normalizedStatus == 'disputed') {
       return const _TerminalNotice(
         label: 'Customer reported a problem; follow-up is needed',
-        color: Color(0xFFB45309),
+        icon: Icons.report_problem_outlined,
       );
     }
 
     final currentStage = switch (normalizedStatus) {
-      'completed' => 4,
-      'completion_pending_customer' => 3,
+      'completed' => 3,
+      'completion_pending_customer' => 2,
       'in_progress' => 2,
       'accepted' || 'confirmed' || 'en_route' || 'arrived' => 1,
       _ => 0,
     };
     final theme = Theme.of(context);
+    final activeColor = theme.colorScheme.primary;
+    final complete = normalizedStatus == 'completed' || customerCompleted;
+    final stageLabel = complete
+        ? _stages.last
+        : normalizedStatus == 'completion_pending_customer'
+        ? 'Awaiting customer confirmation'
+        : _stages[currentStage];
 
-    return Card(
-      margin: EdgeInsets.zero,
-      color: Colors.white,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Booking progress',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 12),
-            for (var index = 0; index < _stages.length; index++)
-              _ProgressStage(
-                label: _stages[index],
-                isComplete: index < currentStage,
-                isCurrent: index == currentStage,
-                isCompleteOverride:
-                    index == 3 && technicianCompleted ||
-                    index == 4 && customerCompleted,
-                isLast: index == _stages.length - 1,
-              ),
-            if (normalizedStatus == 'completion_pending_customer')
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text(
-                  'Waiting for the customer to confirm or report a problem.',
-                  style: TextStyle(color: Color(0xFF475569), fontSize: 13),
+    return Semantics(
+      label: 'Booking progress. $stageLabel.',
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Booking progress',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-          ],
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  for (var index = 0; index < _stages.length; index++)
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              if (index > 0)
+                                Expanded(
+                                  child: Container(
+                                    height: 2,
+                                    color: index <= currentStage
+                                        ? activeColor
+                                        : theme.colorScheme.outlineVariant,
+                                  ),
+                                ),
+                              _ProgressStep(
+                                label: _stages[index],
+                                active: index <= currentStage,
+                                complete:
+                                    index < currentStage ||
+                                    index == 2 && technicianCompleted ||
+                                    index == 3 &&
+                                        (customerCompleted ||
+                                            normalizedStatus == 'completed'),
+                                current: index == currentStage && !complete,
+                              ),
+                              if (index < _stages.length - 1)
+                                Expanded(
+                                  child: Container(
+                                    height: 2,
+                                    color: index < currentStage
+                                        ? activeColor
+                                        : theme.colorScheme.outlineVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _stages[index],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: index <= currentStage
+                                  ? activeColor
+                                  : theme.colorScheme.onSurfaceVariant,
+                              fontWeight: index == currentStage && !complete
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              if (normalizedStatus == 'completion_pending_customer')
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Waiting for you to confirm the completed work or report a problem.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _ProgressStage extends StatelessWidget {
-  const _ProgressStage({
+class _ProgressStep extends StatelessWidget {
+  const _ProgressStep({
     required this.label,
-    required this.isComplete,
-    required this.isCurrent,
-    required this.isCompleteOverride,
-    required this.isLast,
+    required this.active,
+    required this.complete,
+    required this.current,
   });
 
   final String label;
-  final bool isComplete;
-  final bool isCurrent;
-  final bool isCompleteOverride;
-  final bool isLast;
+  final bool active;
+  final bool complete;
+  final bool current;
 
   @override
   Widget build(BuildContext context) {
-    final complete = isComplete || isCompleteOverride;
-    final color = complete || isCurrent
-        ? const Color(0xFF15803D)
-        : const Color(0xFF94A3B8);
-    return SizedBox(
-      height: isLast ? 34 : 42,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 22,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: Icon(
-                complete
-                    ? Icons.check_circle
-                    : isCurrent
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                size: 19,
-                color: color,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
+    final theme = Theme.of(context);
+    final color = active
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+    return Semantics(
+      label: label,
+      child: Icon(
+        complete
+            ? Icons.check_circle
+            : current
+            ? Icons.radio_button_checked
+            : Icons.radio_button_unchecked,
+        size: 20,
+        color: color,
       ),
     );
   }
 }
 
 class _TerminalNotice extends StatelessWidget {
-  const _TerminalNotice({required this.label, required this.color});
+  const _TerminalNotice({required this.label, required this.icon});
 
   final String label;
-  final Color color;
+  final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: color.withValues(alpha: 0.35)),
-    ),
-    child: Row(
-      children: [
-        Icon(Icons.info_outline, color: color),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(color: color, fontWeight: FontWeight.w600),
-          ),
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.error;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Icon(icon, color: color),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: color, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

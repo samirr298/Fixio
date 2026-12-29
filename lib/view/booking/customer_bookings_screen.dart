@@ -3,7 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../model/booking_model.dart';
 import '../../viewmodel/booking_viewmodel.dart';
-import '../../widgets/common/pricing_breakdown_card.dart';
+import '../../utils/booking_pricing_formatter.dart';
+import '../../widgets/common/booking_pricing_card.dart';
 import 'booking_screen.dart';
 import 'customer_additional_charge_card.dart';
 import 'reschedule_cancel_booking_screen.dart';
@@ -16,25 +17,20 @@ String? activeBookingStatusLabel(String status) {
       .replaceAll('-', ' ')
       .replaceAll(RegExp(r'\s+'), ' ');
 
-  switch (normalized) {
-    case 'pending':
-    case 'rescheduled':
-      return 'Pending';
-    case 'assigned':
-    case 'confirmed':
-      return 'Confirmed';
-    case 'accepted':
-      return 'Accepted';
-    case 'in progress':
-    case 'inprogress':
-      return 'In Progress';
-    case 'completion pending customer':
-      return 'Confirm Completion';
-    case 'disputed':
-      return 'Under Review';
-    default:
-      return null;
-  }
+  const activeStatuses = {
+    'pending',
+    'assigned',
+    'confirmed',
+    'accepted',
+    'in progress',
+    'inprogress',
+    'completion pending customer',
+    'disputed',
+    'rescheduled',
+  };
+  return activeStatuses.contains(normalized)
+      ? bookingStatusLabel(normalized.replaceAll(' ', '_'))
+      : null;
 }
 
 List<BookingModel> filterActiveBookings(Iterable<BookingModel> bookings) =>
@@ -57,10 +53,8 @@ class _CustomerBookingsScreenState extends State<CustomerBookingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLowest,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
         title: const Text(
           'My Bookings',
           style: TextStyle(fontWeight: FontWeight.w700),
@@ -87,8 +81,8 @@ class _CustomerBookingsScreenState extends State<CustomerBookingsScreen> {
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0066FF),
-                  foregroundColor: Colors.white,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -100,10 +94,8 @@ class _CustomerBookingsScreenState extends State<CustomerBookingsScreen> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: Text(
               'Active Bookings',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF0F172A),
-              ),
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
           Expanded(child: _buildBookingsContent()),
@@ -169,6 +161,7 @@ class _BookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final serviceName = booking.serviceDisplayName.isNotEmpty
         ? booking.serviceDisplayName
         : 'Service unavailable';
@@ -184,13 +177,14 @@ class _BookingCard extends StatelessWidget {
       'pending_review',
       'pending_customer_response',
     }.contains(booking.schedulingConflictStatus?.trim().toLowerCase());
+    final pricing = BookingPricingSummary.fromBooking(booking);
 
     return Card(
       margin: EdgeInsets.zero,
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -206,8 +200,7 @@ class _BookingCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFF0F172A),
-                      fontSize: 16,
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -223,13 +216,17 @@ class _BookingCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             _BookingMetaRow(icon: Icons.access_time, text: timeLabel),
-            if (booking.estimatedTotalNpr != null) ...[
+            if (booking.problemName?.isNotEmpty == true) ...[
               const SizedBox(height: 8),
-              PricingBreakdownCard(
-                snapshot: booking.pricingSnapshot,
-                fallbackNpr: booking.estimatedTotalNpr,
+              _BookingMetaRow(
+                icon: Icons.build_outlined,
+                text: booking.problemName!,
               ),
             ],
+            const SizedBox(height: 8),
+            BookingPricingCard(booking: booking, compact: true),
+            if (booking.pricingStatus == 'quotationPendingApproval')
+              _LabourQuotationDecision(booking: booking),
             const SizedBox(height: 14),
             if (booking.status == 'pending' &&
                 booking.assignedTechnicianId == null) ...[
@@ -241,7 +238,10 @@ class _BookingCard extends StatelessWidget {
             if (booking.assignedTechnicianId?.isNotEmpty == true)
               AdditionalChargeRequestsPanel(
                 bookingId: booking.id,
-                baseAmountNpr: booking.estimatedTotalNpr,
+                baseAmountNpr: pricing.chargeBaseNpr,
+                baseAmountLabel: booking.confirmedLabourPrice == null
+                    ? 'Trusted service estimate'
+                    : 'Confirmed labour price',
                 currentUserId: booking.customerId,
               ),
             Align(
@@ -271,6 +271,87 @@ class _BookingCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _LabourQuotationDecision extends StatefulWidget {
+  const _LabourQuotationDecision({required this.booking});
+
+  final BookingModel booking;
+
+  @override
+  State<_LabourQuotationDecision> createState() =>
+      _LabourQuotationDecisionState();
+}
+
+class _LabourQuotationDecisionState extends State<_LabourQuotationDecision> {
+  bool _isResponding = false;
+
+  Future<void> _respond(bool approve) async {
+    setState(() => _isResponding = true);
+    final viewModel = context.read<BookingViewModel>();
+    final success = await viewModel.respondToLabourQuotation(
+      bookingId: widget.booking.id,
+      approve: approve,
+    );
+    if (!mounted) return;
+    setState(() => _isResponding = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? approve
+                    ? 'Labour quotation approved.'
+                    : 'Labour quotation rejected.'
+              : viewModel.errorMessage ?? 'Unable to update the quotation.',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    color: const Color(0xFFFFFBEB),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Technician labour quotation',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            widget.booking.quotedLabourPrice == null
+                ? 'Quotation amount unavailable'
+                : 'NPR ${widget.booking.quotedLabourPrice!.toStringAsFixed(2)}',
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Materials are separate and will require your approval.',
+            style: TextStyle(fontSize: 12),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: _isResponding ? null : () => _respond(true),
+                  child: const Text('Approve'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _isResponding ? null : () => _respond(false),
+                  child: const Text('Reject'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _SchedulingConflictNotice extends StatelessWidget {
@@ -485,21 +566,22 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Container(
       constraints: const BoxConstraints(maxWidth: 112),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFEFF6FF),
+        color: theme.colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: Color(0xFF1D4ED8),
-          fontSize: 12,
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: theme.colorScheme.onPrimaryContainer,
           fontWeight: FontWeight.w700,
+          fontSize: 14,
         ),
       ),
     );
@@ -514,16 +596,17 @@ class _BookingMetaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: const Color(0xFF64748B)),
+        Icon(icon, size: 18, color: theme.colorScheme.onSurfaceVariant),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             text,
             softWrap: true,
-            style: const TextStyle(color: Color(0xFF475569), fontSize: 14),
+            style: theme.textTheme.bodyMedium?.copyWith(fontSize: 16),
           ),
         ),
       ],

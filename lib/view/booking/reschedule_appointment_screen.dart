@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../model/booking_model.dart';
+import '../../utils/booking_pricing_formatter.dart';
 import '../../viewmodel/booking_viewmodel.dart';
+import '../../widgets/common/booking_pricing_card.dart';
 
 class RescheduleAppointmentScreen extends StatefulWidget {
   final BookingModel booking;
@@ -788,36 +790,7 @@ class _RescheduleAppointmentScreenState
 
             const SizedBox(height: 28),
 
-            if (widget.booking.estimatedTotalNpr != null)
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Current estimate',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    Text(
-                      _estimateLabel,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0066FF),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            BookingPricingCard(booking: widget.booking),
 
             const SizedBox(height: 40),
           ],
@@ -934,10 +907,6 @@ class _RescheduleAppointmentScreenState
     );
   }
 
-  String get _estimateLabel {
-    final estimate = widget.booking.estimatedTotalNpr;
-    return estimate == null
-        ? 'Estimate unavailable'
-        : 'NPR ${estimate.toInt()}';
-  }
+  String get _estimateLabel =>
+      BookingPricingSummary.fromBooking(widget.booking).amount;
 }

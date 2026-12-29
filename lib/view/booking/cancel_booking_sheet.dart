@@ -171,10 +171,10 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Booking ${widget.booking.id} has been successfully cancelled in Firestore.',
+                'Your booking is cancelled.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 16,
                   color: Color(0xFF64748B),
                   height: 1.3,
                 ),
@@ -268,15 +268,8 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
                         widget.booking.serviceTitle,
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
-                          fontSize: 13,
+                          fontSize: 16,
                           color: Color(0xFF0F172A),
-                        ),
-                      ),
-                      Text(
-                        'ID: ${widget.booking.id}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF64748B),
                         ),
                       ),
                     ],

@@ -1,10 +1,16 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../model/booking_model.dart';
+import '../../model/service_problem_model.dart';
 import '../../repository/service_repository.dart';
 import '../../services/location_service.dart';
 import '../../utils/service_catalogue.dart';
+import '../../utils/service_id_helper.dart';
+import '../../viewmodel/booking_viewmodel.dart';
 import 'schedule_estimate_screen.dart';
 import 'service_selection_dialog.dart';
 
@@ -33,11 +39,21 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
   bool _isLocating = false;
   bool _isLoadingServices = false;
   String? _selectedServiceName;
+  List<ServiceProblem> _serviceProblems = const [];
+  ServiceProblem? _selectedProblem;
+  List<XFile> _problemPhotos = [];
+  bool _isLoadingProblems = false;
+  String? _problemLoadError;
 
   @override
   void initState() {
     super.initState();
     _selectedServiceName = widget.initialServiceName;
+    if (_selectedServiceName != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadProblems(_selectedServiceName!);
+      });
+    }
     _issueController.addListener(() {
       setState(() {
         _charCount = _issueController.text.length;
@@ -55,6 +71,54 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
     _gateCodeController.dispose();
     _budgetController.dispose();
     super.dispose();
+  }
+
+  bool get _serviceRequiresProblem =>
+      _selectedServiceName != null &&
+      const {
+        'plumbing',
+        'electrical',
+        'heating_ac',
+        'appliances',
+      }.contains(ServiceIdHelper.fromName(_selectedServiceName!));
+
+  Future<void> _loadProblems(String serviceName) async {
+    final serviceId = ServiceIdHelper.fromName(serviceName);
+    setState(() {
+      _serviceProblems = const [];
+      _selectedProblem = null;
+      _problemPhotos = [];
+      _problemLoadError = null;
+      _isLoadingProblems = const {
+        'plumbing',
+        'electrical',
+        'heating_ac',
+        'appliances',
+      }.contains(serviceId);
+    });
+    if (!_isLoadingProblems) return;
+    try {
+      final problems = await context
+          .read<BookingViewModel>()
+          .getServiceProblems(serviceId);
+      if (!mounted || _selectedServiceName != serviceName) return;
+      setState(() {
+        _serviceProblems = problems;
+        if (problems.isEmpty) {
+          _problemLoadError =
+              'Problem types are not configured for this service.';
+        }
+      });
+    } catch (error) {
+      if (!mounted || _selectedServiceName != serviceName) return;
+      setState(
+        () => _problemLoadError = 'Unable to load problem types: $error',
+      );
+    } finally {
+      if (mounted && _selectedServiceName == serviceName) {
+        setState(() => _isLoadingProblems = false);
+      }
+    }
   }
 
   int? _parseCustomerBudgetPaisa() {
@@ -80,6 +144,19 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
     if (_selectedServiceName == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select a service to continue.')),
+      );
+      return;
+    }
+    if (_serviceRequiresProblem &&
+        (_selectedProblem == null ||
+            _isLoadingProblems ||
+            _problemLoadError != null)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _problemLoadError ?? 'Select a problem type before continuing.',
+          ),
+        ),
       );
       return;
     }
@@ -141,12 +218,17 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
         longitude: position.longitude,
         preferredTechnicianId: widget.preferredTechnicianId,
         customerBudgetPaisa: customerBudgetPaisa,
+        problemId: _selectedProblem?.id,
+        problemName: _selectedProblem?.name,
       );
       draft.validate();
       final bookingCreated = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
-          builder: (context) => ScheduleEstimateScreen(draft: draft),
+          builder: (context) => ScheduleEstimateScreen(
+            draft: draft,
+            problemPhotos: List.unmodifiable(_problemPhotos),
+          ),
         ),
       );
       if (bookingCreated == true && mounted) {
@@ -186,6 +268,7 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
       );
       if (!mounted || serviceName == null) return;
       setState(() => _selectedServiceName = serviceName);
+      await _loadProblems(serviceName);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -207,6 +290,7 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildServiceCard(),
+            _buildProblemSelection(),
             if (widget.preferredTechnicianId != null) ...[
               const SizedBox(height: 12),
               Container(
@@ -229,6 +313,8 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
             ],
             const SizedBox(height: 20),
             _buildIssueDescriptionSection(),
+            if (_selectedProblem?.id.endsWith('_other') == true)
+              _buildProblemPhotoPicker(),
             const SizedBox(height: 20),
             _buildServiceAddressSection(),
             const SizedBox(height: 20),
@@ -386,6 +472,133 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildProblemSelection() {
+    if (!_serviceRequiresProblem) return const SizedBox.shrink();
+    if (_isLoadingProblems) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 14),
+        child: LinearProgressIndicator(),
+      );
+    }
+    if (_problemLoadError != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text(
+          _problemLoadError!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: DropdownButtonFormField<ServiceProblem>(
+        initialValue: _selectedProblem,
+        decoration: const InputDecoration(
+          labelText: 'Problem type',
+          border: OutlineInputBorder(),
+        ),
+        items: _serviceProblems
+            .map(
+              (problem) =>
+                  DropdownMenuItem(value: problem, child: Text(problem.name)),
+            )
+            .toList(growable: false),
+        onChanged: (problem) => setState(() {
+          _selectedProblem = problem;
+          _problemPhotos = [];
+        }),
+      ),
+    );
+  }
+
+  Widget _buildProblemPhotoPicker() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 10),
+      const Text(
+        'Photos (optional)',
+        style: TextStyle(fontWeight: FontWeight.w600),
+      ),
+      Row(
+        children: [
+          TextButton.icon(
+            onPressed: _problemPhotos.length >= 5
+                ? null
+                : () => _pickProblemPhotos(ImageSource.gallery),
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Gallery'),
+          ),
+          TextButton.icon(
+            onPressed: _problemPhotos.length >= 5
+                ? null
+                : () => _pickProblemPhotos(ImageSource.camera),
+            icon: const Icon(Icons.camera_alt_outlined),
+            label: const Text('Camera'),
+          ),
+          const Text('Up to 5 · 8 MB each', style: TextStyle(fontSize: 11)),
+        ],
+      ),
+      if (_problemPhotos.isNotEmpty)
+        SizedBox(
+          height: 76,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _problemPhotos.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) => Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.file(
+                    File(_problemPhotos[index].path),
+                    width: 76,
+                    height: 76,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () =>
+                        setState(() => _problemPhotos.removeAt(index)),
+                    icon: const Icon(Icons.cancel, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
+
+  Future<void> _pickProblemPhotos(ImageSource source) async {
+    final picker = ImagePicker();
+    try {
+      final selected = source == ImageSource.gallery
+          ? await picker.pickMultiImage()
+          : <XFile>[];
+      if (source == ImageSource.camera) {
+        final image = await picker.pickImage(source: ImageSource.camera);
+        if (image != null) selected.add(image);
+      }
+      if (!mounted || selected.isEmpty) return;
+      final remaining = 5 - _problemPhotos.length;
+      setState(() => _problemPhotos.addAll(selected.take(remaining)));
+      if (selected.length > remaining) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Only five photos can be attached.')),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to select photos: $error')),
+      );
+    }
   }
 
   Widget _buildIssueDescriptionSection() {

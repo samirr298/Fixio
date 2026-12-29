@@ -226,6 +226,9 @@ class _FailingBookingRepository implements BookingRepository {
   final Object? error;
 
   @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
   Future<BookingModel?> getBookingById(String bookingId) async => null;
 
   @override

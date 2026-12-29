@@ -25,6 +25,7 @@ class AdditionalChargeRequestsPanel extends StatelessWidget {
     this.bookingId,
     this.emergencyRequestId,
     this.baseAmountNpr,
+    this.baseAmountLabel = 'Original estimate',
     required this.currentUserId,
     this.isTechnician = false,
   }) : assert(
@@ -35,6 +36,7 @@ class AdditionalChargeRequestsPanel extends StatelessWidget {
   final String? bookingId;
   final String? emergencyRequestId;
   final double? baseAmountNpr;
+  final String baseAmountLabel;
   final String currentUserId;
   final bool isTechnician;
 
@@ -98,6 +100,7 @@ class AdditionalChargeRequestsPanel extends StatelessWidget {
                 basePaisa: basePaisa,
                 approvedPaisa: approvedPaisa,
                 pendingPaisa: pendingPaisa,
+                baseAmountLabel: baseAmountLabel,
               ),
             ...requests.map(
               (request) => CustomerAdditionalChargeCard(
@@ -117,11 +120,13 @@ class _ApprovedChargesSummary extends StatelessWidget {
     required this.basePaisa,
     required this.approvedPaisa,
     required this.pendingPaisa,
+    required this.baseAmountLabel,
   });
 
   final int basePaisa;
   final int approvedPaisa;
   final int pendingPaisa;
+  final String baseAmountLabel;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -136,11 +141,11 @@ class _ApprovedChargesSummary extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Approved price summary (not a payment)',
+          'Approved amount summary (not a payment)',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
-        _AmountRow(label: 'Original estimate', paisa: basePaisa),
+        _AmountRow(label: baseAmountLabel, paisa: basePaisa),
         _AmountRow(
           label: 'Approved additional charges',
           paisa: approvedPaisa,
@@ -148,7 +153,7 @@ class _ApprovedChargesSummary extends StatelessWidget {
         ),
         const Divider(height: 16),
         _AmountRow(
-          label: 'Current estimated total',
+          label: 'Current approved total',
           paisa: basePaisa + approvedPaisa,
           emphasized: true,
         ),
