@@ -2226,3 +2226,55 @@ export async function disputeRegularBookingCompletion({
   );
   return { status: result.status, bookingId: result.bookingId };
 }
+
+export async function getRegularBookingPaymentSummary({ db, uid, bookingId }) {
+  if (typeof uid !== 'string' || uid.trim().length === 0) {
+    throw new BookingDispatchError(
+      'unauthenticated',
+      'Authentication is required.',
+    );
+  }
+  if (!validDocumentId(bookingId)) {
+    throw new BookingDispatchError(
+      'invalid-argument',
+      'A valid booking ID is required.',
+    );
+  }
+
+  const bookingSnapshot = await db.collection('bookings').doc(bookingId).get();
+  if (!bookingSnapshot.exists || bookingSnapshot.data() == null) {
+    throw new BookingDispatchError('not-found', 'The booking was not found.');
+  }
+  const booking = bookingSnapshot.data();
+  if (
+    booking.customerId !== uid &&
+    booking.assignedTechnicianId !== uid
+  ) {
+    throw new BookingDispatchError(
+      'permission-denied',
+      'Only a booking participant can view its final amount.',
+    );
+  }
+
+  const paymentSnapshot = await db
+    .collection('payments')
+    .doc(`booking_${bookingId}`)
+    .get();
+  if (!paymentSnapshot.exists || paymentSnapshot.data() == null) {
+    return { payment: null };
+  }
+  const payment = paymentSnapshot.data();
+  return {
+    payment: {
+      grossAmountPaisa:
+        Number.isSafeInteger(payment.grossAmountPaisa) &&
+          payment.grossAmountPaisa >= 0
+          ? payment.grossAmountPaisa
+          : null,
+      paymentStatus:
+        typeof payment.paymentStatus === 'string'
+          ? payment.paymentStatus
+          : null,
+    },
+  };
+}

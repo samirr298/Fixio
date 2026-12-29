@@ -9,6 +9,7 @@ import {
   dispatchRegularBooking,
   disputeRegularBookingCompletion,
   getBookingAvailability,
+  getRegularBookingPaymentSummary,
   listBookingOffers,
   reportRegularBookingConflict,
   respondToRegularBookingConflict,
@@ -216,6 +217,19 @@ export function createBookingsRouter({ db, fieldValue, messaging }) {
         uid: req.auth.uid,
         bookingId: req.body?.bookingId,
         reason: req.body?.reason,
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/payment-summary', async (req, res, next) => {
+    try {
+      const result = await getRegularBookingPaymentSummary({
+        db,
+        uid: req.auth.uid,
+        bookingId: req.body?.bookingId,
       });
       return res.status(200).json(result);
     } catch (error) {
