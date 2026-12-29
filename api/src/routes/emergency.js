@@ -10,7 +10,10 @@ import {
   updateEmergencyTechnicianLocation,
   cancelEmergencyRequest,
 } from '../services/dispatch_service.js';
-import { submitEmergencyReview } from '../services/emergency_review_service.js';
+import {
+  getEmergencyReview,
+  submitEmergencyReview,
+} from '../services/emergency_review_service.js';
 
 export function createEmergencyRouter({ db, fieldValue, messaging }) {
   const router = Router();
@@ -104,6 +107,19 @@ export function createEmergencyRouter({ db, fieldValue, messaging }) {
         compliments: req.body?.compliments,
         reviewText: req.body?.reviewText,
         tipAmount: req.body?.tipAmount,
+      });
+
+      router.post('/review/details', async (req, res, next) => {
+        try {
+          const result = await getEmergencyReview({
+            db,
+            uid: req.auth.uid,
+            requestId: req.body?.requestId,
+          });
+          return res.status(200).json(result);
+        } catch (error) {
+          return next(error);
+        }
       });
       return res.status(200).json(result);
     } catch (error) {

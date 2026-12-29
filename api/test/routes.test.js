@@ -1523,6 +1523,52 @@ describe('Express API callable migrations', () => {
     });
   });
 
+  it('returns final payable amount only to a booking participant', async () => {
+    const db = new MemoryFirestore();
+    db.put(
+      'bookings',
+      'booking-payment-summary',
+      regularBooking({
+        status: 'completed',
+        customerCompleted: true,
+        assignedTechnicianId: 'tech-1',
+      }),
+    );
+    db.put('payments', 'booking_booking-payment-summary', {
+      grossAmountPaisa: 157500,
+      paymentStatus: 'pending',
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const customer = await post(
+        baseUrl,
+        '/api/bookings/payment-summary',
+        { bookingId: 'booking-payment-summary' },
+      );
+      assert.equal(customer.response.status, 200);
+      assert.deepEqual(customer.body.payment, {
+        grossAmountPaisa: 157500,
+        paymentStatus: 'pending',
+      });
+
+      const technician = await post(
+        baseUrl,
+        '/api/bookings/payment-summary',
+        { bookingId: 'booking-payment-summary' },
+        'technician-token',
+      );
+      assert.equal(technician.response.status, 200);
+
+      const unrelatedUser = await post(
+        baseUrl,
+        '/api/bookings/payment-summary',
+        { bookingId: 'booking-payment-summary' },
+        'other-token',
+      );
+      assert.equal(unrelatedUser.response.status, 403);
+    });
+  });
+
   it('rejects an occupied replacement slot without changing the assignment', async () => {
     const db = new MemoryFirestore();
     db.put(
@@ -2550,6 +2596,28 @@ describe('Express API callable migrations', () => {
         visibility: 'private',
         createdAt: { serverTimestamp: true },
       });
+
+      const reviewDetails = await post(
+        baseUrl,
+        '/api/emergency/review/details',
+        { requestId: 'review-1' },
+      );
+      assert.equal(reviewDetails.response.status, 200);
+      assert.deepEqual(reviewDetails.body.review, {
+        stars: 5,
+        compliments: ['Professional'],
+        reviewText: 'Arrived promptly.',
+        moderationStatus: 'pending',
+        createdAt: null,
+      });
+
+      const privateReview = await post(
+        baseUrl,
+        '/api/emergency/review/details',
+        { requestId: 'review-1' },
+        'other-token',
+      );
+      assert.equal(privateReview.response.status, 403);
 
       const retried = await post(
         baseUrl,
