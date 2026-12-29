@@ -6,6 +6,72 @@ export class EmergencyReviewError extends Error {
   }
 }
 
+export async function getEmergencyReview({ db, uid, requestId }) {
+  if (typeof uid !== 'string' || uid.trim().length === 0) {
+    throw new EmergencyReviewError(
+      'unauthenticated',
+      'Authentication is required.',
+    );
+  }
+  if (
+    typeof requestId !== 'string' ||
+    requestId.trim().length === 0 ||
+    requestId !== requestId.trim() ||
+    requestId.includes('/')
+  ) {
+    throw new EmergencyReviewError(
+      'invalid-argument',
+      'A valid emergency request ID is required.',
+    );
+  }
+
+  const requestSnapshot = await db
+    .collection('emergency_requests')
+    .doc(requestId)
+    .get();
+  if (!requestSnapshot.exists || requestSnapshot.data() == null) {
+    throw new EmergencyReviewError('not-found', 'Emergency request not found.');
+  }
+  if (requestSnapshot.data().customerId !== uid) {
+    throw new EmergencyReviewError(
+      'permission-denied',
+      'Only the requesting customer can view this review.',
+    );
+  }
+
+  const ratingSnapshot = await db.collection('ratings').doc(requestId).get();
+  if (!ratingSnapshot.exists || ratingSnapshot.data() == null) {
+    return { review: null };
+  }
+  const review = ratingSnapshot.data();
+  if (review.customerId !== uid) {
+    throw new EmergencyReviewError(
+      'permission-denied',
+      'Only the review owner can view this review.',
+    );
+  }
+  const createdAt =
+    review.createdAt != null && typeof review.createdAt.toDate === 'function'
+      ? review.createdAt.toDate().toISOString()
+      : review.createdAt instanceof Date
+        ? review.createdAt.toISOString()
+        : null;
+  return {
+    review: {
+      stars: Number.isInteger(review.stars) ? review.stars : null,
+      compliments: Array.isArray(review.compliments)
+        ? review.compliments.filter((item) => typeof item === 'string')
+        : [],
+      reviewText: typeof review.reviewText === 'string' ? review.reviewText : '',
+      moderationStatus:
+        typeof review.moderationStatus === 'string'
+          ? review.moderationStatus
+          : null,
+      createdAt,
+    },
+  };
+}
+
 export async function submitEmergencyReview({
   db,
   fieldValue,
