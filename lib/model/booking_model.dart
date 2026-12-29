@@ -34,6 +34,15 @@ class BookingModel {
   final int? customerBudgetPaisa;
   final Map<String, dynamic>? pricingSnapshot;
   final String? estimatedCostBasis;
+  final String? problemId;
+  final String? problemName;
+  final String? problemDescription;
+  final List<String> photoUrls;
+  final double? estimatedMinPrice;
+  final double? estimatedMaxPrice;
+  final double? quotedLabourPrice;
+  final double? confirmedLabourPrice;
+  final String? pricingStatus;
   final DateTime? createdAt;
   final String accessNotes;
   final String? rescheduleReason;
@@ -81,6 +90,15 @@ class BookingModel {
     this.customerBudgetPaisa,
     this.pricingSnapshot,
     this.estimatedCostBasis,
+    this.problemId,
+    this.problemName,
+    this.problemDescription,
+    this.photoUrls = const [],
+    this.estimatedMinPrice,
+    this.estimatedMaxPrice,
+    this.quotedLabourPrice,
+    this.confirmedLabourPrice,
+    this.pricingStatus,
     this.createdAt,
     this.accessNotes = '',
     this.rescheduleReason,
@@ -141,6 +159,12 @@ class BookingModel {
         'A description of at least 10 characters is required.',
       );
     }
+    if (problemId != null &&
+        (!problemId!.startsWith('${serviceId}_') ||
+            problemName == null ||
+            problemName!.trim().isEmpty)) {
+      throw ArgumentError('The selected problem must match the service.');
+    }
     if (address.trim().isEmpty) {
       throw ArgumentError('A service address is required.');
     }
@@ -157,6 +181,46 @@ class BookingModel {
     if (customerBudgetPaisa != null &&
         (customerBudgetPaisa! < 0 || customerBudgetPaisa! > 9007199254740991)) {
       throw ArgumentError('The proposed budget must be a valid NPR amount.');
+    }
+    if (photoUrls.length > 5 ||
+        photoUrls.any((url) {
+          final parsed = Uri.tryParse(url);
+          return parsed == null ||
+              parsed.scheme != 'https' ||
+              parsed.host != 'res.cloudinary.com' ||
+              !parsed.path.contains('/image/upload/');
+        })) {
+      throw ArgumentError('Booking photos must be secure Cloudinary URLs.');
+    }
+    if (estimatedMinPrice != null &&
+        (!estimatedMinPrice!.isFinite || estimatedMinPrice! < 0)) {
+      throw ArgumentError('The minimum labour estimate must be valid.');
+    }
+    if (estimatedMaxPrice != null &&
+        (!estimatedMaxPrice!.isFinite ||
+            estimatedMaxPrice! < (estimatedMinPrice ?? 0))) {
+      throw ArgumentError('The maximum labour estimate must be valid.');
+    }
+    if ((estimatedMinPrice == null) != (estimatedMaxPrice == null)) {
+      throw ArgumentError('Both labour estimate bounds must be provided.');
+    }
+    if (problemId?.endsWith('_other') == true &&
+        pricingStatus != 'pendingInspection') {
+      throw ArgumentError('Other problems must await technician inspection.');
+    }
+    if (confirmedLabourPrice != null &&
+        (!confirmedLabourPrice!.isFinite || confirmedLabourPrice! <= 0)) {
+      throw ArgumentError('The confirmed labour price must be valid.');
+    }
+    if (pricingStatus != null &&
+        !const {
+          'estimated',
+          'pendingInspection',
+          'quotationPendingApproval',
+          'confirmed',
+          'rejected',
+        }.contains(pricingStatus)) {
+      throw ArgumentError('The booking pricing status is invalid.');
     }
   }
 
@@ -230,6 +294,25 @@ class BookingModel {
     if (customerBudgetPaisa != null) {
       map['customerBudgetPaisa'] = customerBudgetPaisa;
     }
+    if (problemId != null) map['problemId'] = problemId;
+    if (problemName != null) map['problemName'] = problemName;
+    if (problemDescription != null) {
+      map['problemDescription'] = problemDescription;
+    }
+    if (photoUrls.isNotEmpty) map['photoUrls'] = photoUrls;
+    if (estimatedMinPrice != null) {
+      map['estimatedMinPrice'] = estimatedMinPrice;
+    }
+    if (estimatedMaxPrice != null) {
+      map['estimatedMaxPrice'] = estimatedMaxPrice;
+    }
+    if (quotedLabourPrice != null) {
+      map['quotedLabourPrice'] = quotedLabourPrice;
+    }
+    if (confirmedLabourPrice != null) {
+      map['confirmedLabourPrice'] = confirmedLabourPrice;
+    }
+    if (pricingStatus != null) map['pricingStatus'] = pricingStatus;
     if (createdAt != null) {
       map['createdAt'] = Timestamp.fromDate(createdAt!);
     }
@@ -321,6 +404,33 @@ class BookingModel {
       estimatedCostBasis: map['estimatedCostBasis'] is String
           ? map['estimatedCostBasis'] as String
           : null,
+      problemId: map['problemId'] is String ? map['problemId'] as String : null,
+      problemName: map['problemName'] is String
+          ? map['problemName'] as String
+          : null,
+      problemDescription: map['problemDescription'] is String
+          ? map['problemDescription'] as String
+          : null,
+      photoUrls: map['photoUrls'] is List
+          ? (map['photoUrls'] as List).whereType<String>().toList(
+              growable: false,
+            )
+          : const [],
+      estimatedMinPrice: map['estimatedMinPrice'] is num
+          ? (map['estimatedMinPrice'] as num).toDouble()
+          : null,
+      estimatedMaxPrice: map['estimatedMaxPrice'] is num
+          ? (map['estimatedMaxPrice'] as num).toDouble()
+          : null,
+      quotedLabourPrice: map['quotedLabourPrice'] is num
+          ? (map['quotedLabourPrice'] as num).toDouble()
+          : null,
+      confirmedLabourPrice: map['confirmedLabourPrice'] is num
+          ? (map['confirmedLabourPrice'] as num).toDouble()
+          : null,
+      pricingStatus: map['pricingStatus'] is String
+          ? map['pricingStatus'] as String
+          : null,
       createdAt: parseDate(map['createdAt']),
       accessNotes: map['accessNotes'] is String
           ? map['accessNotes'] as String
@@ -367,6 +477,8 @@ class BookingDraft {
   final double longitude;
   final String? preferredTechnicianId;
   final int? customerBudgetPaisa;
+  final String? problemId;
+  final String? problemName;
 
   const BookingDraft({
     required this.serviceName,
@@ -377,6 +489,8 @@ class BookingDraft {
     required this.longitude,
     this.preferredTechnicianId,
     this.customerBudgetPaisa,
+    this.problemId,
+    this.problemName,
   });
 
   String get serviceId => ServiceIdHelper.fromName(serviceName);
@@ -409,6 +523,10 @@ class BookingDraft {
         (customerBudgetPaisa! < 0 || customerBudgetPaisa! > 9007199254740991)) {
       throw ArgumentError('The proposed budget must be a valid NPR amount.');
     }
+    if (problemId != null &&
+        (problemName == null || problemName!.trim().isEmpty)) {
+      throw ArgumentError('A selected service problem must have a name.');
+    }
   }
 
   BookingModel toBooking({
@@ -419,6 +537,9 @@ class BookingDraft {
     required DateTime appointmentDate,
     required String appointmentTime,
     DateTime? createdAt,
+    List<String>? photoUrls,
+    double? estimatedMinPrice,
+    double? estimatedMaxPrice,
   }) {
     validate();
     final displayServiceName = serviceName.trim();
@@ -441,6 +562,19 @@ class BookingDraft {
       createdAt: createdAt,
       preferredTechnicianId: preferredTechnicianId,
       customerBudgetPaisa: customerBudgetPaisa,
+      problemId: problemId,
+      problemName: problemName,
+      problemDescription: problemId?.endsWith('_other') == true
+          ? description.trim()
+          : null,
+      photoUrls: photoUrls ?? const [],
+      estimatedMinPrice: estimatedMinPrice,
+      estimatedMaxPrice: estimatedMaxPrice,
+      pricingStatus: problemId == null
+          ? null
+          : problemId!.endsWith('_other')
+          ? 'pendingInspection'
+          : 'estimated',
     );
   }
 }
