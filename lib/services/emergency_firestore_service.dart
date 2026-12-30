@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../model/emergency_request_model.dart';
 import '../model/emergency_technician_location.dart';
+import '../model/review_model.dart';
 import '../utils/emergency_category_mapper.dart';
 import 'fixio_api_client.dart';
 import 'location_service.dart';
@@ -586,6 +587,49 @@ class EmergencyFirestoreService {
     }
   }
 
+  Future<List<ReviewModel>> getTechnicianReviews() async {
+    try {
+      _requireCurrentUserId();
+      final response = await _apiClient.post('/api/technicians/reviews', {});
+      final reviewsList = response['reviews'];
+      if (reviewsList is! List) return [];
+      return reviewsList
+          .whereType<Map>()
+          .map((item) => ReviewModel.fromMap(Map<String, dynamic>.from(item)))
+          .toList();
+    } catch (e) {
+      debugPrint('GET TECHNICIAN REVIEWS API ERROR: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> respondToReview({
+    required String requestId,
+    required String responseText,
+  }) async {
+    try {
+      _requireCurrentUserId();
+      final trimmed = responseText.trim();
+      if (trimmed.isEmpty) {
+        throw ArgumentError('Response text cannot be empty.');
+      }
+      if (trimmed.length > 1000) {
+        throw ArgumentError('Response text must be 1,000 characters or fewer.');
+      }
+      if (requestId.trim().isEmpty || requestId.contains('/')) {
+        throw ArgumentError('A valid request ID is required.');
+      }
+
+      await _apiClient.post('/api/technicians/respond-review', {
+        'requestId': requestId,
+        'responseText': trimmed,
+      });
+    } catch (e) {
+      debugPrint('RESPOND TO REVIEW API ERROR: $e');
+      rethrow;
+    }
+  }
+
   String _requireCurrentUserId() {
     final uid = _currentUserId();
     if (uid == null || uid.trim().isEmpty) {
@@ -594,3 +638,4 @@ class EmergencyFirestoreService {
     return uid;
   }
 }
+

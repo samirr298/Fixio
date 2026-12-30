@@ -1,14 +1,25 @@
 import 'package:flutter/material.dart';
 
+import '../model/review_model.dart';
 import '../model/technician_directory_profile.dart';
 import '../model/technician_model.dart';
 import '../repository/technician_repository.dart';
+import '../services/emergency_firestore_service.dart';
 import '../utils/service_id_helper.dart';
 
 class TechnicianViewModel extends ChangeNotifier {
   final TechnicianRepository technicianRepository;
+  final EmergencyFirestoreService? _emergencyFirestoreService;
 
-  TechnicianViewModel({required this.technicianRepository});
+  TechnicianViewModel({
+    required this.technicianRepository,
+    EmergencyFirestoreService? emergencyFirestoreService,
+  }) : _emergencyFirestoreService = emergencyFirestoreService;
+
+  EmergencyFirestoreService get emergencyFirestoreService =>
+      _emergencyFirestoreService ?? EmergencyFirestoreService();
+
+
 
   List<TechnicianDirectoryProfile> technicians = [];
   Technician? currentTechnicianProfile;
@@ -16,6 +27,11 @@ class TechnicianViewModel extends ChangeNotifier {
   // Working Hours state (US-31)
   Map<String, dynamic> workingHours = Technician.defaultWorkingHours();
   bool isAvailable = false;
+
+  // Reviews state (US-47, US-48)
+  List<ReviewModel> technicianReviews = [];
+  bool isLoadingReviews = false;
+  String? reviewsError;
 
   bool isLoading = false;
   bool isLoadingMoreTechnicians = false;
@@ -30,6 +46,48 @@ class TechnicianViewModel extends ChangeNotifier {
   double? _discoveryLatitude;
   double? _discoveryLongitude;
   int _discoveryGeneration = 0;
+
+  Future<void> loadTechnicianReviews() async {
+    isLoadingReviews = true;
+    reviewsError = null;
+    notifyListeners();
+
+    try {
+      technicianReviews = await emergencyFirestoreService.getTechnicianReviews();
+      reviewsError = null;
+    } catch (e) {
+      debugPrint('LOAD TECHNICIAN REVIEWS ERROR: $e');
+      reviewsError = 'Failed to load reviews. Check your connection and retry.';
+    } finally {
+      isLoadingReviews = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> respondToReview(String requestId, String responseText) async {
+    reviewsError = null;
+    notifyListeners();
+
+    try {
+      await emergencyFirestoreService.respondToReview(
+        requestId: requestId,
+        responseText: responseText,
+      );
+      await loadTechnicianReviews();
+      return true;
+    } catch (e) {
+      debugPrint('RESPOND TO REVIEW VM ERROR: $e');
+      final errorStr = e
+          .toString()
+          .replaceAll('Exception: ', '')
+          .replaceAll('ArgumentError: ', '');
+      reviewsError = errorStr.isNotEmpty
+          ? errorStr
+          : 'Failed to submit response. Try again.';
+      notifyListeners();
+      return false;
+    }
+  }
 
   // Get technician profile by UID
   Future<Technician?> getTechnicianProfile(String uid) async {
