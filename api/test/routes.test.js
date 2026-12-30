@@ -2648,7 +2648,63 @@ describe('Express API callable migrations', () => {
     });
   });
 
+  it('allows technicians to view and respond to their own reviews with validation', async () => {
+    const db = new MemoryFirestore();
+    db.put('ratings', 'review-1', {
+      requestId: 'review-1',
+      customerId: 'customer-1',
+      technicianId: 'tech-1',
+      stars: 5,
+      compliments: ['Professional'],
+      reviewText: 'Great service!',
+      moderationStatus: 'approved',
+      visibility: 'public',
+      createdAt: new Date(),
+    });
+
+    await withServer(createTestApp(db), async (baseUrl) => {
+      const reviewsRes = await post(
+        baseUrl,
+        '/api/technicians/reviews',
+        {},
+        'technician-token',
+      );
+      assert.equal(reviewsRes.response.status, 200);
+      assert.equal(reviewsRes.body.reviews.length, 1);
+      assert.equal(reviewsRes.body.reviews[0].requestId, 'review-1');
+
+      const forbiddenRespond = await post(
+        baseUrl,
+        '/api/technicians/respond-review',
+        { requestId: 'review-1', responseText: 'Thanks!' },
+        'other-technician-token',
+      );
+      assert.equal(forbiddenRespond.response.status, 403);
+
+      const emptyRespond = await post(
+        baseUrl,
+        '/api/technicians/respond-review',
+        { requestId: 'review-1', responseText: '   ' },
+        'technician-token',
+      );
+      assert.equal(emptyRespond.response.status, 400);
+
+      const validRespond = await post(
+        baseUrl,
+        '/api/technicians/respond-review',
+        { requestId: 'review-1', responseText: 'Thank you for the review!' },
+        'technician-token',
+      );
+      assert.equal(validRespond.response.status, 200);
+      assert.equal(
+        db.getValue('ratings', 'review-1').technicianResponse,
+        'Thank you for the review!',
+      );
+    });
+  });
+
   it('writes location only for the assigned technician with valid coordinates', async () => {
+
     const db = new MemoryFirestore();
     db.put('emergency_requests', 'request-1', emergencyRequest({
       status: 'accepted',

@@ -187,7 +187,7 @@ export function createApp({
   app.use(
     '/api/technicians',
     authenticate,
-    createTechniciansRouter({ db }),
+    createTechniciansRouter({ db, fieldValue }),
   );
 
   app.use((req, res, next) => {
