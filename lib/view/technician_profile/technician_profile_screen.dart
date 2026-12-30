@@ -16,6 +16,7 @@ import '../technician/earnings_summary_screen.dart';
 import '../technician/manage_skills_services_screen.dart';
 import '../technician/manage_working_hours_screen.dart';
 import '../technician/set_service_coverage_screen.dart';
+import '../technician/technician_reviews_screen.dart';
 import '../technician/technician_work_history_screen.dart';
 import '../technician/technician_verification_screen.dart';
 import '../../widgets/technician/technician_availability_card.dart';
@@ -268,6 +269,16 @@ class _TechnicianAccountProfileScreenState
                         ),
                         _actionTile(
                           context,
+                          icon: Icons.rate_review_outlined,
+                          title: 'Customer reviews',
+                          subtitle: 'View customer reviews and respond',
+                          onTap: () => _push(
+                            context,
+                            const TechnicianReviewsScreen(),
+                          ),
+                        ),
+                        _actionTile(
+                          context,
                           icon: Icons.notifications_none_rounded,
                           title: 'Notifications',
                           subtitle: 'Review Fixio notifications',
@@ -487,9 +498,13 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
           if (workType?.trim().isNotEmpty == true)
             _ProfileDetail(label: 'Work arrangement', value: workType!),
           const SizedBox(height: 16),
-          const Text(
-            'Rates and written reviews are not available in the technician profile data.',
-            style: TextStyle(color: Colors.black54),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const TechnicianReviewsScreen()),
+            ),
+            icon: const Icon(Icons.rate_review_outlined),
+            label: const Text('View customer reviews and responses'),
           ),
           const SizedBox(height: 24),
           if (_bookingServiceName != null)
