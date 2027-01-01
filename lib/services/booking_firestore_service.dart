@@ -620,6 +620,103 @@ class BookingFirestoreService {
     }
   }
 
+  // US-49: Raise Job Dispute (Technician)
+  Future<void> raiseTechnicianJobDispute({
+    required String bookingId,
+    required String technicianId,
+    required String category,
+    required String description,
+    List<String>? photoUrls,
+  }) async {
+    if (bookingId.trim().isEmpty || technicianId.trim().isEmpty) {
+      throw ArgumentError('Booking ID and Technician ID are required.');
+    }
+    if (description.trim().length < 10) {
+      throw ArgumentError(
+          'Describe the dispute issue in at least 10 characters.');
+    }
+
+    final currentUid = _currentUserId();
+    if (currentUid == null || currentUid != technicianId) {
+      throw StateError(
+          'Only the assigned technician can raise a job dispute.');
+    }
+
+    final docRef = _firestore.collection('bookings').doc(bookingId);
+    final doc = await docRef.get();
+    if (!doc.exists) {
+      throw StateError('The booking was not found.');
+    }
+
+    final data = doc.data()!;
+    if (data['assignedTechnicianId'] != technicianId) {
+      throw StateError(
+          'Only the assigned technician can raise a dispute for this job.');
+    }
+
+    final currentStatus = (data['status'] as String? ?? '').toLowerCase();
+    if (currentStatus == 'disputed' || data['disputeStatus'] == 'pending') {
+      throw StateError(
+          'An active dispute is already open for this job.');
+    }
+
+    final disputeRef =
+        'DISP-${DateTime.now().millisecondsSinceEpoch.toString().substring(5)}';
+
+    final disputeData = <String, dynamic>{
+      'status': 'disputed',
+      'disputeId': disputeRef,
+      'disputeCategory': category,
+      'disputeReason': description.trim(),
+      'disputedBy': technicianId,
+      'disputedByRole': 'technician',
+      'disputeStatus': 'pending', // 'pending' -> 'under_review' -> 'resolved'
+      'disputedAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+
+    if (photoUrls != null && photoUrls.isNotEmpty) {
+      disputeData['disputePhotoUrls'] = photoUrls;
+    }
+
+    await docRef.update(disputeData);
+
+    // Write to dedicated disputes collection for admin/reviewer triage
+    await _firestore.collection('disputes').doc(disputeRef).set({
+      'disputeId': disputeRef,
+      'bookingId': bookingId,
+      'customerId': data['customerId'],
+      'technicianId': technicianId,
+      'technicianName': data['technicianName'] ?? 'Technician',
+      'customerName': data['customerName'] ?? 'Customer',
+      'category': category,
+      'description': description.trim(),
+      'photoUrls': photoUrls ?? [],
+      'status': 'pending',
+      'resolved': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    // Notify customer about dispute
+    final customerId = data['customerId'] as String?;
+    if (customerId != null && customerId.isNotEmpty) {
+      await _firestore
+          .collection('users')
+          .doc(customerId)
+          .collection('notifications')
+          .add({
+        'title': 'Job Dispute Submitted by Technician',
+        'body':
+            'Technician raised a dispute ($disputeRef) for "$category": ${description.trim()}',
+        'type': 'JOB_DISPUTE_RAISED',
+        'bookingId': bookingId,
+        'disputeId': disputeRef,
+        'createdAt': FieldValue.serverTimestamp(),
+        'read': false,
+      });
+    }
+  }
+
   Future<void> respondToSchedulingProposal({
     required String bookingId,
     required bool accept,

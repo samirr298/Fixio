@@ -71,4 +71,11 @@ abstract class BookingRepository {
     required String bookingId,
     required bool approve,
   });
+  Future<void> raiseTechnicianJobDispute({
+    required String bookingId,
+    required String technicianId,
+    required String category,
+    required String description,
+    List<String>? photoUrls,
+  });
 }

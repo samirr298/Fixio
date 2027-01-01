@@ -493,4 +493,36 @@ class BookingViewModel extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Future<bool> raiseTechnicianJobDispute({
+    required String bookingId,
+    required String technicianId,
+    required String category,
+    required String description,
+    List<String>? photoUrls,
+  }) async {
+    errorMessage = null;
+    isLoading = true;
+    notifyListeners();
+
+    try {
+      await bookingRepository.raiseTechnicianJobDispute(
+        bookingId: bookingId,
+        technicianId: technicianId,
+        category: category,
+        description: description,
+        photoUrls: photoUrls,
+      );
+      return true;
+    } catch (error) {
+      errorMessage = error is FixioApiException
+          ? error.message
+          : error.toString().replaceAll('Exception: ', '');
+      debugPrint('RAISE TECHNICIAN DISPUTE VM ERROR: $error');
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
 }

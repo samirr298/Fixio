@@ -12,6 +12,7 @@ import '../../widgets/common/scheduling_conflict_history_panel.dart';
 import '../booking/customer_additional_charge_card.dart';
 import 'report_scheduling_conflict_sheet.dart';
 import 'request_additional_charge_dialog.dart';
+import 'raise_job_dispute_dialog.dart';
 import 'upload_job_photos_dialog.dart';
 
 class ReviewJobDetailsScreen extends StatelessWidget {
@@ -382,8 +383,85 @@ class ReviewJobDetailsScreen extends StatelessWidget {
                 'assigned',
                 'accepted',
                 'in_progress',
+                'completed',
+                'disputed',
               }.contains(status)) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            if (booking.status == 'disputed' || booking.disputeReason != null) ...[
+              Card(
+                color: const Color(0xFFFEF2F2),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: Color(0xFFFCA5A5)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: const [
+                          Icon(Icons.report_problem,
+                              color: Color(0xFFDC2626), size: 20),
+                          SizedBox(width: 8),
+                          Text(
+                            'Active Job Dispute',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF991B1B),
+                            ),
+                          ),
+                          Spacer(),
+                          Text(
+                            'PENDING REVIEW',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFFDC2626),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Reason: ${booking.disputeReason ?? "Dispute submitted"}',
+                        style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C)),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'This dispute is assigned to authorized platform reviewers. Technicians cannot self-resolve open disputes.',
+                        style: TextStyle(fontSize: 11, color: Color(0xFF7F1D1D)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ] else ...[
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    RaiseJobDisputeDialog.show(
+                      context,
+                      booking: booking,
+                      technicianId: technicianId,
+                    );
+                  },
+                  icon: const Icon(Icons.report_problem_outlined,
+                      color: Color(0xFFDC2626)),
+                  label: const Text(
+                    'Raise Job Dispute',
+                    style: TextStyle(color: Color(0xFFDC2626)),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Color(0xFFFCA5A5)),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               height: 48,

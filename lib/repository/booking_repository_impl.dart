@@ -212,4 +212,21 @@ class BookingRepositoryImpl implements BookingRepository {
       approve: approve,
     );
   }
+
+  @override
+  Future<void> raiseTechnicianJobDispute({
+    required String bookingId,
+    required String technicianId,
+    required String category,
+    required String description,
+    List<String>? photoUrls,
+  }) {
+    return _firestoreService.raiseTechnicianJobDispute(
+      bookingId: bookingId,
+      technicianId: technicianId,
+      category: category,
+      description: description,
+      photoUrls: photoUrls,
+    );
+  }
 }
